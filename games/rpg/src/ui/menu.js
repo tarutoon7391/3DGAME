@@ -34,11 +34,6 @@ function open(cls, html) {
   return el;
 }
 
-/** 前のドット文字の名残（lobby.js が import している）。data-px="文字" の所に、ふつうの文字を入れるだけ */
-export function fillPixelText(root) {
-  for (const n of root.querySelectorAll('[data-px]')) if (!n.textContent) n.textContent = n.dataset.px;
-}
-
 /** 見出しの帯は ui/common.js（職業選択と共通）。前からの名前でも使えるように、ここからも出す */
 export { headerHtml };
 

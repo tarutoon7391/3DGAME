@@ -24,8 +24,8 @@
   --ui-line:rgba(210,173,98,.55);     /* 金の細線 */
   --ui-line-weak:rgba(210,173,98,.24);
   --ui-plate:rgba(12,12,16,.82);      /* パネルの地 */
-  --ui-plate-top:rgba(32,29,29,.9);
-  --ui-plate-bot:rgba(10,10,14,.92);
+  --ui-plate-top:rgba(32,29,29,.95);   /* 明るい背景の絵（天空の城・竜の高原）でも奥が透けない濃さ */
+  --ui-plate-bot:rgba(10,10,14,.96);
   --ui-red:#d8392e; --ui-red-hi:#ff7a5c; --ui-red-lo:#6e1410;
   --ui-ember:#ff8a3d;
   --ui-hp:#45c17e; --ui-hp-hi:#a6f0bf; --ui-hp-lo:#16603a;
@@ -38,7 +38,6 @@
   --f-ui:"Yu Gothic UI","Yu Gothic","游ゴシック","Hiragino Sans","Noto Sans JP","Meiryo",system-ui,sans-serif;
   --f-num:"Bahnschrift","DIN Alternate","DIN Condensed","Segoe UI","Roboto Condensed",system-ui,sans-serif;
   --f-latin:"Palatino Linotype","Book Antiqua",Palatino,"Constantia","Noto Serif JP",Georgia,serif;
-  --ui-font:var(--f-ui); /* 旧名（ほかの CSS が使っている） */
   /* ---- 四隅の金の鉤（background の先頭に重ねて使う：background:var(--ui-corners),<地>） ---- */
   --ui-cc:var(--ui-gold);
   --ui-corners:
@@ -50,11 +49,6 @@
     linear-gradient(var(--ui-cc),var(--ui-cc)) 0 100%/2px 12px no-repeat,
     linear-gradient(var(--ui-cc),var(--ui-cc)) 100% 100%/12px 2px no-repeat,
     linear-gradient(var(--ui-cc),var(--ui-cc)) 100% 100%/2px 12px no-repeat;
-  /* ---- 旧い見た目の色（ドット絵ふうの画面の名残。各画面を作り直したら使わなくなる） ---- */
-  --ink:#ece4d3; --paper:#16151a; --paper2:#25222a; --line:#000; --wood:#1b1a20; --wood2:#262430; --cream:#ece4d3;
-  --grass:#3d7a4e; --grass-hi:#6fb383; --grass-lo:#1f4a2c;
-  --brick:#7a3a2a; --brick-hi:#a65a44; --brick-lo:#4a2016;
-  --gold:#e8c770;
 }
 @keyframes rpgblink{50%{opacity:.4}}
 /* 光がゆっくり脈打つ（小さな部品だけに使う） */
@@ -86,7 +80,11 @@
 .rpg-b:hover,body .g3-btn:hover{filter:brightness(1.08);box-shadow:0 0 0 1px #20160a,inset 0 1px 0 rgba(255,252,236,.9),inset 0 -3px 8px rgba(96,60,16,.35),0 8px 22px rgba(0,0,0,.5),0 0 22px rgba(240,200,110,.38)}
 .rpg-b:active,body .g3-btn:active{transform:translateY(1px)}
 .rpg-b:focus-visible,body .g3-btn:focus-visible{outline:1px solid rgba(244,223,162,.7);outline-offset:3px}
-.rpg-b[disabled],body .g3-btn[disabled]{filter:saturate(.15) brightness(.62);cursor:not-allowed;box-shadow:0 0 0 1px #000}
+/* 押せないボタン：濁った金ではなく、黒鉄の地に暗い金の文字と点線の縁 */
+.rpg-b[disabled],body .g3-btn[disabled]{filter:none;cursor:not-allowed;color:rgba(214,190,140,.55);text-shadow:0 1px 2px #000;
+  border:1px dashed rgba(210,173,98,.4);background:rgba(10,10,13,.74);box-shadow:inset 0 0 0 1px rgba(0,0,0,.5)}
+.rpg-b[disabled]:hover,body .g3-btn[disabled]:hover{filter:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.5)}
+.rpg-b[disabled]::before,.rpg-b[disabled]::after{opacity:.25}
 .rpg-b small{font-size:12px;font-weight:500;letter-spacing:.06em;opacity:.85}
 .rpg-b-main::before,.rpg-b-main::after,.rpg-b-sub::before,.rpg-b-sub::after{content:"";position:absolute;top:50%;width:6px;height:6px;margin-top:-3px;background:currentColor;opacity:.6;transform:rotate(45deg);pointer-events:none}
 .rpg-b-main::before,.rpg-b-sub::before{left:13px}
