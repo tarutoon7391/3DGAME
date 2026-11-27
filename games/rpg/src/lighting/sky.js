@@ -1,5 +1,6 @@
 // 空（W1 ライティング担当）：スカイドーム（グラデーション・太陽の光・雲・星）と、それを映した環境マップ
-// ドームはカメラの向きだけで描く（位置に関係なく無限遠）。霧はかからない。いちばん先に描くので、ほかの物はすべて手前に出る
+// ドームはカメラの向きだけで描く（位置に関係なく無限遠）。霧はかからない。
+// 不透明な物の後に、いちばん奥の深さで描く（深度テストあり）。物で隠れた画素は GPU が計算を飛ばすので、空が見える所の分しか重くならない
 // 環境マップ（scene.environment）はエリアを読み込むたびに1回、ドームを PMREM に焼いて作る（画質 high だけ。lights.js が呼ぶ）
 // 値はエリアごとに lighting/area_light.js（def.sky・def.dome）
 import * as THREE from 'three';
@@ -8,9 +9,9 @@ const VERT = /* glsl */ `
 varying vec3 vDir;
 void main() {
   vDir = position;
-  // 回転だけ使う＝無限遠の空。z は 0（ニア面とファー面のあいだ）にして深度とは無関係に描く
+  // 回転だけ使う＝無限遠の空。深さはファー面のすぐ手前（何も描かれていない画素にだけ残る）
   vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0);
-  gl_Position = vec4(p.xy, 0.0, p.w);
+  gl_Position = vec4(p.xy, p.w * 0.99999, p.w);
 }`;
 
 const FRAG = /* glsl */ `
@@ -132,12 +133,12 @@ export function createSky(scene, renderer) {
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, vertexShader: VERT, fragmentShader: FRAG,
-    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+    side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false,
     defines: { OCT: 5, CLOUD_LIGHT: '' },
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), mat);
   dome.frustumCulled = false;
-  dome.renderOrder = -1e6; // いちばん先に描く
+  dome.renderOrder = 1e6; // 不透明な物のいちばん後（半透明の物より前）
   dome.onBeforeRender = () => { uniforms.uTime.value = performance.now() / 1000; };
   scene.add(dome);
 
@@ -170,11 +171,11 @@ export function createSky(scene, renderer) {
       uniforms.uCloudShade.value.copy(lin(o.shade));
       uniforms.uStars.value = o.stars;
     },
-    /** 画質（high は雲の段数が多く、雲の立体感あり） */
+    /** 画質（high は雲を描き、雲の立体感あり。low は雲なし＝グラデーションと太陽と星だけ） */
     setQuality(isHigh) {
       if (high === isHigh) return;
       high = isHigh;
-      mat.defines = isHigh ? { OCT: 5, CLOUD_LIGHT: '' } : { OCT: 3 };
+      mat.defines = isHigh ? { OCT: 5, CLOUD_LIGHT: '' } : { OCT: 0 };
       mat.needsUpdate = true;
     },
     /**

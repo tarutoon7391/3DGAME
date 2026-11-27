@@ -1,10 +1,12 @@
 // シーン共通のライト（W1 ライティング担当）：太陽（影）・半球ライト・空（sky.js）・環境マップ・霧・光る物の照り返し・手元のランタン
 // 作るのは game.js の初期化で1回。エリアを読み込むたびに apply(def)（area.js）、遊んでいる間の毎フレーム follow(自分の位置)（game.js）
 // エリアごとの値は lighting/area_light.js（data/areas.js がエリア定義に合流させるので def.sky・def.fog・def.sun などで読める）
-// 画質（quality.js）：high＝環境マップ・高解像度の影・光る物の照り返し・ポストプロセス（pipeline.js）。low＝今と同じ重さ
+// 画質（quality.js）：high＝環境マップ・高解像度の影・光る物の照り返し・空の雲・ポストプロセス（pipeline.js）。low＝今と同じ重さ
+// 木漏れ日・雲の影（gobo.js）は影の模様だけなので両方の画質で使う
 import * as THREE from 'three';
 import { isHigh, onQualityChange } from '../quality.js';
 import { createSky } from './sky.js';
+import { createGobo } from './gobo.js';
 
 /** 太陽の影：画質ごとの影の解像度、範囲（影のカメラの半幅 m）、プレイヤーの前へずらす距離 m */
 const SHADOW = {
@@ -68,6 +70,7 @@ export function createLights(scene, game) {
   const fwd = new THREE.Vector3();
   const center = new THREE.Vector3();
   const groundBounce = new THREE.Color();
+  const gobo = createGobo(scene, sunDir, SUN_DIST); // 木漏れ日・雲の影（gobo.js）
   let shadowQ = SHADOW.low;
   let texel = 1;
   let cur = null; // いまのエリア定義
@@ -102,6 +105,7 @@ export function createLights(scene, game) {
     if (high === h) return;
     high = h;
     setShadowQuality();
+    if (cur) gobo.apply(cur, shadowQ.half);
     sky.setQuality(h);
     for (const l of pool) l.visible = h;
     if (cur) applyEnv();
@@ -127,6 +131,7 @@ export function createLights(scene, game) {
     center.addScaledVector(axX, Math.round(px / texel) * texel - px).addScaledVector(axY, Math.round(py / texel) * texel - py);
     sun.target.position.copy(center);
     sun.position.copy(center).addScaledVector(sunDir, SUN_DIST);
+    gobo.update(center, performance.now() / 1000);
   }
 
   /** 光る物の一覧（world.extra.glows）から照り返しの候補を作る */
@@ -210,6 +215,7 @@ export function createLights(scene, game) {
       hemi.groundColor.setHex(s.ground ?? 0x445533);
       hemiBase = s.hemi;
       sky.apply(def, sunDir);
+      gobo.apply(def, shadowQ.half);
       const top = sky.dome.material.uniforms.uTop.value;
       const hor = sky.dome.material.uniforms.uHorizon.value;
       hemiLow = s.hemi + (def.env ?? 0.6) * LOW_ENV_TO_HEMI * (lum(top) + lum(hor)) * 0.5 / Math.max(lum(hemi.color), 0.05);
