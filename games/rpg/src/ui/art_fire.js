@@ -1,102 +1,11 @@
 // ステージの絵（炎）：灼熱の火山（lava）・冥界（hell）
 // 見どころは真ん中（x 600〜1320・y 250〜600）に置く（カードは横長で下が文字に隠れ、職業選択の右の欄は縦長に切り取られるため）
-import { DW, DH, TAU, rr, rgba, mix, sky, glow, disk, soft, rays, skyPass, lightPass } from './art_kit.js';
+// 光る川・玄武岩の柱・地面の割れ目は art_river.js
+import { DH, TAU, rr, mix, sky, glow, disk, soft, skyPass, lightPass } from './art_kit.js';
 import { puff, streaks, fog } from './art_air.js';
 import { embers, flame, mottle } from './art_fx.js';
-import { poly, rect, jagged, ridge, paint, fillPts, rimFill, deadTree, rock, spire } from './art_shapes.js';
-
-/** 曲がりくねった帯（川）：中心線 pts（[x, y, 幅]）の両側を結ぶ */
-function ribbon(pts) {
-  const L = [];
-  const R = [];
-  for (let i = 0; i < pts.length; i++) {
-    const [x, y, w] = pts[i];
-    const [x0, y0] = pts[Math.max(0, i - 1)];
-    const [x1, y1] = pts[Math.min(pts.length - 1, i + 1)];
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const len = Math.hypot(dx, dy) || 1;
-    L.push([x - (dy / len) * w, y + (dx / len) * w]);
-    R.unshift([x + (dy / len) * w, y - (dx / len) * w]);
-  }
-  return [...L, ...R];
-}
-/** なめらかな中心線（ベジェの点を並べる） */
-function curvePts(a, b, c, d, n, w0, w1) {
-  const out = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const u = 1 - t;
-    out.push([u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0], u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1], w0 + (w1 - w0) * t * t]);
-  }
-  return out;
-}
-
-/**
- * 光る川：外のにじみ（ぼかした足し算）→ 川の面（奥ほど明るい）→ ぼかした明るい芯 → 固まりかけた岩の板（板の間が光る割れ目になる）→ 暗い岸の縁
- * center：中心線 [x, y, 半幅]。colors：far・near（川の面の奥と手前）、core（芯）、glowC（にじみ）、crust（岩の板）、bank（岸）
- */
-function glowRiver(P, r, center, { far, near, core, glowC, crust, bank, plate = 1, cols = 4 }) {
-  const g = P.g;
-  const shape = ribbon(center);
-  const y0 = center[0][1];
-  const y1 = center[center.length - 1][1];
-  soft(P, { f: 0.25, blur: 16, mode: 'lighter', alpha: 0.9 }, (lg) => {
-    lg.fillStyle = glowC;
-    lg.beginPath();
-    ribbon(center.map(([x, y, w]) => [x, y, w * 2.4])).forEach(([x, y], i) => (i ? lg.lineTo(x, y) : lg.moveTo(x, y)));
-    lg.fill();
-  });
-  const body = g.createLinearGradient(0, y0, 0, y1);
-  body.addColorStop(0, far);
-  body.addColorStop(1, near);
-  fillPts(g, shape, body);
-  soft(P, { f: 0.5, blur: 4 }, (lg) => {
-    lg.fillStyle = core;
-    lg.beginPath();
-    ribbon(center.map(([x, y, w]) => [x, y, w * 0.38])).forEach(([x, y], i) => (i ? lg.lineTo(x, y) : lg.moveTo(x, y)));
-    lg.fill();
-  });
-  // 岩の板：中心線に沿って、川の幅に合わせた大きさで並べる（奥ほど小さい）
-  const cr = new Path2D();
-  for (let i = 1; i < center.length; i++) {
-    const [x, y, w] = center[i];
-    const [px, py] = center[i - 1];
-    const dx = x - px;
-    const dy = y - py;
-    const len = Math.hypot(dx, dy) || 1;
-    for (let j = 0; j < cols; j++) {
-      if (r() < 0.18) continue;
-      const off = ((j + 0.5) / cols - 0.5) * 1.7 + rr(r, -0.12, 0.12);
-      const cx = x - (dy / len) * w * off;
-      const cy = y + (dx / len) * w * off * 0.5 + rr(r, -0.04, 0.04) * w;
-      const s = w * rr(r, 0.2, 0.34) * (Math.abs(off) > 0.5 ? 1.15 : 0.9) * plate;
-      const pts = [];
-      for (let k = 0; k < 6; k++) {
-        const an = (k / 6) * TAU + rr(r, -0.3, 0.3);
-        pts.push([cx + Math.cos(an) * s * rr(r, 0.7, 1.1), cy + Math.sin(an) * s * 0.45 * rr(r, 0.7, 1.1)]);
-      }
-      poly(cr, pts);
-    }
-  }
-  g.save();
-  g.beginPath();
-  shape.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-  g.clip();
-  g.fillStyle = crust;
-  g.fill(cr);
-  g.restore();
-  // 岸の縁（両側だけ。端は閉じない）
-  g.strokeStyle = bank;
-  g.lineWidth = 3;
-  g.lineJoin = 'round';
-  const n = center.length;
-  for (const side of [shape.slice(0, n), shape.slice(n)]) {
-    g.beginPath();
-    side.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-    g.stroke();
-  }
-}
+import { poly, rect, jagged, ridge, paint, rimFill, deadTree, rock, spire } from './art_shapes.js';
+import { curvePts, glowRiver, basalt, cracks } from './art_river.js';
 
 // ---------------- 灼熱の火山：噴き上がる溶岩と噴煙の大きな火山、斜面を下る溶岩の筋、手前を流れる溶岩の川 ----------------
 function paintLava(P) {
@@ -187,16 +96,28 @@ function paintLava(P) {
   });
   embers(P, r, { n: 80, x0: CR.x - 220, x1: CR.x + 220, y0: CR.y - 260, y1: CR.y + 40, color: '#ff8a2a', core: '#fff0b0', size: [1.4, 3.6], streak: 0.6, ang: -Math.PI / 2, a: 1 });
   P.mark('volcano');
-  // 溶岩の川（火山のふもとから手前へ）と黒い岸
+  // ふもとの黒い野（光る割れ目）と、火山のふもとから手前へ流れる溶岩の川
   const plain = ridge(r, { base: 790, amp: 50, rough: 0.5 });
-  paint(P, plain.path, { top: '#2a0a06', bot: '#120403', y0: 740, y1: DH, light: { x: 900, y: 900, rad: 800, color: '#ff4a10', a: 0.25 }, rim: { color: '#ff8a40', a: 0.6 }, line: plain.line });
-  glowRiver(P, r, curvePts([1000, 772], [1100, 850], [760, 930], [600, DH + 60], 26, 16, 160), { far: '#ffb848', near: '#ff5a12', core: 'rgba(255,244,190,.9)', glowC: 'rgba(255,90,20,.7)', crust: 'rgba(30,6,3,.92)', bank: '#120302', plate: 1.3, cols: 5 });
-  // 手前の黒い岩
-  const rk = new Path2D();
-  rock(rk, r, 160, DH, 640, 280, { n: 12, jag: 0.3 });
-  rock(rk, r, 1760, DH, 720, 300, { n: 12, jag: 0.3 });
-  rock(rk, r, 1360, DH, 360, 140, { n: 8 });
-  rimFill(g, rk, '#0c0302', 'rgba(255,120,50,.6)', { dx: 2, dy: -2 });
+  paint(P, plain.path, { top: '#220804', bot: '#0c0302', y0: 740, y1: DH, light: { x: 900, y: 860, rad: 760, color: '#ff4a10', a: 0.22 }, rim: { color: '#ff8a40', a: 0.6 }, line: plain.line });
+  cracks(P, r, { n: 16, x0: 80, x1: 1840, y0: 800, y1: 1040 });
+  glowRiver(P, r, curvePts([1000, 772], [1100, 850], [760, 930], [600, DH + 60], 26, 16, 160), { far: '#ffc860', near: '#ff6a14', core: 'rgba(255,246,200,.9)', glowC: 'rgba(255,90,20,.7)', crust: '#2a0904', bank: '#120302', cols: 6 });
+  // 手前の玄武岩の柱（左右。縁は川の側が光る）
+  for (const [x0, x1, hf, dx] of [[-40, 430, (t) => 330 - t * 230, 2], [1480, 1960, (t) => 110 + t * 250, -2]]) {
+    const cb = new Path2D();
+    const ct = new Path2D();
+    const seams = [];
+    basalt(cb, ct, seams, r, x0, x1, DH + 10, hf);
+    rimFill(g, cb, '#100403', 'rgba(255,120,50,.6)', { dx, dy: -1 });
+    rimFill(g, ct, '#2e0c06', 'rgba(255,160,80,.55)', { dy: -1.2 });
+    g.strokeStyle = 'rgba(0,0,0,.6)';
+    g.lineWidth = 2;
+    for (const [a, b] of seams) {
+      g.beginPath();
+      g.moveTo(a[0], a[1]);
+      g.lineTo(b[0], b[1]);
+      g.stroke();
+    }
+  }
   embers(P, r, { n: 130, y0: 200, y1: DH, color: '#ff6a1a', core: '#ffd080', size: [0.8, 2.4], streak: 0.4, a: 0.85 });
   soft(P, { f: 0.125, mode: 'soft-light', alpha: 0.45 }, (lg, Q) => sky(Q, [[0, '#4a2a2a'], [0.5, '#a06040'], [1, '#6a2010']]));
   mottle(P, r, { n: 26, a: 0.22, light: '#ffb070', dark: '#000000' });
@@ -261,7 +182,7 @@ function paintHell(P) {
   const ground = ridge(r, { base: 780, amp: 40, rough: 0.5 });
   paint(P, ground.path, { top: '#1e0408', bot: '#0a0103', y0: 740, y1: DH, light: { x: MOON.x, y: 900, rad: 800, color: '#ff2a1a', a: 0.3 }, rim: { color: '#ff4a3a', a: 0.6 }, line: ground.line });
   const river = curvePts([MOON.x, 724], [MOON.x + 150, 810], [MOON.x - 230, 930], [MOON.x - 20, DH + 80], 26, 14, 170);
-  glowRiver(P, r, river, { far: '#ffa060', near: '#d01818', core: 'rgba(255,200,120,.8)', glowC: 'rgba(255,30,30,.75)', crust: 'rgba(24,2,6,.9)', bank: '#0a0103' });
+  glowRiver(P, r, river, { far: '#ffb070', near: '#e02018', core: 'rgba(255,210,140,.85)', glowC: 'rgba(255,30,30,.75)', crust: '#1c0306', bank: '#0a0103' });
   // 岸の炎
   for (let i = 0; i < 18; i++) {
     const t = rr(r, 0.12, 0.92);

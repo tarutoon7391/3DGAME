@@ -19,6 +19,7 @@ import { COLD } from './art_cold.js';
 import { FIRE } from './art_fire.js';
 import { DARK } from './art_dark.js';
 import { FAR } from './art_far.js';
+import { IRON } from './art_iron.js';
 
 /**
  * テーマ：name・en＝名前、accent＝飾りの色、sky＝空の上・中・地平の色、glow＝光の色、ridge＝遠い順の山の色、fog＝もや、stars＝星
@@ -47,7 +48,7 @@ export function themeOfArea(area) {
 }
 
 /** テーマごとの描き方。戻り値は仕上げの指定 { bloom, vignette, grain } */
-const PAINTERS = { title: paintTitle, ...FOREST, ...LAND, ...COLD, ...FIRE, ...DARK, ...FAR };
+const PAINTERS = { title: paintTitle, ...FOREST, ...LAND, ...COLD, ...FIRE, ...DARK, ...FAR, ...IRON };
 
 const cache = new Map();
 

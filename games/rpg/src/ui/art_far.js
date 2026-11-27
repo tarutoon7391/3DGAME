@@ -4,7 +4,7 @@ import { DW, DH, TAU, rr, rgba, mix, sky, glow, disk, soft, stars, rays, skyPass
 import { fog, cumulus } from './art_air.js';
 import { embers, mottle } from './art_fx.js';
 import { poly, jagged, paint, fillPts, rimFill, leafMass, rock } from './art_shapes.js';
-import { castle, island } from './art_build.js';
+import { island } from './art_build.js';
 
 // ---------------- 星海の果て：星雲の帯と星の海、輪を持つ大きな惑星と小さな月、手前に漂う小惑星 ----------------
 const PL = { x: 1090, y: 500, r: 196, tilt: -0.32 }; // 惑星
@@ -155,7 +155,84 @@ function paintSpace(P) {
 }
 
 // ---------------- 天空の城：雲海に浮かぶ島と白い城、島から落ちる滝、まわりに浮かぶ岩 ----------------
-const SUNS = { x: 380, y: 150 };
+const SUNS = { x: 540, y: 190 }; // 周辺減光で白い日が灰色に沈まないよう、少し内側に置く
+
+/** アーチ形の窓 */
+function archWin(g, x, y, w, h) {
+  g.beginPath();
+  g.moveTo(x - w / 2, y + h);
+  g.lineTo(x - w / 2, y + w / 2);
+  g.arc(x, y + w / 2, w / 2, Math.PI, 0);
+  g.lineTo(x + w / 2, y + h);
+  g.fill();
+}
+
+/**
+ * 天空の白い城：塔ごとに日の当たる左を白く、右を青い影に。円錐の屋根は青、尖塔の先に金の旗。幕壁と門
+ * x＝真ん中、yb＝足もと。塔は奥の低い物から描き、真ん中の高い主塔を最後に
+ */
+function skyCastle(P, x, yb) {
+  const g = P.g;
+  const towers = [[-172, 28, 78, 46], [166, 30, 84, 48], [-122, 36, 122, 66], [114, 38, 132, 70], [-64, 46, 176, 88], [58, 44, 164, 82], [0, 66, 230, 132]];
+  for (const [dx, w, h, rh] of towers) {
+    const tx = x + dx;
+    const top = yb - h;
+    const bg = g.createLinearGradient(tx - w / 2, 0, tx + w / 2, 0);
+    bg.addColorStop(0, '#ffffff');
+    bg.addColorStop(0.46, '#eef3fa');
+    bg.addColorStop(0.54, '#c4d0e8');
+    bg.addColorStop(1, '#9eb0d2');
+    g.fillStyle = bg;
+    g.fillRect(tx - w / 2, top, w, h);
+    g.fillStyle = 'rgba(70,100,160,.18)';
+    g.fillRect(tx - w / 2, top, w, 10);
+    g.fillStyle = '#f4f7fc';
+    g.fillRect(tx - w / 2 - 3, top - 4, w + 6, 6);
+    const rg = g.createLinearGradient(tx - w / 2, 0, tx + w / 2, 0);
+    rg.addColorStop(0, '#86bcf2');
+    rg.addColorStop(0.46, '#5a92da');
+    rg.addColorStop(0.54, '#2e5ea8');
+    rg.addColorStop(1, '#22457f');
+    g.fillStyle = rg;
+    g.beginPath();
+    g.moveTo(tx - w / 2 - w * 0.14, top - 2);
+    g.quadraticCurveTo(tx - w * 0.22, top - rh * 0.42, tx, top - rh);
+    g.quadraticCurveTo(tx + w * 0.22, top - rh * 0.42, tx + w / 2 + w * 0.14, top - 2);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = '#c89a48';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(tx, top - rh);
+    g.lineTo(tx, top - rh - 20);
+    g.stroke();
+    g.fillStyle = '#f0c870';
+    g.beginPath();
+    g.moveTo(tx, top - rh - 20);
+    g.lineTo(tx + 13, top - rh - 16);
+    g.lineTo(tx, top - rh - 11);
+    g.fill();
+    g.fillStyle = '#4e6ea8';
+    for (let i = 0; i < Math.floor(h / 64); i++) archWin(g, tx - w * 0.1, top + 22 + i * 56, Math.max(4, w * 0.13), Math.max(10, w * 0.3));
+  }
+  // 幕壁（胸壁）と門
+  const W = 196;
+  const wg = g.createLinearGradient(0, yb - 62, 0, yb);
+  wg.addColorStop(0, '#f6f8fc');
+  wg.addColorStop(1, '#b4c2dc');
+  g.fillStyle = wg;
+  g.fillRect(x - W, yb - 56, W * 2, 58);
+  for (let cx = x - W; cx < x + W - 8; cx += 18) g.fillRect(cx, yb - 66, 10, 11);
+  const sh = g.createLinearGradient(x - W, 0, x + W, 0);
+  sh.addColorStop(0, 'rgba(80,110,170,0)');
+  sh.addColorStop(1, 'rgba(80,110,170,.3)');
+  g.fillStyle = sh;
+  g.fillRect(x - W, yb - 66, W * 2, 68);
+  g.fillStyle = '#3e5c96';
+  archWin(g, x, yb - 44, 30, 46);
+  g.fillStyle = '#4e6ea8';
+  for (const dx of [-150, -90, 90, 150]) archWin(g, x + dx, yb - 40, 7, 16);
+}
 
 /** 浮き島：上は草、下は岩のつらら（日の当たる左を明るく）。上に置く物は描く側 */
 function skyIsland(P, r, x, y, w, h, { haze = 0 } = {}) {
@@ -193,9 +270,11 @@ function skyIsland(P, r, x, y, w, h, { haze = 0 } = {}) {
 function paintSky(P) {
   const { g, r } = P;
   skyPass(P, [[0, '#164e92'], [0.22, '#2e78c0'], [0.45, '#78b4e4'], [0.58, '#c4e2f6'], [0.66, '#f0f8ff'], [1, '#e2eef8']],
-    [[SUNS.x, SUNS.y, 1000, '#fff8e0', 0.45], [SUNS.x, SUNS.y, 260, '#ffffff', 0.6]]);
-  disk(P, SUNS.x, SUNS.y, 50, '#ffffff', '#fffaf0', { halo: 0.3 });
-  rays(P, r, { x: SUNS.x, y: SUNS.y, n: 16, len: 1400, ang: Math.PI * 0.18, spread: 1.4, w0: 14, w1: [20, 80], color: '#fffbe8', a: 0.13, blur: 8 });
+    [[SUNS.x, SUNS.y, 1000, '#fff4d8', 0.38], [SUNS.x, SUNS.y, 240, '#fffbea', 0.3]]);
+  // 光の筋を先に、日の円盤をその上に（筋の根元が重なって円盤がにじまないように）
+  rays(P, r, { x: SUNS.x, y: SUNS.y, n: 11, len: 1400, ang: Math.PI * 0.18, spread: 1.4, w0: 10, w1: [20, 80], color: '#fffbe8', a: 0.09, blur: 8 });
+  glow(P, SUNS.x, SUNS.y, 120, '#fff6dc', 0.5);
+  disk(P, SUNS.x, SUNS.y, 46, '#ffffff', '#fff2cc');
   P.mark('sky');
   // 遠い浮き島（霞む）
   skyIsland(P, r, 300, 470, 180, 90, { haze: 0.7 });
@@ -203,7 +282,7 @@ function paintSky(P) {
   skyIsland(P, r, 1460, 560, 90, 50, { haze: 0.75 });
   // 雲海（奥・中）
   soft(P, { f: 0.5, blur: 2.5 }, (lg) => {
-    const c = { shade: '#b4c8e0', lit: '#ffffff', hi: '#fffdf6', lx: -0.5, ly: -0.86 };
+    const c = { shade: '#c4d4ea', lit: '#ffffff', hi: '#fffdf6', lx: -0.5, ly: -0.86 };
     for (let i = 0; i < 12; i++) cumulus(lg, r, { ...c, x: -60 + i * 180 + rr(r, -30, 30), y: 700 + rr(r, -10, 14), w: rr(r, 240, 360), h: rr(r, 70, 120), n: 12, base: 0.35 });
   });
   fog(P, r, { y: 690, h: 40, color: '#f4faff', a: 0.6 });
@@ -226,15 +305,7 @@ function paintSky(P) {
     }
   });
   skyIsland(P, r, IX, IY, 560, 300);
-  const cs = new Path2D();
-  const wins = castle(cs, r, IX, IY - 6, 0.62, { kind: 'white', n: 7, W: 440 });
-  const cg = g.createLinearGradient(IX - 260, 0, IX + 260, 0);
-  cg.addColorStop(0, '#ffffff');
-  cg.addColorStop(0.55, '#eef2fa');
-  cg.addColorStop(1, '#a8b8d4');
-  rimFill(g, cs, cg, 'rgba(120,150,200,.6)', { dx: 3, dy: 1 });
-  g.fillStyle = 'rgba(60,110,190,.85)';
-  for (const [x, y, w, h] of wins) g.fillRect(x - w / 2, y - h / 2, w, h);
+  skyCastle(P, IX, IY - 4);
   P.mark('castle');
   // まわりに浮かぶ小さな岩
   for (const [x, y, w] of [[640, 400, 70], [1300, 330, 90], [1270, 560, 50], [700, 600, 46], [560, 250, 40]]) skyIsland(P, r, x, y, w, w * 0.6, { haze: 0.25 });
@@ -254,14 +325,14 @@ function paintSky(P) {
   }
   // 手前の雲海（大きくもくもく）
   soft(P, { f: 0.5, blur: 3 }, (lg) => {
-    const c = { shade: '#a8bcd8', lit: '#ffffff', hi: '#ffffff', lx: -0.5, ly: -0.86 };
+    const c = { shade: '#bccce4', lit: '#ffffff', hi: '#ffffff', lx: -0.5, ly: -0.86 };
     for (let i = 0; i < 8; i++) cumulus(lg, r, { ...c, x: -120 + i * 300 + rr(r, -40, 40), y: 880 + rr(r, -20, 30), w: rr(r, 420, 560), h: rr(r, 160, 230), n: 16, base: 0.4 });
     for (let i = 0; i < 6; i++) cumulus(lg, r, { ...c, x: -100 + i * 420 + rr(r, -40, 40), y: DH + 80, w: rr(r, 560, 760), h: rr(r, 240, 320), n: 18, base: 0.3 });
   });
   fog(P, r, { y: 820, h: 60, color: '#ffffff', a: 0.3 });
-  soft(P, { f: 0.125, mode: 'soft-light', alpha: 0.3 }, (lg, Q) => sky(Q, [[0, '#2a5aa8'], [0.5, '#808080'], [1, '#c0d8f0']]));
+  soft(P, { f: 0.125, mode: 'soft-light', alpha: 0.22 }, (lg, Q) => sky(Q, [[0, '#3a6ab8'], [0.5, '#808080'], [1, '#c0d8f0']]));
   P.mark('fg');
-  return { bloom: { a: 0.3, contrast: 1.6, blur: 30 }, vignette: { a: 0.4, inner: 0.5, color: '#0a1830' }, grain: 0.03 };
+  return { bloom: { a: 0.26, contrast: 1.4, blur: 30 }, vignette: { a: 0.3, inner: 0.55, color: '#1a3a6a' }, grain: 0.03 };
 }
 
 export const FAR = { space: paintSpace, sky: paintSky };
