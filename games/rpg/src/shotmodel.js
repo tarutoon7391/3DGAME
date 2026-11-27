@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHOTS_A } from './data/shots_a.js';
 import { SHOTS_B } from './data/shots_b.js';
+import { createShotTrails } from './effects/skill_trails.js';
 
 export const SHOT_LOOKS = { ...SHOTS_A, ...SHOTS_B };
 
@@ -75,15 +76,18 @@ export function shotMaterial(layer) {
 
 /**
  * 弾を描く係（プレイヤーの弾・敵の弾）。毎フレーム begin() → add() を弾の数だけ → end()
+ * 形のデータに trail（尾の種類：'fire'・'magic'・'frost'・'holy'・'spark'・'dark'）があれば、画質 high で飛んでいる間に尾を出す
+ * （src/effects/skill_trails.js）。尾はプレイヤーの弾（extra なし）の形だけ。敵の弾は extra の形に trail を書いたときだけ出す
  * @param {THREE.Scene} scene
  * @param {number} max 1つの形あたりの最大数
  * @param {object} extra 追加の形（敵の弾など）。同じ名前ならこちらが優先
  */
 export function createShotRenderer(scene, max, extra = null) {
-  const looks = new Map(); // 名前 → { spec, layers: [{ mesh, tint }], n }
+  const looks = new Map(); // 名前 → { spec, layers: [{ mesh, tint }], n, trail, id }
   const tmpColor = new THREE.Color();
   const obj = new THREE.Object3D();
   obj.rotation.order = 'YXZ'; // 向き（Y）→ 縦回り（X）→ 進む向きを軸に回る（Z）
+  const trails = createShotTrails(scene, max);
 
   function getLook(name) {
     let L = looks.get(name);
@@ -97,7 +101,8 @@ export function createShotRenderer(scene, max, extra = null) {
       scene.add(mesh);
       return { mesh, tint: ly.tint };
     });
-    L = { spec, layers, n: 0 };
+    const trail = extra ? extra[name]?.trail ?? null : spec.trail ?? null;
+    L = { spec, layers, n: 0, trail, id: looks.size + 1 };
     looks.set(name, L);
     return L;
   }
@@ -105,6 +110,7 @@ export function createShotRenderer(scene, max, extra = null) {
   return {
     begin() {
       for (const L of looks.values()) L.n = 0;
+      trails.begin();
     },
     /** name：形、(x,y,z)：位置、yaw：進む向き、age：飛んでいる秒数（回転用）、size：弾の大きさ、color：弾の色 */
     add(name, x, y, z, yaw, age, size, color) {
@@ -121,6 +127,7 @@ export function createShotRenderer(scene, max, extra = null) {
         if (ly.tint) ly.mesh.setColorAt(L.n, tmpColor);
       }
       L.n++;
+      if (L.trail) trails.add(L.trail, L.id, x, y, z, yaw, size * (L.spec.scale || 1), color);
     },
     end() {
       for (const L of looks.values()) {
