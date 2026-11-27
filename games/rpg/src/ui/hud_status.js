@@ -53,8 +53,8 @@ export function createStatus(root, game) {
 
   function update(me) {
     const J = me.job;
-    // 紋章と名前
-    setStyle(crest, '--job', J.color || '#d2ad62');
+    // 紋章と名前（職業の色はスキル欄の光にも使うので HUD 全体に置く）
+    setStyle(root, '--job', J.color || '#d2ad62');
     setText(crestCh, (J.name || '?').charAt(0));
     setText(jobEl, J.name || '');
     const shiftT = me.shift ? Math.max(0, Math.ceil(me.shift.t)) : -1;

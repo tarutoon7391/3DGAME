@@ -8,6 +8,7 @@ const SIZE = 216; // 表示する canvas の大きさ（px）
 const VIEW_M = 74; // 縦横ともこれ以下のエリア（迷路）は全体を映す（m）
 const VIEW_MIN = 40; // 長いエリアは幅いっぱいに合わせる。ただし映す範囲はこれ以上（m）
 const VIEW_MAX = 100; // 広いエリアでも映すのはここまで（m）
+const AHEAD = 0.2; // 長いエリアでは、映す範囲の真ん中を自分よりこの割合だけ奥（北）に
 
 /** 0xRRGGBB を暗く沈めた CSS の色に（床の下地） */
 function tint(hex, k, a) {
@@ -134,10 +135,10 @@ export function createMinimap(root, game) {
     if (baseWorld !== w) drawBase(w);
     const me = game.me();
     const { s, pad, b, view } = M;
-    // 映す範囲の中心：自分の位置（囲いの外へは出さない。囲いが狭ければ真ん中）
+    // 映す範囲の中心：自分の少し先（どのエリアも北＝奥へ進む）。囲いの外へは出さない。囲いが狭ければ真ん中
     const half = view / 2;
     const cx = b.maxX - b.minX <= view ? (b.minX + b.maxX) / 2 : Math.max(b.minX + half, Math.min(b.maxX - half, me.pos.x));
-    const cz = b.maxZ - b.minZ <= view ? (b.minZ + b.maxZ) / 2 : Math.max(b.minZ + half, Math.min(b.maxZ - half, me.pos.z));
+    const cz = b.maxZ - b.minZ <= view ? (b.minZ + b.maxZ) / 2 : Math.max(b.minZ + half, Math.min(b.maxZ - half, me.pos.z - view * AHEAD));
     const x0 = cx - half;
     const z0 = cz - half;
     const X = (x) => (x - x0) * s;
@@ -178,11 +179,22 @@ export function createMinimap(root, game) {
     for (const e of game.enemies.list) if (e.alive) g2.fillRect(X(e.pos.x) - 2.5, Z(e.pos.z) - 2.5, 5, 5);
     g2.fillStyle = '#ff5a4a';
     for (const e of game.enemies.list) if (e.alive) g2.fillRect(X(e.pos.x) - 1.5, Z(e.pos.z) - 1.5, 3, 3);
-    // ボス（大きめの赤いひし形）
+    // ボス（大きめの赤いひし形。映す範囲の外なら縁に寄せて小さく＝その向きにいる）
     for (const bs of game.bosses) {
       if (!bs.alive) continue;
-      const x = X(bs.pos.x);
-      const z = Z(bs.pos.z);
+      let x = X(bs.pos.x);
+      let z = Z(bs.pos.z);
+      if (x < 0 || x > SIZE || z < 0 || z > SIZE) {
+        x = Math.max(7, Math.min(SIZE - 7, x));
+        z = Math.max(7, Math.min(SIZE - 7, z));
+        diamond(x, z, 6);
+        g2.fillStyle = 'rgba(0,0,0,.85)';
+        g2.fill();
+        diamond(x, z, 4.2);
+        g2.fillStyle = bs.active ? '#e8382b' : '#9c2a22';
+        g2.fill();
+        continue;
+      }
       diamond(x, z, 8);
       g2.fillStyle = 'rgba(0,0,0,.85)';
       g2.fill();

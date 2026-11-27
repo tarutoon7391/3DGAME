@@ -89,7 +89,10 @@
 
 /* ================= 左下：スキル欄 ================= */
 .hud-skills{position:absolute;left:18px;bottom:16px;display:flex;align-items:flex-end;gap:11px}
-.hud-sk{position:relative;flex:none;width:84px;height:84px;border-radius:2px;border:1px solid rgba(210,173,98,.5);background:var(--hud-corners),var(--hud-iron);
+.hud-skills::before{content:"";position:absolute;left:-18px;right:-60px;bottom:-16px;height:118px;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse 60% 100% at 0% 100%,rgba(6,6,9,.55),rgba(6,6,9,0) 100%)}
+.hud-sk{position:relative;flex:none;width:84px;height:84px;border-radius:2px;border:1px solid rgba(210,173,98,.5);
+  background:var(--hud-corners),radial-gradient(ellipse 85% 60% at 50% 0%,color-mix(in srgb,var(--job,#d2ad62) 18%,transparent),transparent 75%),var(--hud-iron);
   box-shadow:0 0 0 1px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,236,190,.12),inset 0 -12px 18px rgba(0,0,0,.35),0 8px 16px rgba(0,0,0,.45)}
 .hud-key{position:absolute;left:50%;top:-11px;z-index:3;transform:translateX(-50%);height:21px;min-width:23px;padding:0 7px;font-size:12px}
 .hud-sk-in{position:absolute;inset:13px 5px 7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center}
@@ -100,7 +103,7 @@
 .hud-sk-cd{position:absolute;inset:0;z-index:2;display:none;align-items:center;justify-content:center;
   background:conic-gradient(rgba(0,0,0,0) 0deg var(--hud-a),rgba(244,223,162,.5) var(--hud-a) calc(var(--hud-a) + 1.5deg),rgba(4,4,7,.7) calc(var(--hud-a) + 1.5deg) 360deg),rgba(4,4,7,.42);
   transition:--hud-a .1s linear}
-.hud-sk-cd b{font-size:27px;font-weight:600;line-height:1;color:#fff6e4;text-shadow:0 1px 0 #000,0 0 8px rgba(0,0,0,.95)}
+.hud-sk-cd b{font-size:28px;font-weight:600;line-height:1;color:#fff3da;text-shadow:0 1px 0 #000,0 0 8px rgba(0,0,0,.95),0 0 14px rgba(210,173,98,.35)}
 .hud-sk.cool{border-color:rgba(210,173,98,.26)}
 .hud-sk.cool .hud-sk-cd{display:flex}
 .hud-sk.cool .hud-sk-in{visibility:hidden}
