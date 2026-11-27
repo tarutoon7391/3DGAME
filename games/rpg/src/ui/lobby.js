@@ -101,7 +101,7 @@ export function openLobby({ settings, save, onSolo, onStart, onBack, area = 'cas
         </section>
         <div class="rpg-jobsel-rest" data-keep>
           <section class="rpg-jobsel-mid ui-plate" style="--c:${JOBS[job].color}">
-            <div class="rpg-pv-stage"><div class="rpg-pv-deco" aria-hidden="true"><i></i><i></i></div><div class="rpg-pv-slot"></div>${parts.head}</div>
+            <div class="rpg-pv-stage">${parts.deco}<div class="rpg-pv-slot"></div>${parts.head}</div>
             <div class="rpg-jobsel-skills" data-keep>${parts.skills}</div>
           </section>
           <section class="rpg-jobsel-right" data-keep>

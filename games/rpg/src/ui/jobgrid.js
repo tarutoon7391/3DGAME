@@ -10,6 +10,8 @@ import { esc } from '../util.js';
 /** タブの並び（ロール）と、スマホで出す短い名前 */
 export const ROLE_TABS = ['attacker', 'gunner', 'tank', 'healer', 'buffer', 'debuffer', 'unique'];
 const SHORT = { attacker: '近接', gunner: '遠距離', tank: '盾', healer: '回復', buffer: '強化', debuffer: '弱体', unique: '特殊' };
+/** ロールの英字（3D の舞台の後ろに薄く敷く飾り） */
+const ROLE_EN = { attacker: 'Attacker', gunner: 'Gunner', tank: 'Tank', healer: 'Healer', buffer: 'Buffer', debuffer: 'Debuffer', unique: 'Unique' };
 /** ロールの一言（docs/balance/roles.md の定義） */
 const ROLE_NOTE = {
   attacker: '近接の通常攻撃で火力を出す',
@@ -41,7 +43,8 @@ export function jobGridHtml(selected, tab, others = null) {
  * 選択欄をタブ・カード・説明に分けて返す（職業選択画面では左右に分けて置く）
  * others：協力プレイのとき、ほかの人の職業 id の配列（null ならひとり用で制限なし）
  * 返す物：tabs（ロールのタブ）・grid（カード）・note（ロールの一言と協力プレイの制限）・
- *         head（職業名・ロール・ステータス）・skills（技と特性）・info（head と skills をまとめた説明の欄）
+ *         head（職業名・ロール・ステータス）・skills（技と特性）・info（head と skills をまとめた説明の欄）・
+ *         deco（3D の舞台の後ろの飾り：ひし形の枠とロールの英字）
  */
 export function jobGridParts(selected, tab, others = null) {
   const role = ROLE_TABS[tab] || ROLE_TABS[0];
@@ -66,12 +69,14 @@ export function jobGridParts(selected, tab, others = null) {
     ? '<div class="rpg-rule">協力プレイの制限：同じ職業は1人まで・タンクは1人まで・ほかのロールは2人まで</div>' : ''}`;
   const head = jobHeadHtml(selected);
   const skills = jobSkillsHtml(selected);
+  const deco = `<div class="rpg-pv-deco" aria-hidden="true"><i></i><i></i><b>${ROLE_EN[ROLES[selected]] || ''}</b></div>`;
   return {
     tabs: `<div class="rpg-tabs">${tabBtns}</div>`,
     grid: `<div class="rpg-jobgrid">${cards}</div>`,
     note,
     head,
     skills,
+    deco,
     info: `<div class="rpg-jobinfo" style="--c:${J.color}">${head}${skills}</div>`,
   };
 }
@@ -84,7 +89,7 @@ export function jobHeadHtml(id) {
   const melee = J.basic.type === 'melee';
   return `<div class="rpg-jh" style="--c:${J.color}">
     <span class="ui-over rpg-jh-no">Class No.${no}</span>
-    <h3 class="ui-title rpg-jh-name">${esc(J.name)}</h3>
+    <h3 class="ui-title rpg-jh-name" style="--nl:${[...J.name].length}">${esc(J.name)}</h3>
     <div class="rpg-jh-role"><i class="rpg-rolechip" style="--rc:${R.color}">${esc(R.name)}</i><span>${esc(J.role)}</span></div>
     <p class="rpg-jh-trait"><span>特性</span>${esc(J.trait)}</p>
     <dl class="rpg-stats">

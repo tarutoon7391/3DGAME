@@ -69,7 +69,7 @@ export function openJobPicker({ current, title = '職業を選び直す', second
       <div class="rpg-jp-body">
         <div class="rpg-jp-left">${parts.tabs}<div class="rpg-jobgrid-wrap">${parts.grid}</div>${parts.note}</div>
         <div class="rpg-jp-right" style="--c:${J.color}">
-          <div class="rpg-pv-stage"><div class="rpg-pv-deco" aria-hidden="true"><i></i><i></i></div><div class="rpg-pv-slot"></div>${parts.head}</div>
+          <div class="rpg-pv-stage">${parts.deco}<div class="rpg-pv-slot"></div>${parts.head}</div>
           <div class="rpg-jobsel-skills">${parts.skills}</div>
         </div>
       </div>

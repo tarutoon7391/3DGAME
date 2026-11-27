@@ -30,7 +30,7 @@ export function soloSideHtml({ name, multi, max, course, theme }) {
     <button type="button" class="rpg-b rpg-b-main rpg-go-solo" data-act="solo">ひとりで挑む</button>
     ${multi ? `<div class="rpg-or"><span>みんなで挑む（最大${max}人）</span></div>
     <button type="button" class="rpg-b rpg-b-sub" data-act="create">ルームを作る</button>
-    <div class="rpg-join"><input class="rpg-code" maxlength="12" placeholder="合言葉を入れて参加" autocomplete="off"><button type="button" class="rpg-b rpg-b-sub no-orn" data-act="join">参加</button></div>` : ''}
+    <div class="rpg-join"><input class="rpg-code" maxlength="12" placeholder="合言葉" autocomplete="off"><button type="button" class="rpg-b rpg-b-sub no-orn" data-act="join">参加</button></div>` : ''}
   </div>`;
 }
 
@@ -67,7 +67,7 @@ export function roomSideHtml({ net, info, ready, max, mine, prob, allReady }) {
       <span><i>ボス HP</i><b class="ui-num"><small>×</small>${RAID_SCALE(players.length).toFixed(2)}</b></span>
       <span class="${nReady === players.length ? 'all' : ''}"><i>準備完了</i><b class="ui-num">${nReady}<small>/${players.length}</small></b></span>
     </div>
-    <div class="rpg-members">${members}</div>
+    <div class="rpg-members ${players.length > 4 ? 'many' : ''}">${members}</div>
     ${mine ? `<div class="rpg-lobby-msg">いまの職業は選べません（${esc(mine)}）。別の職業にしてください</div>` : ''}
     <div class="rpg-room-btns">
       <button type="button" class="rpg-b ${ready ? 'rpg-b-sub' : 'rpg-b-main'}" data-act="ready" ${mine && !ready ? 'disabled' : ''}>${ready ? '準備完了を取り消す' : '準備完了'}</button>

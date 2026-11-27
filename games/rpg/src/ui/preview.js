@@ -14,9 +14,12 @@ const SPIN = 0.42; // 回る速さ（ラジアン/秒）
 const START_YAW = -0.15; // 開いたときの向き（少しずつ回って、1.5 秒後に斜め前を向く）
 const FOV = 24;
 const BELOW = 0.62; // 足元より下に見せる高さ（台座）
-const ABOVE = 1.25; // 頭より上に見せる高さ
+const ABOVE = 1.05; // 頭より上に見せる高さ
 const MOTES = 30; // 光の粒の数
 const GOLD = 0xd2ad62;
+const C_GOLD = new THREE.Color(GOLD);
+const C_CREAM = new THREE.Color(0xffe6b0);
+const C_WHITE = new THREE.Color(0xffffff);
 
 let S = null; // 共有の舞台（renderer・scene・camera・台座）。作れなかったら false
 const models = new Map(); // 職業 → { model, top }（キャッシュ）
@@ -212,9 +215,9 @@ function showJob(st, id) {
   }
   const c = st.tint.set(JOBS[id].color);
   st.rim.color.copy(c);
-  st.under.color.copy(c).lerp(new THREE.Color(GOLD), 0.35);
-  st.sigil.material.color.copy(c).lerp(new THREE.Color(0xffe6b0), 0.35);
-  st.ring.material.color.copy(c).lerp(new THREE.Color(0xffffff), 0.25);
+  st.under.color.copy(c).lerp(C_GOLD, 0.35);
+  st.sigil.material.color.copy(c).lerp(C_CREAM, 0.35);
+  st.ring.material.color.copy(c).lerp(C_WHITE, 0.25);
   st.halo.material.color.copy(c);
   st.fitTop = Math.min(3.4, Math.max(2.35, m.top));
 }
@@ -255,7 +258,9 @@ export function createPreview({ shift = 0 } = {}) {
       camera.aspect = fullW / h;
       camera.setViewOffset(fullW, h, 0, 0, w, h);
       // 見せる高さ：台座の下（-BELOW）からキャラの上（fit＋ABOVE）まで。少し見下ろす
-      const span = fit + BELOW + ABOVE;
+      // 舞台が細いときは、台座（半径 1.3＋余白）が左右に切れないところまで引く
+      const side = Math.max(0.12, 0.5 - Math.abs(shift)) * w; // キャラの中心から近い方の端まで（px）
+      const span = Math.max(fit + BELOW + ABOVE, (h * 1.45) / side);
       const dist = span / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
       const cy = (fit + ABOVE - BELOW) / 2;
       camera.position.set(0, cy + dist * 0.12, dist);
@@ -333,9 +338,13 @@ export function createPreview({ shift = 0 } = {}) {
       draw(performance.now());
       if (!raf) raf = requestAnimationFrame(loop);
     },
-    /** 出す職業を変える（描くのは次の attach か次のフレーム） */
+    /** 出す職業を変える（描くのは次の attach か次のフレーム）。新しい職業は斜め前を向いたところから回り始める */
     setJob(id) {
       if (!JOBS[id] || id === job) return;
+      if (job) {
+        t0 = performance.now();
+        drag = 0;
+      }
       job = id;
       if (st && owner === ctrl) showJob(st, id);
     },

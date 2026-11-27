@@ -152,8 +152,8 @@ export function mountGame(chat, { touch, onOpen, onClose }) {
   let shown = ''; // いま出している HTML（同じなら DOM を触らない）
   const draw = () => {
     const now = performance.now();
-    // 入力中は最近の8件を全部、そうでなければ新しい発言だけ
-    const list = opened ? chat.log.slice(-8) : chat.log.filter((m) => now - m.at < SHOW_SEC * 1000).slice(-5);
+    // 入力中は最近の8件を全部、そうでなければ新しい発言だけ（スマホは画面が狭いので3件）
+    const list = opened ? chat.log.slice(-8) : chat.log.filter((m) => now - m.at < SHOW_SEC * 1000).slice(touch ? -3 : -5);
     const html = list.map((m) => line(m).replace('class="rpg-chat-line', `style="opacity:${opened ? 1 : Math.min(1, (SHOW_SEC * 1000 - (now - m.at)) / 1500).toFixed(2)}" class="rpg-chat-line`)).join('');
     if (html === shown) return;
     shown = html;
