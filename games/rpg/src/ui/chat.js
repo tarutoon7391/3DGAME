@@ -89,7 +89,7 @@ export function mountLobby(chat) {
   el.className = 'rpg-chat-lobby rpg-sheet';
   el.innerHTML = `<div class="rpg-chat-head"><span class="ui-over">Chat</span><b>チャット</b></div>
     <div class="rpg-chat-log"></div>
-    <form class="rpg-chat-form"><input class="rpg-chat-in" maxlength="${MAX_LEN}" placeholder="メッセージ（Enter で送信）" enterkeyhint="send" autocomplete="off"><button type="submit" class="rpg-b rpg-b-sub no-orn">送信</button></form>
+    <form class="rpg-chat-form"><input class="rpg-chat-in" maxlength="${MAX_LEN}" placeholder="メッセージを入力" enterkeyhint="send" autocomplete="off"><button type="submit" class="rpg-b rpg-b-sub no-orn">送信</button></form>
     ${quickHtml()}`;
   const logEl = el.querySelector('.rpg-chat-log');
   const input = el.querySelector('.rpg-chat-in');

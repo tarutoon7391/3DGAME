@@ -231,7 +231,7 @@ export function createPreview({ shift = 0, zoom = 1 } = {}) {
   const el = document.createElement('div');
   el.className = 'rpg-pv';
   const st = getStage();
-  if (!st) el.classList.add('off');
+  el.hidden = !st; // WebGL が無いときは 3D の欄を出さない
   let job = null;
   let raf = 0;
   let alive = true;

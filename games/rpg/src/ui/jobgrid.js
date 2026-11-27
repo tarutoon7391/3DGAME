@@ -23,9 +23,6 @@ const ROLE_NOTE = {
   unique: 'ランダム性や特殊な仕組みが主役の、型にはまらない職業',
 };
 const BY_ROLE = Object.fromEntries(ROLE_TABS.map((r) => [r, JOB_ORDER.filter((id) => ROLES[id] === r)]));
-const MOST = Math.max(...ROLE_TABS.map((r) => BY_ROLE[r].length));
-/** 札が cols 列のとき、いちばん多いロールが入る枠の数（空き枠で埋める数。jobGridParts の slots） */
-export const slotsFor = (cols) => Math.ceil(MOST / cols) * cols;
 // ステータスのバーの目盛り（全職業の中の最大）
 const HP_MAX = Math.max(...JOB_ORDER.map((id) => JOBS[id].stats.hp));
 const SPEED_MAX = Math.max(...JOB_ORDER.map((id) => JOBS[id].stats.speed));
@@ -39,19 +36,18 @@ export function tabOf(job) {
 /** 選択欄の HTML。data-tab（タブ）と data-job（カード）を押すと切り替わる */
 export function jobGridHtml(selected, tab, others = null) {
   const p = jobGridParts(selected, tab, others);
-  return p.tabs + p.grid + p.note + p.info;
+  return `${p.tabs}<div class="rpg-jobgrid-wrap">${p.grid}</div>${p.note}${p.info}`;
 }
 
 /**
  * 選択欄をタブ・カード・説明に分けて返す（職業選択画面では左右に分けて置く）
  * others：協力プレイのとき、ほかの人の職業 id の配列（null ならひとり用で制限なし）
- * slots：札の枠の数。職業の少ないロールは空き枠（薄い枠だけ）で埋めて、どのタブでも欄の形をそろえる（0 なら埋めない。
- *        空き枠は欄が全部見える大きな画面だけで出す：lobby.css）
- * 返す物：tabs（ロールのタブ）・grid（カード）・note（ロールの一言と協力プレイの制限）・
+ * 返す物：tabs（ロールのタブ）・grid（カードと、その下の余りに敷くロールの紋章）・note（ロールの一言と協力プレイの制限）・
  *         head（職業名・ロール・ステータス）・skills（技と特性）・info（head と skills をまとめた説明の欄）・
  *         deco（3D の舞台の後ろの飾り：ひし形の枠とロールの英字）
+ * grid は縦に並ぶ欄（.rpg-jobgrid-wrap）に入れる。職業の少ないロールで欄が余ると、紋章（.rpg-jobgrid-fill）が余りを埋める（lobby.css）
  */
-export function jobGridParts(selected, tab, others = null, slots = 0) {
+export function jobGridParts(selected, tab, others = null) {
   const role = ROLE_TABS[tab] || ROLE_TABS[0];
   const list = BY_ROLE[role];
   const J = JOBS[selected];
@@ -68,8 +64,10 @@ export function jobGridParts(selected, tab, others = null, slots = 0) {
     const block = others && id !== selected ? pickBlock(id, others) : null;
     return `<button type="button" class="rpg-jobc ${id === selected ? 'sel' : ''} ${block ? 'off' : ''}" data-job="${id}" ${block ? `data-block="${esc(block)}"` : ''} style="--c:${C.color}">
       <b>${esc(C.name)}</b><span>${block ? `<i class="rpg-jobc-x" aria-hidden="true"></i>${esc(block)}` : esc(C.role)}</span></button>`;
-  }).join('') + '<i class="rpg-jobc-empty" aria-hidden="true"></i>'.repeat(Math.max(0, slots - list.length));
+  }).join('');
   const R = ROLE_INFO[role];
+  // 余りに敷く紋章：二重のひし形・ロールの英字・職業の数（余りが小さいときは CSS で出さない）
+  const fill = `<div class="rpg-jobgrid-fill" aria-hidden="true" style="--c:${R.color}"><i></i><i></i><b>${ROLE_EN[role]}</b><span class="ui-over">${list.length} Classes</span></div>`;
   const note = `<div class="rpg-rolenote" style="--rc:${R.color}"><b>${esc(R.name)}</b><span>${esc(ROLE_NOTE[role])}</span></div>${others
     ? '<div class="rpg-rule">協力プレイの制限：同じ職業は1人まで・タンクは1人まで・ほかのロールは2人まで</div>' : ''}`;
   const head = jobHeadHtml(selected);
@@ -77,7 +75,7 @@ export function jobGridParts(selected, tab, others = null, slots = 0) {
   const deco = `<div class="rpg-pv-deco" aria-hidden="true"><i></i><i></i><b>${ROLE_EN[ROLES[selected]] || ''}</b></div>`;
   return {
     tabs: `<div class="rpg-tabs">${tabBtns}</div>`,
-    grid: `<div class="rpg-jobgrid">${cards}</div>`,
+    grid: `<div class="rpg-jobgrid">${cards}</div>${fill}`,
     note,
     head,
     skills,

@@ -3,7 +3,7 @@
 // 協力プレイ（ready を渡す）：選んだら「準備OK」。全員そろうとホストが「再開」を押せる。時間制限はない
 // 見た目は ui/lobby.css（ボタンは shared の .g3-btn。theme.css で金のボタンになる）
 import { JOBS } from '../data/jobs.js';
-import { jobGridParts, tabOf, slotsFor } from './jobgrid.js';
+import { jobGridParts, tabOf } from './jobgrid.js';
 import { pickBlock, partyProblem } from '../data/partyrules.js';
 import { createPreview } from './preview.js';
 import { esc } from '../util.js';
@@ -57,7 +57,7 @@ export function openJobPicker({ current, title = '職業を選び直す', second
     const wrap = el.querySelector('.rpg-jobgrid-wrap');
     const keepGrid = wrap ? wrap.scrollTop : 0;
     const J = JOBS[picked];
-    const parts = jobGridParts(picked, tab, others(), slotsFor(4)); // PC の札は4列
+    const parts = jobGridParts(picked, tab, others());
     el.innerHTML = `<div class="rpg-lobby-panel ui-plate">
       <header class="rpg-jp-head">
         <span class="ui-over">Choose Again</span>

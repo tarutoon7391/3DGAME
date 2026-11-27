@@ -6,7 +6,7 @@
 import { createNet } from '/shared/net.js';
 import { JOBS, MAX_RAID_PLAYERS } from '../data/jobs.js';
 import { courseOf } from '../data/areas.js';
-import { jobGridParts, tabOf, slotsFor } from './jobgrid.js';
+import { jobGridParts, tabOf } from './jobgrid.js';
 import { pickBlock, partyProblem } from '../data/partyrules.js';
 import { headerHtml } from './common.js';
 import { backdropEl, sceneCanvas, copyCanvas, themeOfArea, THEMES } from './art.js';
@@ -87,7 +87,7 @@ export function openLobby({ settings, save, onSolo, onStart, onBack, area = 'cas
     // 職業欄・説明・右の欄はスクロール位置を残して描き直す。合言葉の入力も残す
     const keep = [...view.querySelectorAll('[data-keep]')].map((n) => n.scrollTop);
     const code = view.querySelector('.rpg-code')?.value || '';
-    const parts = jobGridParts(job, tab, othersJobs(), slotsFor(3)); // PC の札は3列
+    const parts = jobGridParts(job, tab, othersJobs());
     const side = inRoom
       ? roomSideHtml({ net, info, ready, max: MAX_PLAYERS, mine: myBlock(), prob: roomProblem(), allReady: allReady() })
       : soloSideHtml({ name, multi, max: MAX_PLAYERS, course: courseOf(area), theme: THEMES[bgTheme] || THEMES.title });
