@@ -96,23 +96,36 @@ export const THEME = {
   wilds: { inner: false, merlon: true, broken: 0.3, tuft: 0x6f9a3a, rubble: 0x8a8a7c },
   dusk: { inner: false, merlon: true, broken: 0.45, tuft: 0x8a7a45, rubble: 0x6d5a48 },
   frost: { inner: false, merlon: true, broken: 0.2, tuft: 0x9fb4c8, rubble: 0x9aa8b8, snow: 0xf2f6fb },
-  lava: { inner: false, merlon: false, broken: 0, tuft: 0x3a2a24, rubble: 0x241816 },
-  space: { inner: false, merlon: false, broken: 0, tuft: 0x5e35b1, rubble: 0x2a2050 },
+  lava: { inner: false, merlon: false, broken: 0, tuft: null, rubble: 0x241816, top: 0x2a1c18 },
+  space: { inner: false, merlon: false, broken: 0, tuft: null, rubble: 0x2a2050 },
   sky: { inner: false, merlon: true, broken: 0, tuft: 0xe0e6ea, rubble: 0xdde3e8 },
 };
 
 /**
- * 外壁にそった区切り（柱型の位置）。辺ごとに { x0, z0, x1, z1, nx, nz }（内向きの法線）を返す。
- * 入口通路の岩盤の外側（壁が岩盤に隠れている所）は除く
+ * 飾りを付ける壁の面の一覧。面ごとに { x0, z0, x1, z1, nx, nz, crown }（nx・nz は歩ける側への向き）。
+ * 外壁（左右と奥）・入口通路などの岩盤の面・部屋の仕切り壁の面。面の前（0.6m 先）が歩ける所でなければ covered
+ * crown：上に胸壁を並べてよい面（仕切り壁は除く）
  */
-function wallRuns(b, solids) {
-  const covered = (x, z) => solids.some((s) => x >= s.minX - 0.6 && x <= s.maxX + 0.6 && z >= s.minZ - 0.6 && z <= s.maxZ + 0.6);
+function faceRuns(b, solids, doors) {
+  const walk = (x, z) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && !solids.some((s) => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ);
   const runs = [];
-  for (const sd of [-1, 1]) {
-    const x = sd > 0 ? b.maxX : b.minX;
-    runs.push({ x0: x, z0: b.maxZ, x1: x, z1: b.minZ, nx: -sd, nz: 0, covered });
+  const add = (x0, z0, x1, z1, nx, nz, crown = true) => runs.push({ x0, z0, x1, z1, nx, nz, crown, covered: (x, z) => !walk(x + nx * 0.6, z + nz * 0.6) });
+  add(b.maxX, b.maxZ, b.maxX, b.minZ, -1, 0);
+  add(b.minX, b.maxZ, b.minX, b.minZ, 1, 0);
+  add(b.minX, b.minZ, b.maxX, b.minZ, 0, 1);
+  for (const s of solids) {
+    add(s.minX, s.maxZ, s.minX, s.minZ, -1, 0);
+    add(s.maxX, s.minZ, s.maxX, s.maxZ, 1, 0);
+    add(s.minX, s.minZ, s.maxX, s.minZ, 0, -1);
   }
-  runs.push({ x0: b.minX, z0: b.minZ, x1: b.maxX, z1: b.minZ, nx: 0, nz: 1, covered });
+  // 仕切り壁（扉の枠の柱より外から）。入口の仕切り（0 番）は岩盤の面が受け持つ
+  doors.forEach((dv, i) => {
+    if (i === 0) return;
+    for (const sd of [-1, 1]) {
+      add(sd * (dv.gap + 1), dv.z - 0.5, sd * b.maxX, dv.z - 0.5, 0, -1, false);
+      add(sd * (dv.gap + 1), dv.z + 0.5, sd * b.maxX, dv.z + 0.5, 0, 1, false);
+    }
+  });
   return runs;
 }
 
@@ -124,7 +137,8 @@ export function dressOuterWalls(ctx, b, H, C, themeKey) {
   const T = THEME[themeKey] || THEME.keep;
   const hq = qualityGroup(ctx, 'high');
   const R = makeRng(303);
-  const runs = wallRuns(b, ctx.def.solids || []);
+  const solids = ctx.def.solids || [];
+  const runs = faceRuns(b, solids, ctx.def.doors || []);
   const piers = [];
   const arches = [];
   const banners = [];
@@ -156,15 +170,18 @@ export function dressOuterWalls(ctx, b, H, C, themeKey) {
         // 柱型の間のアーチ（壁に浮き彫り）。幅は柱型の間いっぱい、高さはそのまま
         arches.push({ x: mx - r.nx * 0.12, y: 0, z: mz - r.nz * 0.12, sx: (step - 1.2) / 7, ry: ry + Math.PI / 2 });
         if (i % 2 === 0) banners.push({ x: mx + r.nx * 0.1, y: H * 0.78, z: mz + r.nz * 0.1, s: Math.min(1.4, H / 6), ry: ry + Math.PI / 2 });
-      } else {
+      } else if (T.tuft) {
         for (let k = 0; k < 4; k++) {
           const t = (k + R.range(0.1, 0.9)) / 4;
-          tufts.push({ x: x + ux * step * t + r.nx * R.range(0.05, 0.4), y: 0, z: z + uz * step * t + r.nz * R.range(0.05, 0.4), s: R.range(0.9, 1.5), ry: R.range(0, 6), c: tint(R, 0.15, 0.05) });
+          const tx = x + ux * step * t;
+          const tz = z + uz * step * t;
+          if (r.covered(tx, tz)) continue;
+          tufts.push({ x: tx + r.nx * R.range(0.05, 0.4), y: 0, z: tz + r.nz * R.range(0.05, 0.4), s: R.range(0.9, 1.5), ry: R.range(0, 6), c: tint(R, 0.15, 0.05) });
         }
       }
     }
     // 胸壁：2m ごと（屋外はところどころ欠ける）
-    if (T.merlon) {
+    if (T.merlon && r.crown) {
       const m = Math.floor(L / 2);
       for (let i = 0; i < m; i++) {
         if (T.broken && R.chance(T.broken * 0.5)) continue;
@@ -200,8 +217,29 @@ export function dressOuterWalls(ctx, b, H, C, themeKey) {
     instances(hq, cloth, ctx.mat(T.banner, { side: THREE.DoubleSide }, 'banner'), banners, { cast: true });
     instances(hq, rod, ctx.mat(T.emblem, { metalness: 0.6, roughness: 0.4 }, 'metal'), banners, { cast: false });
     instances(hq, rockGeo(19, { detail: 0, jag: 0.35 }), ctx.mat(T.rubble, null, 'rock'), rubble, { cast: true });
-  } else if (tufts.length) {
-    instances(hq, grassTuftGeo(15, { n: 8, h: 0.6 }), ctx.mat(T.tuft, { side: THREE.DoubleSide }, 'grass'), tufts, { cast: false });
+  } else {
+    if (tufts.length) instances(hq, grassTuftGeo(15, { n: 8, h: 0.6 }), ctx.mat(T.tuft, { side: THREE.DoubleSide }, 'grass'), tufts, { cast: false });
+    // 屋外の岩盤（入口通路の両脇など）の上に岩をのせて、箱でなく岩の高台に見せる
+    const tops = [];
+    for (const s of solids) {
+      const area = (s.maxX - s.minX) * (s.maxZ - s.minZ);
+      const n = Math.min(160, Math.round(area / 7));
+      for (let i = 0; i < n; i++) {
+        const edge = R.chance(0.6);
+        let x = R.range(s.minX + 0.6, s.maxX - 0.6);
+        let z = R.range(s.minZ + 0.6, s.maxZ - 0.6);
+        if (edge) {
+          // 縁ぞい（歩ける側から見える所）に多めに
+          const k = R.int(0, 3);
+          if (k === 0) x = s.minX + R.range(0.4, 1.6);
+          else if (k === 1) x = s.maxX - R.range(0.4, 1.6);
+          else if (k === 2) z = s.minZ + R.range(0.4, 1.6);
+          else z = s.maxZ - R.range(0.4, 1.6);
+        }
+        tops.push({ x, y: H - 0.15, z, s: R.range(0.7, edge ? 1.9 : 2.6), sy: R.range(0.5, 1.2), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) });
+      }
+    }
+    if (tops.length) instances(hq, rockGeo(27, { detail: 1, jag: 0.36 }), ctx.mat(T.top ?? C.rock, null, 'rock'), tops, { cast: true, receive: true });
   }
   if (merlons.length) instances(hq, merlonGeo(3), stone, merlons, { cast: true, receive: true });
 }
@@ -241,16 +279,25 @@ function pile(R, x, z, n) {
 export function dressDoors(ctx, doors, H, C) {
   const hq = qualityGroup(ctx, 'high');
   const DH = Math.min(4.6, H - 0.3);
+  const low = H - DH < 1; // 屋外の低い壁：上の横石はカメラとボスの間に入るので付けない（柱だけ）
   const jambs = [];
+  const caps = [];
   const lintels = [];
   const keys = [];
   for (const dv of doors) {
-    for (const sx of [-1, 1]) jambs.push({ x: sx * (dv.gap + 0.4), y: 0, z: dv.z, sx: 0.8, sy: DH + 0.35, sz: 1.6 });
-    lintels.push({ x: 0, y: DH + 0.05, z: dv.z, sx: dv.gap * 2 + 2.0, sy: 0.55, sz: 1.5 });
-    keys.push({ x: 0, y: DH - 0.15, z: dv.z, sx: 0.8, sy: 0.95, sz: 1.7 });
+    // 柱の内側の面は開口部へ 6cm 出す（仕切り壁の面と重ねるとちらつくため）
+    for (const sx of [-1, 1]) {
+      jambs.push({ x: sx * (dv.gap + 0.34), y: 0, z: dv.z, sx: 0.8, sy: low ? H + 0.2 : DH + 0.35, sz: 1.6 });
+      if (low) caps.push({ x: sx * (dv.gap + 0.34), y: H + 0.2, z: dv.z, sx: 1.0, sy: 0.3, sz: 1.8 });
+    }
+    if (!low) {
+      lintels.push({ x: 0, y: DH + 0.05, z: dv.z, sx: dv.gap * 2 + 2.0, sy: 0.55, sz: 1.5 });
+      keys.push({ x: 0, y: DH + 0.05, z: dv.z, sx: 0.7, sy: 0.85, sz: 1.62 });
+    }
   }
   const box = () => new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   instances(hq, box(), ctx.mat(C.pillar, null, 'pillar'), jambs, { cast: true, receive: true });
-  instances(hq, box(), ctx.mat(C.trim, null, 'trim'), lintels, { cast: true, receive: true });
-  instances(hq, box(), ctx.mat(C.trim, null, 'trim'), keys, { cast: true, receive: true });
+  if (caps.length) instances(hq, box(), ctx.mat(C.trim, null, 'trim'), caps, { cast: true, receive: true });
+  if (lintels.length) instances(hq, box(), ctx.mat(C.trim, null, 'trim'), lintels, { cast: true, receive: true });
+  if (keys.length) instances(hq, box(), ctx.mat(C.trim, null, 'trim'), keys, { cast: true, receive: true });
 }

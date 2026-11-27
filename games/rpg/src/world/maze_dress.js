@@ -242,25 +242,32 @@ export function buildMazePaths(ctx, m, { x0, z0, cell }, style) {
 export function buildGatePosts(ctx, ex, ez, H, style) {
   const C = STYLE[style];
   const R = makeRng(31);
-  const top = H + 0.35;
+  const top = H + 1.1; // 壁より 1m ほど高い（上から見ても先のとがった石柱と分かるように）
   for (const sx of [-2, 2]) {
     const x = ex + sx;
-    ctx.box(x, 0, ez, 0.95, 0.4, 0.95, C.postStone, { role: 'gatePost' });
-    ctx.box(x, 0.4, ez, 0.6, top - 0.6, 0.6, C.post, { role: 'gatePost' });
-    ctx.box(x, top - 0.2, ez, 0.82, 0.2, 0.82, C.postStone, { role: 'gatePost' });
-    const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), ctx.mat(C.postStone, null, 'gatePost'));
-    orb.position.set(x, top + 0.26, ez);
-    orb.castShadow = true;
-    ctx.group.add(orb);
-    // つた（森）／苔むした小石（岩）：柱の側面と柱頭に小さな塊
+    // 四角い先細りの石柱（オベリスク）と、先のとがった頭
+    const shaft = new THREE.CylinderGeometry(0.3, 0.44, top, 4, 1);
+    shaft.rotateY(Math.PI / 4);
+    shaft.translate(0, top / 2, 0);
+    const head = new THREE.ConeGeometry(0.34, 0.6, 4);
+    head.rotateY(Math.PI / 4);
+    head.translate(0, top + 0.3, 0);
+    for (const g of [shaft, head]) {
+      const m = new THREE.Mesh(g, ctx.mat(g === head ? C.postStone : C.post, null, 'gatePost'));
+      m.position.set(x, 0, ez);
+      m.castShadow = m.receiveShadow = true;
+      ctx.group.add(m);
+    }
+    ctx.box(x, top - 0.55, ez, 0.72, 0.14, 0.72, C.postStone, { role: 'gatePost' });
+    // つた（森）／苔むした小石（岩）：生け垣の上に出た所に小さな塊
     const n = style === 'hedge' ? 5 : 2;
     for (let i = 0; i < n; i++) {
       const a = R.range(0, Math.PI * 2);
-      const y = i === 0 ? top - 0.05 : R.range(0.8, top - 0.4);
+      const y = R.range(H - 0.2, top - 0.7);
       const g = style === 'hedge' ? clumpGeo(60 + i + sx, { detail: 1 }) : rockGeo(60 + i + sx, { detail: 0 });
       const m = new THREE.Mesh(g, ctx.mat(C.moss, null, style === 'hedge' ? 'leaf' : 'rock'));
-      m.position.set(x + Math.cos(a) * 0.32, y, ez + Math.sin(a) * 0.32);
-      m.scale.set(R.range(0.2, 0.3), R.range(0.25, 0.4), R.range(0.2, 0.3));
+      m.position.set(x + Math.cos(a) * 0.3, y, ez + Math.sin(a) * 0.3);
+      m.scale.set(R.range(0.18, 0.26), R.range(0.22, 0.34), R.range(0.18, 0.26));
       m.castShadow = true;
       ctx.group.add(m);
     }

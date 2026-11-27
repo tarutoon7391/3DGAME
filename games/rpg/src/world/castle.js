@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { CASTLE_SURFACE } from '../materials/palettes.js';
 import { createTorchLights } from '../lighting/torch.js';
 import { buildCastleFloor, dressOuterWalls, dressDoors } from './castle_dress.js';
+import { buildLavaExtras } from './lava_deco.js';
+import { buildFieldDeco } from './field_deco.js';
+import { qualityGroup } from './kit.js';
 
 export function buildCastle(ctx) {
   const { def, group } = ctx;
@@ -43,8 +46,10 @@ export function buildCastle(ctx) {
   carpet.receiveShadow = true;
   group.add(carpet);
   }
-  if (def.deco === 'lava') buildLavaDeco(ctx, b);
-  else if (def.deco === 'space') buildSpaceDeco(ctx, b);
+  if (def.deco === 'lava') {
+    buildLavaDeco(ctx, b);
+    buildLavaExtras(ctx, b, def.solids); // 床の光る割れ目・岩盤の上の尖った岩・溶岩の滝・横の火山（world/lava_deco.js）
+  } else if (def.deco === 'space') buildSpaceDeco(ctx, b);
   else if (def.deco === 'sky') buildSkyDeco(ctx, b);
   else if (def.outdoor) buildOutdoorDeco(ctx, b);
 
@@ -118,8 +123,12 @@ export function buildCastle(ctx) {
   });
 }
 
-/** 屋外：囲いの外側に木と岩を並べる（当たり判定なし。広さは変えない） */
+/**
+ * 屋外：囲いの外側に木と岩を並べる（当たり判定なし。広さは変えない）。
+ * 画質 high は world/field_deco.js の作り込んだ景色、low はここの軽い円すいの木と岩
+ */
 function buildOutdoorDeco(ctx, b) {
+  const lo = buildFieldDeco(ctx, b, ctx.def.theme) ? qualityGroup(ctx, 'low') : ctx.group;
   const trees = [];
   const rocks = [];
   let seed = 12345;
@@ -135,10 +144,10 @@ function buildOutdoorDeco(ctx, b) {
   trunk.translate(0, 1, 0);
   const leaves = new THREE.ConeGeometry(1.6, 3.6, 7);
   leaves.translate(0, 3.4, 0);
-  ctx.instanced(trunk, ctx.mat(0x6d4c41, null, 'trunk'), trees, { cast: true });
-  ctx.instanced(leaves, ctx.mat(0x2e7d32, null, 'leaf'), trees, { cast: true });
+  lo.add(ctx.instanced(trunk, ctx.mat(0x6d4c41, null, 'trunk'), trees, { cast: true }));
+  lo.add(ctx.instanced(leaves, ctx.mat(0x2e7d32, null, 'leaf'), trees, { cast: true }));
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-  ctx.instanced(rockGeo, ctx.mat(0x9e9e9e, null, 'rock'), rocks, { cast: true });
+  lo.add(ctx.instanced(rockGeo, ctx.mat(0x9e9e9e, null, 'rock'), rocks, { cast: true }));
 }
 
 /** 火山：囲いの外に黒い岩と、光る溶岩の流れ（当たり判定なし） */
