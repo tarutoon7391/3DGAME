@@ -108,6 +108,78 @@ export function blob(r, x, y, z, sx = 1, sy = 1, sz = 1, seg = 10) {
   return g;
 }
 
+/**
+ * 厚みのある曲がった板（籠手の小札・手の甲の板など）。pts[i][j] は外側の面の点 [x, y, z]（i：板の幅の方向、j：長さの方向）、
+ * nrm[i][j] はその点の外向きの向き（単位ベクトル）、thick は厚み（内側の面は外向きの逆へずらす）。
+ * 外側の面はなめらか（頂点の法線を共有）、内側の面と縁は角をくっきりさせる
+ */
+export function shell(pts, nrm, thick) {
+  const R = pts.length;
+  const C = pts[0].length;
+  const at = (i, j, k) => (k ? pts[i][j].map((v, a) => v - nrm[i][j][a] * thick) : pts[i][j]);
+  // 外側の面（格子）：最初の四角の面の向きが外向きでなければ並びを逆にする
+  const P = (i, j) => new THREE.Vector3(...pts[i][j]);
+  const n0 = new THREE.Vector3().crossVectors(P(1, 0).sub(P(0, 0)), P(0, 1).sub(P(0, 0)));
+  const flip = n0.dot(new THREE.Vector3(...nrm[0][0])) < 0;
+  const pos = [];
+  for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) pos.push(...pts[i][j]);
+  const idx = [];
+  for (let i = 0; i < R - 1; i++) {
+    for (let j = 0; j < C - 1; j++) {
+      const a = i * C + j;
+      const b = a + 1;
+      const c = a + C;
+      const d = c + 1;
+      if (flip) idx.push(a, b, c, b, d, c);
+      else idx.push(a, c, b, b, c, d);
+    }
+  }
+  const outer = new THREE.BufferGeometry();
+  outer.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  outer.setIndex(idx);
+  outer.computeVertexNormals();
+  // 内側の面と縁（三角形ごとに、板の中心から離れる向き・外向きの逆になるように並べる）
+  const tri = [];
+  const cen = new THREE.Vector3();
+  for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) cen.add(P(i, j));
+  cen.multiplyScalar(1 / (R * C));
+  const _u = new THREE.Vector3();
+  const _v = new THREE.Vector3();
+  const _n = new THREE.Vector3();
+  const _m = new THREE.Vector3();
+  const put = (a, b, c, want) => {
+    _u.fromArray(b).sub(_v.fromArray(a));
+    _n.crossVectors(_u, _m.fromArray(c).sub(_v.fromArray(a)));
+    if (_n.dot(want) < 0) tri.push(...a, ...c, ...b);
+    else tri.push(...a, ...b, ...c);
+  };
+  const quad = (a, b, c, d, want) => { put(a, b, c, want); put(a, c, d, want); };
+  const W = new THREE.Vector3();
+  for (let i = 0; i < R - 1; i++) {
+    for (let j = 0; j < C - 1; j++) {
+      W.fromArray(nrm[i][j]).negate();
+      quad(at(i, j, 1), at(i + 1, j, 1), at(i + 1, j + 1, 1), at(i, j + 1, 1), W);
+    }
+  }
+  const edge = (list) => {
+    for (let k = 0; k < list.length - 1; k++) {
+      const [i0, j0] = list[k];
+      const [i1, j1] = list[k + 1];
+      const mid = new THREE.Vector3(...at(i0, j0, 0)).add(new THREE.Vector3(...at(i1, j1, 0))).multiplyScalar(0.5);
+      W.copy(mid).sub(cen);
+      const nn = new THREE.Vector3(...nrm[i0][j0]);
+      W.addScaledVector(nn, -W.dot(nn));
+      quad(at(i0, j0, 0), at(i1, j1, 0), at(i1, j1, 1), at(i0, j0, 1), W);
+    }
+  };
+  edge(Array.from({ length: C }, (_, j) => [0, j]));
+  edge(Array.from({ length: C }, (_, j) => [R - 1, j]));
+  edge(Array.from({ length: R }, (_, i) => [i, 0]));
+  edge(Array.from({ length: R }, (_, i) => [i, C - 1]));
+  const rest = fromTris(tri);
+  return merge([outer, rest]);
+}
+
 // ---------------- 刃 ----------------
 // 断面（上半分、左の刃先 → 右の刃先）：刃先の細い面 → 斜めの面（刃の縁）→ 平らな面 → 樋（溝）→ 平らな面 → 斜めの面 → 刃先
 // 下半分は上下を反転。刃の縁（斜めの面と刃先の面）は edge、平らな面と樋は core に分ける（edge は磨いた明るい材質で描く）
