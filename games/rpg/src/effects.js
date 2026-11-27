@@ -1,95 +1,51 @@
-// 演出：パーティクル（InstancedMesh）・ダメージ数字・画面揺れ・ヒットストップ・攻撃の予兆表示
+// 演出：パーティクル・ダメージ数字・画面揺れ・ヒットストップ・攻撃の予兆表示（game.fx）
+// 中身の見た目は src/effects/ の core_*.js（粒＝core_particles.js、数字＝core_text.js、予兆の形と材質＝core_tele.js）
+// 公開の名前・引数・戻り値は前と同じ（raid.js が burst・telegraph・shake・text を差し替えて協力プレイへ中継している）
 import * as THREE from 'three';
+import { seeded } from './util.js';
+import { onQualityChange } from './quality.js';
+import { createParticles } from './effects/core_particles.js';
+import { createDmgText } from './effects/core_text.js';
+import { createTeleKit, TELE_ORDER } from './effects/core_tele.js';
+import { quietly, skipRandom } from './effects/core_rng.js';
 
-const MAX_P = 500;
+/** 予兆の濃さの既定（setTeleOpacity(null) で戻す値）。一人称では game.js が VIEW.teleBoost を渡す */
+const TELE_BASE = { outer: 0.22, inner: 0.45 };
+/** 予兆の板の高さ（床 y=0、床の飾り 0.02 以下の上。前は外側 0.04・内側 0.05） */
+const TELE_Y = 0.045;
+/** 前の実装（立方体の粒＋予兆の材質2つ）が初期化で使っていた Math.random の回数（three の UUID 6個 × 4回） */
+const OLD_INIT_RANDOM = 24;
 
 export function createEffects(scene, camera) {
-  // ---- パーティクル ----
-  const pGeo = new THREE.BoxGeometry(1, 1, 1);
-  const pMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const pMesh = new THREE.InstancedMesh(pGeo, pMat, MAX_P);
-  pMesh.frustumCulled = false;
-  pMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const P = {
-    x: new Float32Array(MAX_P), y: new Float32Array(MAX_P), z: new Float32Array(MAX_P),
-    vx: new Float32Array(MAX_P), vy: new Float32Array(MAX_P), vz: new Float32Array(MAX_P),
-    life: new Float32Array(MAX_P), max: new Float32Array(MAX_P), size: new Float32Array(MAX_P), grav: new Float32Array(MAX_P),
-  };
-  const dummy = new THREE.Object3D();
-  const col = new THREE.Color();
-  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  for (let i = 0; i < MAX_P; i++) {
-    pMesh.setMatrixAt(i, zero);
-    pMesh.setColorAt(i, col.setHex(0xffffff));
-  }
-  scene.add(pMesh);
-  let pNext = 0;
+  // ---- パーティクル（effects/core_particles.js） ----
+  // three のオブジェクトの UUID で全体の乱数の列がずれないよう、作るのは quietly の中（effects/core_rng.js）
+  const parts = quietly(() => createParticles(scene));
 
-  /** 粒を飛ばす */
-  function burst(x, y, z, color, n = 12, { speed = 4, up = 3, life = 0.6, size = 0.15, grav = 9 } = {}) {
-    col.setHex(color);
-    for (let k = 0; k < n; k++) {
-      const i = pNext;
-      pNext = (pNext + 1) % MAX_P;
-      const a = Math.random() * Math.PI * 2;
-      const sp = speed * (0.4 + Math.random() * 0.6);
-      P.x[i] = x; P.y[i] = y; P.z[i] = z;
-      P.vx[i] = Math.cos(a) * sp;
-      P.vz[i] = Math.sin(a) * sp;
-      P.vy[i] = up * (0.4 + Math.random() * 0.8);
-      P.max[i] = P.life[i] = life * (0.6 + Math.random() * 0.6);
-      P.size[i] = size * (0.6 + Math.random() * 0.8);
-      P.grav[i] = grav;
-      pMesh.setColorAt(i, col);
-    }
-    pMesh.instanceColor.needsUpdate = true;
+  /** 粒を飛ばす（協力プレイの中継で opts が null になっても既定値で飛ばす） */
+  function burst(x, y, z, color, n = 12, opts = {}) {
+    parts.burst(x, y, z, color, n, opts ?? undefined);
   }
 
-  // ---- ダメージ数字（DOM プール） ----
-  const layer = document.createElement('div');
-  layer.className = 'rpg-dmg-layer';
-  document.body.appendChild(layer);
-  const texts = [];
-  for (let i = 0; i < 40; i++) {
-    const el = document.createElement('div');
-    el.className = 'rpg-dmg';
-    el.style.display = 'none';
-    layer.appendChild(el);
-    texts.push({ el, life: 0, x: 0, y: 0, z: 0 });
-  }
-  let tNext = 0;
-  const v3 = new THREE.Vector3();
-  function text(x, y, z, str, color = '#fff', big = false) {
-    const t = texts[tNext];
-    tNext = (tNext + 1) % texts.length;
-    t.x = x + (Math.random() - 0.5) * 0.4; t.y = y; t.z = z;
-    t.life = 0.9;
-    t.el.textContent = str;
-    t.el.style.color = color;
-    t.el.style.fontSize = big ? '26px' : '19px';
-    t.el.style.display = 'block';
-  }
+  // ---- ダメージ数字（effects/core_text.js。DOM プール） ----
+  const dmg = quietly(() => createDmgText(camera));
+  const text = dmg.text;
 
-  // ---- 予兆表示（地面の赤い図形） ----
-  const teleMatOuter = new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
-  const teleMatInner = new THREE.MeshBasicMaterial({ color: 0xff5252, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
-  const teleGeos = new Map();
-  function teleGeo(kind, arc) {
-    const key = kind + (arc ? arc.toFixed(2) : '');
-    let g = teleGeos.get(key);
-    if (g) return g;
-    if (kind === 'circle') g = new THREE.CircleGeometry(1, 36);
-    else if (kind === 'sector') g = new THREE.CircleGeometry(1, 28, -Math.PI / 2 - arc / 2, arc);
-    else {
-      g = new THREE.PlaneGeometry(1, 1);
-      g.translate(0, 0.5, 0);
-    }
-    if (kind === 'rect') g.rotateX(Math.PI / 2);
-    else g.rotateX(-Math.PI / 2);
-    teleGeos.set(key, g);
-    return g;
-  }
+  // ---- 予兆表示（地面の赤い図形。effects/core_tele.js） ----
+  const kit = quietly(() => createTeleKit());
+  const teleRng = seeded(0x7e1e);
+  const warmTele = quietly(() => kit.warmMeshes());
+  scene.add(...warmTele);
+  let warmLeft = 1;
   const teles = [];
+  // 画質の切り替え：予兆の「光」の材質を軽い版／きれいな版に替え、次のフレームでシェーダを用意しておく
+  // （粒は飛ばすたびに isHigh() を見るので何もしなくてよい）
+  onQualityChange((level) => {
+    const lite = level !== 'high';
+    for (const t of teles) kit.setLite(t.glow.material, lite);
+    kit.setLite(warmTele[1].material, lite);
+    warmTele[0].visible = warmTele[1].visible = true;
+    warmLeft = 1;
+  });
   /**
    * 予兆を出す。kind: circle(r) / sector(r, arc) / rect(len, width)。angle は向き（ヨー）
    * 戻り値の handle.follow(x,z,angle) で追従、handle.end() で消す。dur 経過で自動で消える
@@ -97,11 +53,18 @@ export function createEffects(scene, camera) {
   function telegraph(kind, { x, z, r = 1, arc = 0, len = 1, width = 1, angle = 0, dur = 1 }) {
     let t = teles.find((o) => !o.active && o.kind === kind && o.arc === arc);
     if (!t) {
-      const g = teleGeo(kind, arc);
-      t = { kind, arc, outer: new THREE.Mesh(g, teleMatOuter), inner: new THREE.Mesh(g, teleMatInner), active: false };
-      t.outer.renderOrder = 2;
-      t.inner.renderOrder = 3;
-      scene.add(t.outer, t.inner);
+      // 同じ板を「染め」と「光」の2回描く（材質は予兆ごと、uniform は2つで共有）。
+      // 全体の乱数の使い方は前と同じ（形は初めての種類のときだけ、メッシュは2つ）。前より多い材質は quietly の中で作る
+      const u = kit.slotUniforms(kind);
+      const mats = quietly(() => kit.materials(u));
+      const geo = kit.geometry(kind, arc);
+      const tint = new THREE.Mesh(geo, mats.tint);
+      const glow = new THREE.Mesh(geo, mats.glow);
+      tint.renderOrder = TELE_ORDER.tint;
+      glow.renderOrder = TELE_ORDER.glow;
+      tint.frustumCulled = glow.frustumCulled = false; // 余白はシェーダで足すので、形の箱より少し大きい
+      scene.add(tint, glow);
+      t = { kind, arc, tint, glow, u, active: false };
       teles.push(t);
     }
     t.active = true;
@@ -109,20 +72,28 @@ export function createEffects(scene, camera) {
     t.dur = dur;
     t.sx = kind === 'rect' ? width : r;
     t.sz = kind === 'rect' ? len : r;
-    t.outer.visible = t.inner.visible = true;
-    t.outer.scale.set(t.sx, 1, t.sz);
+    t.tint.visible = t.glow.visible = true;
+    t.tint.scale.set(t.sx, 1, t.sz);
+    t.glow.scale.set(t.sx, 1, t.sz);
+    const u = t.u;
+    u.uScale.value.set(t.sx, t.sz);
+    u.uHalfArc.value = kind === 'sector' ? arc / 2 : Math.PI;
+    u.uK.value = 0;
+    u.uFlash.value = 0;
+    u.uAppear.value = 0;
+    u.uSeed.value = teleRng();
     const handle = {
       follow(nx, nz, na = angle) {
         t.x = nx;
         t.z = nz;
         t.angle = na;
-        t.outer.position.set(nx, 0.04, nz);
-        t.inner.position.set(nx, 0.05, nz);
-        t.outer.rotation.y = t.inner.rotation.y = na;
+        t.tint.position.set(nx, TELE_Y, nz);
+        t.glow.position.set(nx, TELE_Y, nz);
+        t.tint.rotation.y = t.glow.rotation.y = na;
       },
       end() {
         t.active = false;
-        t.outer.visible = t.inner.visible = false;
+        t.tint.visible = t.glow.visible = false;
       },
     };
     t.handle = handle;
@@ -176,12 +147,14 @@ export function createEffects(scene, camera) {
     return false;
   }
 
-  const teleBase = { outer: teleMatOuter.opacity, inner: teleMatInner.opacity };
-  /** 予兆の濃さ（一人称では濃くする）。null で元に戻す */
+  /** 予兆の濃さ（一人称では濃くする）。null で元に戻す。全部の予兆の材質が同じ uniform を見ている */
   function setTeleOpacity(o) {
-    teleMatOuter.opacity = o ? o.outer : teleBase.outer;
-    teleMatInner.opacity = o ? o.inner : teleBase.inner;
+    kit.shared.uOuter.value = o ? o.outer : TELE_BASE.outer;
+    kit.shared.uInner.value = o ? o.inner : TELE_BASE.inner;
   }
+
+  // 全体の乱数を前の実装と同じ回数だけ進めておく（エリアの松明の揺らぎの位相などが前と同じになるように）
+  skipRandom(OLD_INIT_RANDOM);
 
   // ---- 画面揺れ・ヒットストップ ----
   let shakeAmt = 0;
@@ -189,57 +162,23 @@ export function createEffects(scene, camera) {
   const shakeOffset = new THREE.Vector3();
 
   function update(dt) {
-    // パーティクル
-    for (let i = 0; i < MAX_P; i++) {
-      if (P.life[i] <= 0) continue;
-      P.life[i] -= dt;
-      if (P.life[i] <= 0) {
-        pMesh.setMatrixAt(i, zero);
-        continue;
-      }
-      P.vy[i] -= P.grav[i] * dt;
-      P.x[i] += P.vx[i] * dt;
-      P.y[i] += P.vy[i] * dt;
-      P.z[i] += P.vz[i] * dt;
-      if (P.y[i] < 0.05) {
-        P.y[i] = 0.05;
-        P.vy[i] *= -0.3;
-        P.vx[i] *= 0.7;
-        P.vz[i] *= 0.7;
-      }
-      const s = P.size[i] * (P.life[i] / P.max[i]);
-      dummy.position.set(P.x[i], P.y[i], P.z[i]);
-      dummy.rotation.set(P.life[i] * 5, P.life[i] * 3, 0);
-      dummy.scale.set(s, s, s);
-      dummy.updateMatrix();
-      pMesh.setMatrixAt(i, dummy.matrix);
-    }
-    pMesh.instanceMatrix.needsUpdate = true;
+    // 粒
+    parts.update(dt);
     // 文字
-    for (const t of texts) {
-      if (t.life <= 0) continue;
-      t.life -= dt;
-      t.y += dt * 1.6;
-      if (t.life <= 0) {
-        t.el.style.display = 'none';
-        continue;
-      }
-      v3.set(t.x, t.y, t.z).project(camera);
-      if (v3.z > 1) {
-        t.el.style.display = 'none';
-        continue;
-      }
-      t.el.style.display = 'block';
-      t.el.style.transform = `translate(${((v3.x + 1) / 2) * innerWidth}px, ${((1 - v3.y) / 2) * innerHeight}px) translate(-50%,-50%)`;
-      t.el.style.opacity = String(Math.min(1, t.life * 2.5));
-    }
+    dmg.update(dt);
     // 予兆
+    kit.shared.uTime.value = (kit.shared.uTime.value + dt) % 600;
+    if (warmLeft > 0) warmLeft--;
+    else if (warmTele[0].visible) warmTele[0].visible = warmTele[1].visible = false;
     for (const t of teles) {
       if (!t.active) continue;
       t.t += dt;
       const k = Math.min(1, t.t / t.dur);
-      if (t.kind === 'rect') t.inner.scale.set(t.sx, 1, t.sz * k);
-      else t.inner.scale.set(t.sx * k, 1, t.sz * k);
+      const u = t.u;
+      u.uK.value = k;
+      u.uAppear.value = Math.min(1, t.t / 0.12);
+      // 満ちる直前に明るくなり、満ちた瞬間に光って（自動で消えるまでの 0.15 秒で）引く
+      u.uFlash.value = t.t < t.dur ? 0.35 * Math.max(0, (k - 0.82) / 0.18) ** 2 : Math.max(0, 1 - (t.t - t.dur) / 0.15);
       if (t.t > t.dur + 0.15) t.handle.end();
     }
     // 揺れ
@@ -250,14 +189,13 @@ export function createEffects(scene, camera) {
 
   /** 全部消す（エリア遷移時） */
   function clear() {
-    for (let i = 0; i < MAX_P; i++) {
-      P.life[i] = 0;
-      pMesh.setMatrixAt(i, zero);
-    }
-    pMesh.instanceMatrix.needsUpdate = true;
-    texts.forEach((t) => { t.life = 0; t.el.style.display = 'none'; });
+    parts.clear();
+    dmg.clear();
     teles.forEach((t) => t.active && t.handle.end());
     shakeAmt = 0;
+    // 次のフレームで予兆のシェーダを用意しておく（描画は0回）
+    warmTele[0].visible = warmTele[1].visible = true;
+    warmLeft = 1;
   }
 
   return {
