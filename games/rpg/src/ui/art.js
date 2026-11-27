@@ -2,7 +2,8 @@
 // ・テーマは 'title' とステージのキー（cave・castle・abyss・wilds・dusk・frost・sea・lava・space・sky・machine・hell）
 // ・絵は設計の座標 1920x1080（16:9）で描き、実際の大きさには「覆う」ように合わせる（はみ出す側は切る。どこを残すかは THEMES の fy）
 // ・同じテーマ・大きさの絵は1回だけ描いてキャッシュする。乱数は種つき（毎回同じ絵になる。撮影の比較のため Math.random は使わない）
-// ・描き方：道具は art_kit.js（空・光・雲・霧・粒・仕上げ）と art_shapes.js（シルエット）、テーマごとの絵は art_title.js・art_land.js・art_dark.js・art_far.js
+// ・描き方：道具は art_kit.js（空・光）・art_air.js（雲・霧）・art_fx.js（粒・仕上げ）・art_shapes.js／art_build.js（シルエット・建物）
+//   テーマごとの絵は art_title.js（＋art_citadel.js）・art_forest.js・art_land.js・art_cold.js・art_fire.js（＋art_river.js）・art_dark.js・art_far.js・art_iron.js（＋art_works.js）
 //
 // 使い方（API。名前と引数は変えない）：
 //   backdropEl(theme)          → <div class="rpg-bg"><canvas>…<div class="rpg-bg-veil"></div></div>（画面の最初の子に入れる。見た目は theme.css の .rpg-bg）

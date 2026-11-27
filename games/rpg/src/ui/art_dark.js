@@ -1,4 +1,4 @@
-// ステージの絵（暗い場所）：冥王の城（castle）・深淵の回廊（abyss）・機械要塞（machine）・冥界（hell）
+// ステージの絵（暗い場所）：冥王の城（castle）・深淵の回廊（abyss）
 // どの絵も見どころを真ん中（x 600〜1320）に置く（カードは横長、職業選択の右の欄は縦長に切り取られるため）
 import { DW, DH, TAU, rr, mix, sky, disk, stars, soft, rays, skyPass, lightPass } from './art_kit.js';
 import { puff, streaks, fog } from './art_air.js';
