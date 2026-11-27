@@ -170,6 +170,7 @@
 .rpg-room-stats .all b{color:var(--ui-hp-hi)}
 .rpg-members{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 .rpg-members.many{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rpg-members.many .rpg-mem-name em{position:absolute;right:-1px;top:-1px;line-height:15px}
 .rpg-mem{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:8px;row-gap:1px;align-items:center;min-height:50px;padding:6px 10px 6px 14px;
   border:1px solid rgba(210,173,98,.2);background:linear-gradient(90deg,color-mix(in srgb,var(--c) 15%,transparent),transparent 62%),rgba(10,10,13,.78)}
 .rpg-mem::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
