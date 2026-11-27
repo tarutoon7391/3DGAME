@@ -107,7 +107,7 @@
 .rt-f{right:calc(200px + env(safe-area-inset-right));bottom:150px;width:70px;height:40px;border-radius:2px;border-color:var(--ui-gold);font:700 14px/1 var(--f-ui);color:var(--ui-gold-hi);letter-spacing:.1em}
 /* 上のボタン（視点・全画面・ポーズ）：紋章だけの小さな四角。⚙ の左に並べる（「タイトルへ」の札が出ているときは右上の決まりの外） */
 .rt-top{position:absolute;top:8px;right:calc(270px + env(safe-area-inset-right));display:flex;gap:6px}
-body:has(> .rpg-gear) .rt-top{right:calc(60px + env(safe-area-inset-right))}
+body:has(> .rpg-gear) .rt-top{top:var(--hud-m);right:calc(var(--hud-m) + 40px + env(safe-area-inset-right))}
 .rt-mini{display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid rgba(210,173,98,.5);border-radius:2px;background:linear-gradient(180deg,rgba(42,38,34,.9),rgba(12,12,15,.9));
   color:var(--ui-ink);box-shadow:0 0 0 1px rgba(0,0,0,.8);touch-action:manipulation;-webkit-tap-highlight-color:transparent;opacity:.85}
 .rt-mini .hud-ico{width:20px;height:20px}
