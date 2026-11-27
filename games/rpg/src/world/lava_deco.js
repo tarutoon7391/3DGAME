@@ -1,5 +1,5 @@
 // 灼熱の火山（ステージ8）の作り込み（W3 ワールド担当）：囲いの中から溶岩と火山が見えるようにする
-//   床の光る割れ目（細い線。丸い溶岩溜まりの技とは形で見分けられるように。高さ 0.008）… low・high 共通
+//   床の光る割れ目（細い線。丸い溶岩溜まりの技とは形で見分けられるように。高さ 0.013）… low・high 共通
 //   岩盤の上の尖った岩・溶岩の滝の崖・横の火山（画質 high）。光る物は ctx.extra.glows に載せる（光は W1）
 // 当たり判定は無い（岩盤の上と囲いの外だけに置く。床の上は割れ目だけ）
 import * as THREE from 'three';
@@ -28,7 +28,7 @@ function edgesAt(solids, b, z) {
 function buildCracks(ctx, b, solids) {
   const R = makeRng(8808);
   const pos = [];
-  const Y = 0.008;
+  const Y = 0.013; // 床のまだら（0.004・0.008）より上、予兆（0.02〜）より下
   const ok = (x, z) => x > b.minX + 0.3 && x < b.maxX - 0.3 && z > b.minZ + 0.3 && z < b.maxZ - 0.3 && !inSolid(solids, x, z, 0.1);
   const walk = (x, z, ang, w, steps, depth) => {
     let px = x;
@@ -50,7 +50,8 @@ function buildCracks(ctx, b, solids) {
       const r0 = [px - ax * pw, pz - az * pw];
       const l1 = [nx + ax * nw, nz + az * nw];
       const r1 = [nx - ax * nw, nz - az * nw];
-      pos.push(l0[0], Y, l0[1], r0[0], Y, r0[1], l1[0], Y, l1[1], r0[0], Y, r0[1], r1[0], Y, r1[1], l1[0], Y, l1[1]);
+      // 並びは [l0, l1, r0, r0, l1, r1]（面が上を向く順）
+      pos.push(l0[0], Y, l0[1], l1[0], Y, l1[1], r0[0], Y, r0[1], r0[0], Y, r0[1], l1[0], Y, l1[1], r1[0], Y, r1[1]);
       if (depth < 2 && R.chance(0.14)) walk(nx, nz, ang + R.sign() * R.range(0.6, 1.2), nw * 0.7, Math.floor(steps * 0.5), depth + 1);
       px = nx;
       pz = nz;
@@ -65,17 +66,30 @@ function buildCracks(ctx, b, solids) {
       if (ok(x, z)) walk(x, z, sd > 0 ? Math.PI + R.range(-0.8, 0.8) : R.range(-0.8, 0.8), R.range(0.12, 0.26), R.int(6, 14), 0);
     }
   }
-  for (let i = 0; i < Math.round(((b.maxX - b.minX) * (b.maxZ - b.minZ)) / 260); i++) {
+  for (let i = 0; i < Math.round(((b.maxX - b.minX) * (b.maxZ - b.minZ)) / 80); i++) {
     const x = R.range(b.minX + 2, b.maxX - 2);
     const z = R.range(b.minZ + 2, b.maxZ - 2);
-    if (ok(x, z)) walk(x, z, R.range(0, Math.PI * 2), R.range(0.07, 0.16), R.int(4, 9), 1);
+    if (ok(x, z)) walk(x, z, R.range(0, Math.PI * 2), R.range(0.09, 0.2), R.int(6, 12), 1);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, ctx.mat(CRACK, { emissive: CRACK_GLOW, emissiveIntensity: 1.5 }, 'lavaCrack'));
-  mesh.receiveShadow = false;
+  const mesh = new THREE.Mesh(g, ctx.mat(CRACK, { emissive: CRACK_GLOW, emissiveIntensity: 1.6 }, 'lavaCrack'));
   ctx.group.add(mesh);
+  // 割れ目のまわりの焼けた縁（同じ線を3倍の太さで、少し下に暗い赤で）
+  const halo = g.clone();
+  const p = halo.attributes.position;
+  for (let i = 0; i < p.count; i += 6) {
+    // 並び [l0, l1, r0, r0, l1, r1] の始まりの3つ（0・2・3）と終わりの3つ（1・4・5）を、それぞれの中心から3倍に広げる
+    const cx0 = (p.getX(i) + p.getX(i + 2)) / 2;
+    const cz0 = (p.getZ(i) + p.getZ(i + 2)) / 2;
+    const cx1 = (p.getX(i + 1) + p.getX(i + 5)) / 2;
+    const cz1 = (p.getZ(i + 1) + p.getZ(i + 5)) / 2;
+    for (const k of [0, 2, 3]) p.setXYZ(i + k, cx0 + (p.getX(i + k) - cx0) * 3, Y - 0.002, cz0 + (p.getZ(i + k) - cz0) * 3);
+    for (const k of [1, 4, 5]) p.setXYZ(i + k, cx1 + (p.getX(i + k) - cx1) * 3, Y - 0.002, cz1 + (p.getZ(i + k) - cz1) * 3);
+  }
+  const haloMesh = new THREE.Mesh(halo, ctx.mat(0x4a1406, { emissive: 0x5a1000, emissiveIntensity: 0.6 }, 'lavaCrack'));
+  ctx.group.add(haloMesh);
 }
 
 /** 溶岩の滝の模様（縦の筋。下へ流れるように updaters で動かす）。エリアごとに1枚 */

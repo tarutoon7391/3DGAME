@@ -152,16 +152,12 @@ function buildGate(ctx, g) {
 function buildSign(ctx, s) {
   ctx.box(s.x, 0, s.z, 0.15, 1.2, 0.15, 0x6d4c41, { collide: true, low: true, role: 'signPost' });
   ctx.box(s.x, 1.0, s.z, 1.2, 0.6, 0.1, 0xa1887f, { role: 'signBoard' });
-  // 板の枠と小さな屋根（見た目だけ。当たり判定は上の柱のまま）
+  // 板の枠（見た目だけ。当たり判定は上の柱のまま）。上から見下ろしても板が見えるように屋根は付けない
   const frame = 0x5d4037;
   ctx.box(s.x, 0.96, s.z, 1.32, 0.08, 0.14, frame, { role: 'signPost' });
   ctx.box(s.x, 1.6, s.z, 1.32, 0.08, 0.14, frame, { role: 'signPost' });
   ctx.box(s.x - 0.63, 0.96, s.z, 0.08, 0.72, 0.14, frame, { role: 'signPost' });
   ctx.box(s.x + 0.63, 0.96, s.z, 0.08, 0.72, 0.14, frame, { role: 'signPost' });
-  for (const sd of [-1, 1]) {
-    const plank = ctx.box(s.x, 1.72, s.z + sd * 0.16, 1.5, 0.05, 0.42, 0x4e342e, { role: 'signPost' });
-    plank.rotation.x = sd * 0.55;
-  }
   ctx.interactables.push({
     x: s.x, z: s.z, r: 2, label: '調べる', active: true,
     action: (game) => game.ui.dialog.talk('看板', SIGNS[s.key]),

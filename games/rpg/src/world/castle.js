@@ -7,6 +7,7 @@ import { createTorchLights } from '../lighting/torch.js';
 import { buildCastleFloor, dressOuterWalls, dressDoors } from './castle_dress.js';
 import { buildLavaExtras } from './lava_deco.js';
 import { buildFieldDeco } from './field_deco.js';
+import { buildFloorDetails } from './floor_deco.js';
 import { qualityGroup } from './kit.js';
 
 export function buildCastle(ctx) {
@@ -34,6 +35,7 @@ export function buildCastle(ctx) {
   }
   // 床：屋内は市松（tileA・tileB）を面取りした石に割った石畳、屋外は同じ2色のまだらの地面（world/castle_dress.js。高さ 0.02 以下）
   buildCastleFloor(ctx, b, C, !!def.outdoor);
+  if (def.outdoor) buildFloorDetails(ctx, b, def.theme); // 屋外の床の小さな飾り（画質 high。world/floor_deco.js）
   // 外壁の飾り（画質 high：柱型・アーチ・旗・胸壁・壁ぎわの草など。当たり判定なし）
   dressOuterWalls(ctx, b, H, C, def.theme || (def.outdoor ? 'wilds' : 'keep'));
   // 冥王の間への赤い絨毯

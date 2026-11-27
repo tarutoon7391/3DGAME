@@ -240,37 +240,21 @@ export function buildMazePaths(ctx, m, { x0, z0, cell }, style) {
  * カメラは上から見下ろすので、上から見て形が分かるように（柱頭の四角と玉）。森はつたの葉を柱に絡める
  */
 export function buildGatePosts(ctx, ex, ez, H, style) {
-  const C = STYLE[style];
-  const R = makeRng(31);
-  const top = H + 1.1; // 壁より 1m ほど高い（上から見ても先のとがった石柱と分かるように）
-  for (const sx of [-2, 2]) {
-    const x = ex + sx;
-    // 四角い先細りの石柱（オベリスク）と、先のとがった頭
-    const shaft = new THREE.CylinderGeometry(0.3, 0.44, top, 4, 1);
-    shaft.rotateY(Math.PI / 4);
-    shaft.translate(0, top / 2, 0);
-    const head = new THREE.ConeGeometry(0.34, 0.6, 4);
-    head.rotateY(Math.PI / 4);
-    head.translate(0, top + 0.3, 0);
-    for (const g of [shaft, head]) {
-      const m = new THREE.Mesh(g, ctx.mat(g === head ? C.postStone : C.post, null, 'gatePost'));
-      m.position.set(x, 0, ez);
-      m.castShadow = m.receiveShadow = true;
-      ctx.group.add(m);
-    }
-    ctx.box(x, top - 0.55, ez, 0.72, 0.14, 0.72, C.postStone, { role: 'gatePost' });
-    // つた（森）／苔むした小石（岩）：生け垣の上に出た所に小さな塊
-    const n = style === 'hedge' ? 5 : 2;
-    for (let i = 0; i < n; i++) {
-      const a = R.range(0, Math.PI * 2);
-      const y = R.range(H - 0.2, top - 0.7);
-      const g = style === 'hedge' ? clumpGeo(60 + i + sx, { detail: 1 }) : rockGeo(60 + i + sx, { detail: 0 });
-      const m = new THREE.Mesh(g, ctx.mat(C.moss, null, style === 'hedge' ? 'leaf' : 'rock'));
-      m.position.set(x + Math.cos(a) * 0.3, y, ez + Math.sin(a) * 0.3);
-      m.scale.set(R.range(0.18, 0.26), R.range(0.22, 0.34), R.range(0.18, 0.26));
-      m.castShadow = true;
-      ctx.group.add(m);
-    }
+  // 生け垣：壁より少し高い四角い生け垣の柱と、上に丸く刈り込んだ葉の玉（庭園の迷路の入口）
+  // 岩壁：壁より少し高い岩の柱と、上にのせた石
+  const top = H + 0.55;
+  const posts = [-2, 2].map((sx) => ({ minX: ex + sx - 0.55, maxX: ex + sx + 0.55, minZ: ez - 0.55, maxZ: ez + 0.55 }));
+  const body = new THREE.Mesh(skinGeometry(posts, top, style, { step: 0.45 }), ctx.mat(ctx.def.wall, null, 'wall'));
+  body.castShadow = body.receiveShadow = true;
+  ctx.group.add(body);
+  for (const [i, p] of posts.entries()) {
+    const x = (p.minX + p.maxX) / 2;
+    const g = style === 'hedge' ? clumpGeo(70 + i, { detail: 2, jag: 0.12 }) : rockGeo(70 + i, { detail: 1, jag: 0.3, squash: 0.85 });
+    const m = new THREE.Mesh(g, ctx.mat(ctx.def.wallTop, null, style === 'hedge' ? 'wallTop' : 'rock'));
+    m.position.set(x, top + (style === 'hedge' ? 0.55 : 0.2), ez);
+    m.scale.setScalar(style === 'hedge' ? 0.68 : 0.62);
+    m.castShadow = true;
+    ctx.group.add(m);
   }
 }
 

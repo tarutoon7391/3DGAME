@@ -34,12 +34,12 @@ function slabGeo(inset = 0.035, shoulder = 0.55) {
 }
 
 /** ふちがでこぼこの平たい円盤（地面のまだら。上向き・高さ 0） */
-function patchGeo(seed, n = 12) {
+export function patchGeo(seed, n = 18) {
   const pos = [];
   const ring = [];
   for (let k = 0; k < n; k++) {
     const a = (k / n) * Math.PI * 2;
-    const r = 0.78 + 0.22 * Math.sin(a * 3 + seed) * Math.cos(a * 2 - seed * 0.7) + 0.12 * Math.sin(a * 7 + seed * 2);
+    const r = 0.76 + 0.2 * Math.sin(a * 3 + seed) * Math.cos(a * 2 - seed * 0.7) + 0.1 * Math.sin(a * 7 + seed * 2) + 0.05 * Math.sin(a * 13 + seed * 3);
     ring.push([Math.cos(a) * r, Math.sin(a) * r]);
   }
   for (let k = 0; k < n; k++) {
@@ -75,11 +75,11 @@ export function buildCastleFloor(ctx, b, C, outdoor) {
     instances(ctx.group, slab.clone(), ctx.mat(C.tileB, null, 'tileB'), B, { receive: true });
     return;
   }
-  // 屋外：5m ごとに1つ、大きさと形と向きをばらばらにしたまだら。2色は高さを変えて重なりのちらつきを防ぐ
-  for (let x = b.minX - 2; x < b.maxX + 2; x += 4.5) {
-    for (let z = b.minZ - 2; z < b.maxZ + 2; z += 4.5) {
+  // 屋外：4m ごとに1つ、大きさと形と向きをばらばらにしたまだら。2色は高さを変えて重なりのちらつきを防ぐ
+  for (let x = b.minX - 2; x < b.maxX + 2; x += 4) {
+    for (let z = b.minZ - 2; z < b.maxZ + 2; z += 4) {
       const useA = R.chance(0.5);
-      (useA ? A : B).push({ x: x + R.range(0, 4.5), y: useA ? 0.004 : 0.008, z: z + R.range(0, 4.5), sx: R.range(1.8, 3.6), sz: R.range(1.8, 3.6), ry: R.range(0, 6), c: tint(R, 0.05, 0.02) });
+      (useA ? A : B).push({ x: x + R.range(0, 4), y: useA ? 0.004 : 0.008, z: z + R.range(0, 4), sx: R.range(1.3, 3.0), sz: R.range(1.3, 3.0), ry: R.range(0, 6), c: tint(R, 0.05, 0.02) });
     }
   }
   instances(ctx.group, patchGeo(1.3), ctx.mat(C.tileA, null, 'groundPatch'), A, { receive: true });
@@ -236,7 +236,7 @@ export function dressOuterWalls(ctx, b, H, C, themeKey) {
           else if (k === 2) z = s.minZ + R.range(0.4, 1.6);
           else z = s.maxZ - R.range(0.4, 1.6);
         }
-        tops.push({ x, y: H - 0.15, z, s: R.range(0.7, edge ? 1.9 : 2.6), sy: R.range(0.5, 1.2), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) });
+        tops.push({ x, y: H - 0.15, z, s: edge ? R.range(0.5, 1.25) : R.range(0.8, 2.0), sy: R.range(0.5, 1.1), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) });
       }
     }
     if (tops.length) instances(hq, rockGeo(27, { detail: 1, jag: 0.36 }), ctx.mat(T.top ?? C.rock, null, 'rock'), tops, { cast: true, receive: true });

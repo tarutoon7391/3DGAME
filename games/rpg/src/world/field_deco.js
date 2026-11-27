@@ -42,8 +42,8 @@ function mountains(ctx, parent, b, R, color, { n = 7, dist = [120, 170], h = [40
 function wilds(ctx, hq, b, rect, R) {
   plantTrees(ctx, hq, 'acacia', rectBand(R, rect, 3, 26, 7.5).map((p) => ({ x: p.x, z: p.z, s: R.range(1.0, 1.6), ry: R.range(0, 6) })), { trunk: 0x5d4632, leaf: 0x6f8f35 }, { seed: 11 });
   plantTrees(ctx, hq, 'broadleaf', rectBand(R, rect, 6, 30, 9).map((p) => ({ x: p.x, z: p.z, s: R.range(1.1, 1.6), ry: R.range(0, 6) })), { trunk: 0x5a4030, leaf: 0x4f7f2e }, { seed: 12 });
-  const spires = rectBand(R, rect, 14, 45, 13).map((p) => ({ x: p.x, z: p.z, s: R.range(0.8, 1.4), sy: R.range(0.8, 1.6), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) }));
-  for (let v = 0; v < 3; v++) bandedInstances(hq, spireGeo(20 + v, { h: 11 + v * 4, r: 2.2, top: 0.4 }), ctx.mat(0xa08a6c, null, 'rock'), spires.filter((_, i) => i % 3 === v), { cast: true, band: 80 });
+  const spires = rectBand(R, rect, 16, 50, 17).map((p) => ({ x: p.x, z: p.z, s: R.range(0.8, 1.3), sy: R.range(0.6, 1.4), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) }));
+  for (let v = 0; v < 3; v++) bandedInstances(hq, spireGeo(20 + v, { h: 8 + v * 4, r: 2.2, top: 0.4 }), ctx.mat(0xa08a6c, null, 'rock'), spires.filter((_, i) => i % 3 === v), { cast: true, band: 80 });
   const mesas = rectBand(R, rect, 60, 110, 30).map((p) => ({ x: p.x, z: p.z, s: R.range(0.9, 1.6), sy: R.range(0.7, 1.3), ry: R.range(0, 6) }));
   bandedInstances(hq, mesaGeo(5, { r: 18, h: 18 }), ctx.mat(0xb39874, null, 'rock'), mesas, { cast: false, band: 200 });
   placeRocks(ctx, hq, rectBand(R, rect, 1.5, 18, 5).map((p) => ({ x: p.x, y: 0.1, z: p.z, s: R.range(0.6, 2.2), sy: R.range(0.6, 1.2), ry: R.range(0, 6) })), 0x9a9484, { seed: 13 });
