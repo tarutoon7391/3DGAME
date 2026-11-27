@@ -248,6 +248,9 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
       case 'shieldwall':
         fx().shieldWall?.(p, o.dur ?? c.sk.dur ?? 1, col);
         break;
+      case 'castfx': // 詠唱：杖・手の先の閃光と、足元に一瞬広がる魔法陣（src/effects/skill_cast.js）
+        fx().castFx?.(p, { color: col, r: o.r, dur: o.dur, sigil: o.sigil, yaw: c.yaw, reach: o.reach, y: o.y });
+        break;
       case 'akimbo':
         p.akimboT = o.dur ?? 4; // 左手にも同じ武器（viewmodel.js）
         break;

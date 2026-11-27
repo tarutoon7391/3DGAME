@@ -11,10 +11,10 @@ import { fillTexture } from './auratex.js';
 const spriteMat = (map, color, opacity = 1) => new THREE.SpriteMaterial({ map, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending });
 
 /**
- * @param core { game, root, add(obj, dur, tick, mats), mesh(geo, mat), column, sigil, streak, slash, slam }
+ * @param core { game, root, add(obj, dur, tick, mats), mesh(geo, mat), column, sigil, streak, slash, slam, explosion }
  */
 export function createSkillFxB(core) {
-  const { game, add, mesh, column, sigil, streak, slash, slam } = core;
+  const { game, add, mesh, column, sigil, streak, slash } = core;
 
   /** 時計の文字盤と針（スプライト3枚）。spin：針の回る速さ（正で反時計回り＝逆行、0 で止まる） */
   function makeClock(color, spin) {
@@ -342,41 +342,12 @@ export function createSkillFxB(core) {
       }
     },
 
-    /** 爆発：火の玉がふくらみ、光って、衝撃の輪が広がる。big は大爆発（大砲・大爆発フラスコ） */
+    /**
+     * 爆発：閃光 → もこもこの火の玉 → 昇る煙、火の粉・残り火、地面の焦げ跡と衝撃の輪。big は大爆発（大砲・大爆発フラスコ）
+     * 中身は src/effects/skill_explosion.js（色から炎・氷・聖・毒・魔の見た目を選ぶ）
+     */
     explosion(x, z, r, color, big = false) {
-      const g = new THREE.Group();
-      g.position.set(x, 0.9, z);
-      const mCore = glow(0xffffff, 1);
-      const mIn = glow(hotOf(color, 0.45), 0.95);
-      const mOut = glow(color, 0.55);
-      const sg = geo('expl', () => new THREE.SphereGeometry(1, 18, 12));
-      const core0 = mesh(sg, mCore);
-      const inner = mesh(sg, mIn);
-      const outer = mesh(sg, mOut);
-      g.add(outer, inner, core0);
-      const R = Math.max(1, r) * (big ? 1.15 : 0.85);
-      const dur = big ? 0.7 : 0.45;
-      add(g, dur, (k) => {
-        const e = ease(Math.min(1, k * 1.6));
-        core0.scale.setScalar(R * 0.45 * e);
-        inner.scale.setScalar(R * 0.75 * e);
-        outer.scale.setScalar(R * e);
-        mCore.opacity = Math.max(0, 1 - k * 2.2);
-        mIn.opacity = 0.95 * (1 - k);
-        mOut.opacity = 0.55 * (1 - k);
-      }, [mCore, mIn, mOut]);
-      const fm = spriteMat(starTexture(), hotOf(color, 0.6));
-      const flash = new THREE.Sprite(fm);
-      flash.position.set(x, 1.4, z);
-      add(flash, big ? 0.28 : 0.16, (k) => {
-        flash.scale.setScalar(R * (big ? 5 : 3.2) * (0.5 + k));
-        fm.opacity = 1 - k;
-      }, [fm]);
-      slam(x, z, R * 1.2, color);
-      if (big) {
-        column(x, z, R * 0.55, 7, color, 0.6);
-        game.fx?.shake?.(0.7);
-      }
+      core.explosion(x, z, r, color, big);
     },
 
     /** 腐食：相手の頭の上にドクロが浮かび上がる */

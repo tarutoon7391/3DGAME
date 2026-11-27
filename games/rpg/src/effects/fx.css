@@ -2,3 +2,37 @@
    W4 の JS が作る画面効果（ダメージ数字 .rpg-dmg-layer・.rpg-dmg、全画面フラッシュ .rpg-ultflash、技の全画面の演出）は W4 の担当。
    今の規則は index.html（W5 のファイル）にあるが、W5 はそこを触らないので、変えるときはここで上書きする。
    hudview.js が作る画面の縁・危険表示・必殺の警告などは W5 の担当なので、ここには書かない */
+
+/* ---- ダメージ数字（effects/core_text.js）----
+   JS が毎フレーム書くのは transform（位置と弾みの拡大）・opacity、出すときに color（呼ぶ側の色）とクラス。
+   太い斜めの数字に、暗い縁取り（外側に塗る）と影。色は呼ぶ側の色のまま、その色で少し光らせる */
+.rpg-dmg {
+  font: italic 900 25px/1 "Segoe UI Black", "Arial Black", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  letter-spacing: .01em;
+  -webkit-text-stroke: 5px rgba(22, 10, 4, .92);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 2px rgba(0, 0, 0, .55), 0 0 12px rgba(0, 0, 0, .35);
+  white-space: nowrap;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+/* 会心・とどめ（big）：大きく、色のにじみ（currentColor）と熱い光を足す */
+.rpg-dmg.rpg-dmg-big {
+  font-size: 36px;
+  -webkit-text-stroke-width: 6px;
+  text-shadow: 0 3px 2px rgba(0, 0, 0, .6), 0 0 10px currentColor, 0 0 22px rgba(255, 120, 30, .45);
+}
+
+/* ---- 全画面の光（bossvfx.js の flash。背景色と opacity は JS がその場で書く）----
+   ベタ塗りの色を、中心が強く・中ほどで弱まり・縁がまた少し濃くなる形に切り抜く（光の爆発＋周辺の色かぶり）。
+   ::after は中心の白い芯。親の mix-blend-mode: screen と opacity がそのまま効く */
+.rpg-ultflash {
+  -webkit-mask-image: radial-gradient(ellipse 80% 75% at 50% 50%, #000 0%, rgba(0, 0, 0, .78) 30%, rgba(0, 0, 0, .38) 68%, rgba(0, 0, 0, .7) 100%);
+  mask-image: radial-gradient(ellipse 80% 75% at 50% 50%, #000 0%, rgba(0, 0, 0, .78) 30%, rgba(0, 0, 0, .38) 68%, rgba(0, 0, 0, .7) 100%);
+}
+.rpg-ultflash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 45% 40% at 50% 50%, rgba(255, 252, 240, .75) 0%, rgba(255, 248, 230, .28) 45%, rgba(255, 248, 230, 0) 100%);
+}
