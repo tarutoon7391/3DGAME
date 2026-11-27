@@ -58,8 +58,11 @@
 .rpg-jobc.sel b{color:var(--ui-gold-hi)}
 .rpg-jobc.sel span{color:var(--ui-ink)}
 .rpg-jobc.sel::after{content:"";position:absolute;right:9px;top:9px;width:7px;height:7px;background:var(--ui-gold-hi);transform:rotate(45deg);box-shadow:0 0 8px var(--ui-gold)}
-.rpg-jobc.off{cursor:not-allowed;filter:grayscale(.85) brightness(.62);border-color:rgba(216,57,46,.3)}
-.rpg-jobc.off span{color:var(--ui-red-hi);font-weight:600}
+.rpg-jobc.off{cursor:not-allowed;border-color:rgba(216,57,46,.26);box-shadow:none;background:linear-gradient(180deg,rgba(20,19,21,.92),rgba(7,7,9,.94))}
+.rpg-jobc.off::before{opacity:.28;box-shadow:none}
+.rpg-jobc.off b{color:var(--ui-ink3);text-shadow:none}
+.rpg-jobc.off span{color:#e07a62;font-weight:600}
+.rpg-jobc.off:hover{border-color:rgba(216,57,46,.45);background:linear-gradient(180deg,rgba(20,19,21,.92),rgba(7,7,9,.94))}
 .rpg-jobc-x{display:inline-block;width:9px;height:9px;margin-right:5px;vertical-align:-1px;
   background:linear-gradient(45deg,transparent 42%,currentColor 42%,currentColor 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,currentColor 42%,currentColor 58%,transparent 58%)}
 
@@ -238,6 +241,7 @@
 .rpg-lobby *{box-sizing:border-box}
 .rpg-jobpick{z-index:25}
 .rpg-lobby-panel{width:min(1480px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:20px 26px 22px}
+.rpg-jobpick .rpg-lobby-panel{background:var(--ui-corners),linear-gradient(180deg,rgba(32,29,30,.97),rgba(10,10,14,.98))}
 .rpg-jp-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:4px 20px;padding-bottom:12px;position:relative}
 .rpg-jp-head::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,var(--ui-line),var(--ui-gold-hi) 30%,var(--ui-line) 70%,transparent)}
 .rpg-jp-head .ui-over{grid-column:1;padding-left:0}
@@ -307,14 +311,14 @@
   .rpg-jobsel .rpg-trait{display:grid}
   .rpg-jobsel-body.in-room .rpg-jobsel-skills{overflow:visible}
   .rpg-sklist{gap:6px}
-  .rpg-sk{grid-template-columns:22px minmax(0,1fr);gap:7px}
-  .rpg-sk .ui-key{width:22px;height:22px;font-size:12px;min-width:22px}
-  .rpg-sk b{font-size:12px}
-  .rpg-sk p{font-size:12px;line-height:1.4}
+  .rpg-sk,.rpg-jp-right .rpg-sk{grid-template-columns:22px minmax(0,1fr);gap:7px}
+  .rpg-sk .ui-key,.rpg-jp-right .rpg-sk .ui-key{width:22px;height:22px;font-size:12px;min-width:22px}
+  .rpg-sk b,.rpg-jp-right .rpg-sk b{font-size:13px}
+  .rpg-sk p,.rpg-jp-right .rpg-sk p{font-size:13px;line-height:1.45}
   .rpg-sk em{font-size:10px;padding:0 4px}
   .rpg-trait{margin-top:7px;padding-top:7px;gap:7px}
   .rpg-trait span{font-size:10px;padding:1px 5px}
-  .rpg-trait p{font-size:12px;line-height:1.45}
+  .rpg-trait p{font-size:13px;line-height:1.45}
   .rpg-jobsel-right{flex:none;overflow:visible;gap:8px}
   .rpg-jobsel-body.in-room .rpg-jobsel-right{order:-1}
   .rpg-dest{display:none}
@@ -355,10 +359,11 @@
   /* 全滅時の選び直し */
   .rpg-lobby{padding:6px}
   .rpg-lobby-panel{padding:8px 12px;gap:8px}
-  .rpg-jp-head{padding-bottom:6px}
+  .rpg-jp-head{padding:0 150px 6px 0}
   .rpg-jp-head .ui-over{display:none}
   .rpg-jp-head h2{font-size:18px}
-  .rpg-jp-now{font-size:12px}
+  .rpg-jp-now{grid-column:1;grid-row:auto;text-align:left;font-size:12px}
+  .rpg-jp-now b{font-size:13px}
   .rpg-jp-body{grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:8px}
   .rpg-jp-right .rpg-pv-stage{height:auto}
   .rpg-jp-right .rpg-jh{padding:7px 10px 8px}

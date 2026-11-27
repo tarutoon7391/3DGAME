@@ -22,7 +22,7 @@ export function openJobPicker({ current, title = '職業を選び直す', second
   const el = document.createElement('div');
   el.className = 'rpg-lobby rpg-jobpick';
   document.body.appendChild(el);
-  const preview = createPreview({ shift: 0.2 });
+  const preview = createPreview({ shift: 0.2, zoom: 1.18 }); // 舞台が低いので少し寄せる
 
   /** 協力プレイ：みんなの準備状態（準備OK の人は緑のチェック） */
   function readyHtml() {

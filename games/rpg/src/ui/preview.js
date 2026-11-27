@@ -224,10 +224,10 @@ function showJob(st, id) {
 
 /**
  * 3D 表示を作る
- * @param {object} [o] shift：キャラを右へずらす割合（0.14 なら幅の 14% 右。左に文字を重ねるとき）
+ * @param {object} [o] shift：キャラを右へずらす割合（0.14 なら幅の 14% 右。左に文字を重ねるとき）、zoom：寄せる倍率（舞台が低いとき 1 より大きく）
  * @returns {{ el: HTMLElement, attach(slot), setJob(id), destroy() }}
  */
-export function createPreview({ shift = 0 } = {}) {
+export function createPreview({ shift = 0, zoom = 1 } = {}) {
   const el = document.createElement('div');
   el.className = 'rpg-pv';
   const st = getStage();
@@ -260,9 +260,9 @@ export function createPreview({ shift = 0 } = {}) {
       // 見せる高さ：台座の下（-BELOW）からキャラの上（fit＋ABOVE）まで。少し見下ろす
       // 舞台が細いときは、台座（半径 1.3＋余白）が左右に切れないところまで引く
       const side = Math.max(0.12, 0.5 - Math.abs(shift)) * w; // キャラの中心から近い方の端まで（px）
-      const span = Math.max(fit + BELOW + ABOVE, (h * 1.45) / side);
+      const span = Math.max((fit + BELOW + ABOVE) / zoom, (h * 1.45) / side);
       const dist = span / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-      const cy = (fit + ABOVE - BELOW) / 2;
+      const cy = span / 2 - BELOW; // 下の端（台座の下）は zoom によらず同じ所
       camera.position.set(0, cy + dist * 0.12, dist);
       camera.lookAt(0, cy, 0);
       camera.userData = { w, h, shift };

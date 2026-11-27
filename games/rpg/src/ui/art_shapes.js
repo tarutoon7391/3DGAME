@@ -179,6 +179,14 @@ export function tower(p, r, x, yb, w, h, { roof = 'cone', rh = null, win = 2, fl
     const n = Math.max(2, Math.round(w / 12));
     const mw = (w + o * 2) / (n * 2 - 1);
     for (let i = 0; i < n; i++) rect(p, x - w / 2 - o + i * mw * 2, top - w * 0.06 - mw * 1.1, mw, mw * 1.2);
+  } else if (roof === 'needle') {
+    // 少しくびれた細い尖塔と、肩の小さなとがり（ゴシック）
+    const R = rh ?? w * 3;
+    p.moveTo(x - w / 2 - w * 0.1, top + 3);
+    p.quadraticCurveTo(x - w * 0.16, top - R * 0.45, x, top - R);
+    p.quadraticCurveTo(x + w * 0.16, top - R * 0.45, x + w / 2 + w * 0.1, top + 3);
+    p.closePath();
+    for (const s of [-1, 1]) poly(p, [[x + s * w * 0.5, top + 2], [x + s * w * 0.6, top - w * 0.85], [x + s * w * 0.3, top + 2]]);
   } else {
     const R = rh ?? w * (roof === 'spire' ? 2.8 : 1.5);
     const o = w * flare;
@@ -208,8 +216,13 @@ export function castle(p, r, x, yb, s, { kind = 'gothic', n = 7, W = 560 } = {})
     const tx = x + (t - 0.5) * ww + rr(r, -12, 12) * s;
     const th = s * (100 + 190 * Math.pow(c, 1.4)) * rr(r, 0.8, 1.2);
     const tw = s * (30 + 26 * c) * rr(r, 0.85, 1.15);
-    const roof = kind === 'white' ? (r() < 0.6 ? 'cone' : 'spire') : kind === 'dark' ? (r() < 0.7 ? 'spire' : 'flat') : (r() < 0.5 ? 'spire' : 'cone');
-    wins.push(...tower(p, r, tx, yb - rr(r, 0, 20) * s, tw, th, { roof, win: 2 + ((r() * 2) | 0) }));
+    const roof = kind === 'white' ? (r() < 0.6 ? 'cone' : 'spire') : kind === 'dark' ? (r() < 0.7 ? 'spire' : 'flat') : (r() < 0.8 ? 'needle' : 'flat');
+    wins.push(...tower(p, r, tx, yb - rr(r, 0, 20) * s, tw, th, { roof, win: 2 + ((r() * 2) | 0), rh: roof === 'needle' ? tw * rr(r, 2.4, 3.4) : null }));
+    // 控え壁（斜めの支え）
+    if (kind === 'gothic' && r() < 0.6) {
+      const side = tx < x ? 1 : -1;
+      poly(p, [[tx + side * tw * 0.5, yb - th * 0.62], [tx + side * tw * 1.6, yb], [tx + side * tw * 0.5, yb]]);
+    }
     // 小さな張り出しの小塔
     if (r() < 0.5) {
       const side = r() < 0.5 ? -1 : 1;
@@ -219,9 +232,10 @@ export function castle(p, r, x, yb, s, { kind = 'gothic', n = 7, W = 560 } = {})
     }
   }
   // 主塔
-  wins.push(...tower(p, r, x, yb, 86 * s, 330 * s, { roof: kind === 'white' ? 'cone' : 'spire', rh: 210 * s, win: 4 }));
-  tower(p, r, x - 52 * s, yb - 240 * s, 26 * s, 60 * s, { roof: 'spire', win: 0, rh: 90 * s });
-  tower(p, r, x + 52 * s, yb - 240 * s, 26 * s, 60 * s, { roof: 'spire', win: 0, rh: 90 * s });
+  const kr = kind === 'white' ? 'cone' : kind === 'gothic' ? 'needle' : 'spire';
+  wins.push(...tower(p, r, x, yb, 86 * s, 330 * s, { roof: kr, rh: (kind === 'gothic' ? 190 : 210) * s, win: 4 }));
+  tower(p, r, x - 52 * s, yb - 240 * s, 26 * s, 60 * s, { roof: kr === 'cone' ? 'spire' : kr, win: 0, rh: 90 * s });
+  tower(p, r, x + 52 * s, yb - 240 * s, 26 * s, 60 * s, { roof: kr === 'cone' ? 'spire' : kr, win: 0, rh: 90 * s });
   if (kind === 'dark') {
     // とげ（斜めに突き出る杭）
     for (let i = 0; i < 9; i++) {
