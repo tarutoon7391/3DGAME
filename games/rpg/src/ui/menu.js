@@ -2,6 +2,7 @@
 // 見た目は草原とダンジョンのレンガを組み合わせたレトロ調。文字の大きな所はドット文字（ui/pixelart.js）
 // PC とスマホ（横持ち）で配置を変える。スタイルは src/ui/menu.css
 import { pixelText, installTextures } from './pixelart.js';
+import { headerHtml } from './common.js';
 import { esc } from '../util.js';
 
 /** ステージごとの色（カードの帯） */
@@ -56,14 +57,8 @@ export function fillPixelText(root) {
   }
 }
 
-/** 見出しの帯（左に戻るボタン、真ん中にドット文字の見出し） */
-export function headerHtml(title, backLabel) {
-  return `<header class="rpg-hdr">
-    <button type="button" class="rpg-b rpg-b-back" data-act="back">◀ ${esc(backLabel)}</button>
-    <h2 data-px="${esc(title)}" data-px-size="16" data-px-scale="2"></h2>
-    <span class="rpg-hdr-pad"></span>
-  </header>`;
-}
+/** 見出しの帯は ui/common.js（職業選択と共通）。前からの名前でも使えるように、ここからも出す */
+export { headerHtml };
 
 /**
  * タイトル画面
