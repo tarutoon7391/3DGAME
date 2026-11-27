@@ -11,7 +11,7 @@ import { createGobo } from './gobo.js';
 /** 太陽の影：画質ごとの影の解像度、範囲（影のカメラの半幅 m）、プレイヤーの前へずらす距離 m */
 const SHADOW = {
   low: { size: 2048, half: 32, ahead: 6 },
-  high: { size: 4096, half: 40, ahead: 12 },
+  high: { size: 3072, half: 40, ahead: 12 },
 };
 const SUN_DIST = 70; // 太陽（影のカメラ）を置く距離。背の高いボスも影に入るように
 const SUN_OFFSET = { x: 18, y: 32, z: 12 }; // 太陽の向きの既定（def.sun.offset）
@@ -22,7 +22,7 @@ const SUN_OFFSET = { x: 18, y: 32, z: 12 }; // 太陽の向きの既定（def.su
 const LANTERN = { color: 0xffd8a0, intensity: 22, range: 34, decay: 1.0, y: 6, back: 2 };
 /** 光る物（world.extra.glows）の照り返し：画質 high だけ。ライトの数・届く範囲・kind ごとの強さ（松明は torch.js が光を足すので除く） */
 const GLOW = {
-  count: 4,
+  count: 2, // 点光源は数だけ全画素の計算が増えるので少なめに
   range: 36,
   kinds: {
     lava: { intensity: 70, distance: 26, decay: 1.4, y: 2.5 },
@@ -109,7 +109,7 @@ export function createLights(scene, game) {
     setShadowQuality();
     if (cur) gobo.apply(cur, shadowQ.half, h);
     sky.setQuality(h);
-    for (const l of pool) l.visible = h;
+    showPool();
     if (cur) applyEnv();
   }
 
@@ -134,6 +134,11 @@ export function createLights(scene, game) {
     sun.target.position.copy(center);
     sun.position.copy(center).addScaledVector(sunDir, SUN_DIST);
     gobo.update(center, performance.now() / 1000);
+  }
+
+  /** 照り返しのライトを出す数：画質 high で、そのエリアの光る物の数まで */
+  function showPool() {
+    for (let i = 0; i < pool.length; i++) pool[i].visible = !!high && i < glows.length;
   }
 
   /** 光る物の一覧（world.extra.glows）から照り返しの候補を作る */
@@ -233,6 +238,7 @@ export function createLights(scene, game) {
       else lantern.color.setHex(LANTERN.color);
       applyEnv();
       buildGlows();
+      showPool();
       game.pipeline?.area?.(def);
       // タイトル画面では follow が呼ばれないので、入口のあたりで太陽を置いておく
       placeSun(def.spawn?.x ?? 0, def.spawn?.z ?? 0);
