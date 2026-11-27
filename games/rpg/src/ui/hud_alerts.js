@@ -63,10 +63,15 @@ export function createAlerts(root, game) {
     return 2 * Math.atan(Math.tan((c.fov * Math.PI) / 360) * c.aspect);
   }
 
-  /** 必殺技の警告の位置：ボスの HP バーの下 */
+  let warnTop = -1;
+  let warnBottom = 0; // 警告の箱の下端（帯をその下に出すため）
+  /** 必殺技の警告の位置：ボスの HP バーの下（位置が変わったときだけ箱の高さを測る） */
   function placeWarn() {
     const top = Math.max(bossBarsBottom(), 64) + 18;
+    if (top === warnTop) return;
+    warnTop = top;
     setStyle(uwBox, 'top', `${top}px`);
+    warnBottom = top + uwBox.offsetHeight;
   }
 
   /** 蘇生ゲージ：自分が仲間を蘇生している／自分が仲間に蘇生されている */
@@ -136,10 +141,11 @@ export function createAlerts(root, game) {
           placeWarn();
         }
       }
-      // 帯：最後の 0.8 秒で薄れて消える
+      // 帯：最後の 0.8 秒で薄れて消える。必殺技の警告が出ている間は、その下に下げる（背の低い画面で重ならないように）
       if (bannerT > 0) {
         bannerT -= dt;
         setClass(banner, 'out', bannerT < 0.8);
+        setStyle(banner, 'top', uw.t > 0 && warnBottom > 0 ? `max(29%, ${warnBottom + 14}px)` : '');
         if (bannerT <= 0) setShown(banner, false);
       }
     },
@@ -172,11 +178,12 @@ export function createAlerts(root, game) {
       setText(uw.b, `${boss}が必殺技を構えている`);
       setText(uw.big, `「${name}」`);
       setText(uw.small, hint || '');
-      setShown(uw.small, !!hint);
+      setShown(uw.small, !!hint, 'flex');
       uw.t = dur;
-      placeWarn();
       setStyle(ultWarn, 'opacity', '1');
       setShown(ultWarn, true);
+      warnTop = -1; // 文が変わったので箱の高さを測り直す
+      placeWarn();
     },
     /** 暗転（v: 0〜1）。0 のときは消しておく */
     fade(v) {

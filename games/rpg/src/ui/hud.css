@@ -41,8 +41,7 @@
 .hud-plate{position:relative;margin-left:-36px;padding:9px 46px 10px 48px;min-width:448px;
   background:linear-gradient(90deg,rgba(8,8,11,.9) 0%,rgba(8,8,11,.8) 66%,rgba(8,8,11,.5) 86%,rgba(8,8,11,0) 100%)}
 .hud-plate::before,.hud-plate::after{content:"";position:absolute;left:34px;right:0;height:1px;background:linear-gradient(90deg,rgba(210,173,98,.9),rgba(210,173,98,.42) 58%,transparent)}
-.hud-plate::before{top:0}
-.hud-plate::after{bottom:0}
+.hud-plate::before{top:0}.hud-plate::after{bottom:0}
 .hud-id{display:flex;align-items:center;gap:10px;height:22px;white-space:nowrap}
 .hud-job{font:700 19px/1 var(--f-title);letter-spacing:.14em;color:var(--ui-gold-hi)}
 .hud-shift{display:none;align-items:center;padding:3px 8px;font:600 12px/1 var(--f-ui);letter-spacing:.06em;color:#f3e3f7;background:rgba(66,34,78,.7);box-shadow:0 0 0 1px rgba(225,190,231,.55)}
@@ -157,8 +156,7 @@
 .hud-boss-bar .trail{background:linear-gradient(180deg,#fff4d2,#f0c46c 52%,#b07a2a);transition:transform .7s cubic-bezier(.5,0,.75,1) .5s}
 .hud-boss-bar .ticks{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,0) 48%),repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(0,0,0,.6) calc(10% - 1px) 10%)}
 .hud-boss-bar::before,.hud-boss-bar::after{content:"";position:absolute;top:50%;z-index:2;width:10px;height:10px;margin-top:-5px;background:linear-gradient(135deg,#f4dfa2,#8c6a2f);transform:rotate(45deg);box-shadow:0 0 0 1px #000}
-.hud-boss-bar::before{left:-14px}
-.hud-boss-bar::after{right:-14px}
+.hud-boss-bar::before{left:-14px}.hud-boss-bar::after{right:-14px}
 .hud-bosses.snap .hud-boss-bar>i{transition:none}
 .hud-boss.raged .hud-boss-bar{box-shadow:0 0 0 1px rgba(0,0,0,.95),0 0 0 2px rgba(255,96,64,.9),0 0 16px rgba(255,40,20,.55)}
 .hud-boss-brk{position:relative;height:4px;margin:5px 72px 0;background:rgba(0,0,0,.72);box-shadow:0 0 0 1px rgba(0,0,0,.85),0 0 0 2px rgba(210,173,98,.2)}
@@ -233,8 +231,7 @@
 .rpg-ultwarn-box{position:absolute;left:50%;top:96px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;min-width:min(680px,84vw);padding:11px 70px 13px;white-space:nowrap;
   background:linear-gradient(90deg,rgba(40,4,4,0),rgba(40,4,4,.9) 16%,rgba(40,4,4,.9) 84%,rgba(40,4,4,0))}
 .rpg-ultwarn-box::before,.rpg-ultwarn-box::after{content:"";position:absolute;left:6%;right:6%;height:1px;background:linear-gradient(90deg,transparent,rgba(255,96,64,.75) 22%,#ffc0a8 50%,rgba(255,96,64,.75) 78%,transparent)}
-.rpg-ultwarn-box::before{top:0}
-.rpg-ultwarn-box::after{bottom:0}
+.rpg-ultwarn-box::before{top:0}.rpg-ultwarn-box::after{bottom:0}
 .hud-uw-top{display:flex;align-items:center;gap:10px;font:700 15px/1 var(--f-ui);letter-spacing:.12em;color:#ffb8a4}
 .rpg-ultwarn-box big{font:900 36px/1.2 var(--f-title);letter-spacing:.18em;color:#fff4ec;text-shadow:0 0 16px rgba(255,40,20,.85),0 2px 4px #000}
 .rpg-ultwarn-box small{display:flex;align-items:center;gap:8px;font:700 16px/1.2 var(--f-ui);letter-spacing:.1em;color:var(--ui-gold-hi)}
@@ -243,8 +240,7 @@
 .rpg-prompt{display:none;position:absolute;left:50%;bottom:214px;transform:translateX(-50%);padding:9px 34px 10px;white-space:nowrap;font:600 16px/24px var(--f-ui);letter-spacing:.08em;
   background:linear-gradient(90deg,rgba(8,8,11,0),rgba(8,8,11,.88) 16%,rgba(8,8,11,.88) 84%,rgba(8,8,11,0))}
 .rpg-prompt::before,.rpg-prompt::after{content:"";position:absolute;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,var(--ui-line) 25%,var(--ui-gold-hi) 50%,var(--ui-line) 75%,transparent)}
-.rpg-prompt::before{top:0}
-.rpg-prompt::after{bottom:0}
+.rpg-prompt::before{top:0}.rpg-prompt::after{bottom:0}
 .rpg-prompt .ui-key{height:24px;min-width:26px;margin-right:12px;font-size:14px;vertical-align:top}
 /* 視点操作の案内 */
 .rpg-hint{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,52px);padding:8px 26px 9px;white-space:nowrap;font:500 14px/1 var(--f-ui);letter-spacing:.06em;color:var(--ui-ink2);
@@ -285,8 +281,7 @@ body .g3-toasts{bottom:40px;gap:8px}
 body .g3-toast{position:relative;max-width:min(780px,70vw);padding:10px 72px 11px;border-radius:0;text-align:center;font:600 17px/1.4 var(--f-ui);letter-spacing:.06em;color:var(--ui-ink);text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.6);
   background:linear-gradient(90deg,rgba(6,6,9,0),rgba(6,6,9,.86) 20%,rgba(6,6,9,.86) 80%,rgba(6,6,9,0))}
 body .g3-toast::before,body .g3-toast::after{content:"";position:absolute;left:7%;right:7%;height:1px;background:linear-gradient(90deg,transparent,rgba(210,173,98,.55) 22%,var(--ui-gold-hi) 50%,rgba(210,173,98,.55) 78%,transparent)}
-body .g3-toast::before{top:0}
-body .g3-toast::after{bottom:0}
+body .g3-toast::before{top:0}body .g3-toast::after{bottom:0}
 
 /* ================= 頭上の名前と HP バー ================= */
 .rpg-plates{position:fixed;inset:0;z-index:11;overflow:hidden;pointer-events:none;font-family:var(--f-ui)}
@@ -311,11 +306,9 @@ body .g3-toast::after{bottom:0}
 .rpg-deadeye{display:none;position:fixed;inset:0;z-index:9;overflow:hidden;pointer-events:none}
 .rpg-deadeye.on{display:block}
 .rpg-deadeye .bar{position:absolute;left:0;right:0;height:9vh;background:#000;animation:hud-barin .35s ease-out}
-.rpg-deadeye .top{top:0;transform-origin:50% 0}
-.rpg-deadeye .bottom{bottom:0;transform-origin:50% 100%}
+.rpg-deadeye .top{top:0;transform-origin:50% 0}.rpg-deadeye .bottom{bottom:0;transform-origin:50% 100%}
 .rpg-deadeye .top::after,.rpg-deadeye .bottom::after{content:"";position:absolute;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,rgba(255,96,64,.55) 30%,rgba(255,180,150,.8) 50%,rgba(255,96,64,.55) 70%,transparent)}
-.rpg-deadeye .top::after{bottom:0}
-.rpg-deadeye .bottom::after{top:0}
+.rpg-deadeye .top::after{bottom:0}.rpg-deadeye .bottom::after{top:0}
 .rpg-deadeye .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 42%,rgba(43,10,0,.5) 78%,rgba(18,4,0,.85) 100%)}
 .rpg-deadeye .grain{position:absolute;inset:-120px;opacity:.09;background-repeat:repeat;will-change:transform}
 .rpg-deadeye .meter{position:absolute;left:50%;bottom:calc(9vh + 54px);transform:translateX(-50%);width:min(440px,72vw);text-align:center;color:#ffe2c0;text-shadow:0 1px 3px #000}
@@ -328,8 +321,7 @@ body .g3-toast::after{bottom:0}
 /* ================= スマホ（横持ち）のタッチ操作（ui/touch.js） ================= */
 .rpg-touch{position:fixed;inset:0;z-index:13;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-family:var(--f-ui);color:var(--ui-ink)}
 .rt-look{position:absolute;inset:0}
-.rt-stick{position:absolute;left:110px;bottom:0;top:auto;width:0;height:0;pointer-events:none;transform:translateY(-120px);opacity:.5}
-.rt-stick.on{transform:none;opacity:1}
+.rt-stick{position:absolute;left:110px;bottom:0;top:auto;width:0;height:0;pointer-events:none;transform:translateY(-120px);opacity:.5}.rt-stick.on{transform:none;opacity:1}
 .rt-base{position:absolute;left:-60px;top:-60px;width:120px;height:120px;border-radius:50%;border:1px solid rgba(210,173,98,.5);
   background:radial-gradient(circle,rgba(8,8,11,.2) 0,rgba(8,8,11,.55) 72%);box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 0 0 7px rgba(0,0,0,.22)}
 .rt-knob{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 50% 34%,#f6e6bf,#b8914e 68%,#6d5428);box-shadow:0 0 0 1px #000,0 4px 10px rgba(0,0,0,.6)}
@@ -342,6 +334,7 @@ body .g3-toast::after{bottom:0}
 .rt-btn i{position:absolute;inset:0;z-index:1;display:none;align-items:center;justify-content:center;border-radius:50%;font:600 20px/1 var(--f-num);font-style:normal;color:#fff6e4;
   background:conic-gradient(rgba(0,0,0,0) 0deg var(--hud-a),rgba(4,4,7,.74) var(--hud-a) 360deg),rgba(4,4,7,.32);transition:--hud-a .1s linear}
 .rt-btn.cool i,.rt-btn.used i{display:flex}
+.rt-btn.cool span{visibility:hidden}.rt-btn.cool b{opacity:.35}
 .rt-btn.used i{background:rgba(4,4,7,.6);font:700 13px/1 var(--f-ui)}
 .rt-btn u{position:absolute;inset:-6px;border-radius:50%;text-decoration:none;pointer-events:none;
   background:conic-gradient(#f7dc86 0deg,#e2ad3a var(--hud-g),rgba(255,236,190,.16) var(--hud-g) 360deg);transition:--hud-g .25s linear;
@@ -357,7 +350,7 @@ body .g3-toast::after{bottom:0}
 .rt-r{right:calc(16px + env(safe-area-inset-right));bottom:132px;width:62px;height:62px}
 .rt-c{right:calc(208px + env(safe-area-inset-right));bottom:86px;width:58px;height:58px}
 .rt-f{right:calc(200px + env(safe-area-inset-right));bottom:150px;width:70px;height:40px;border-radius:2px;border-color:var(--ui-gold);font:700 14px/1 var(--f-ui);color:var(--ui-gold-hi);letter-spacing:.1em}
-.rt-top{position:absolute;top:8px;right:calc(156px + env(safe-area-inset-right));display:flex;gap:6px}
+.rt-top{position:absolute;top:8px;right:calc(270px + env(safe-area-inset-right));display:flex;gap:6px}
 .rt-mini{height:32px;padding:0 12px;border:1px solid rgba(210,173,98,.5);border-radius:2px;background:linear-gradient(180deg,rgba(42,38,34,.9),rgba(12,12,15,.9));
   color:var(--ui-ink);font:600 12px/1 var(--f-ui);letter-spacing:.06em;box-shadow:0 0 0 1px rgba(0,0,0,.8);touch-action:manipulation}
 .rpg-rotate{display:none;position:fixed;inset:0;z-index:60;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;background:var(--ui-bg);color:var(--ui-ink);font:500 17px/1.8 var(--f-ui)}
@@ -384,7 +377,7 @@ body.rpg-touch-on canvas{touch-action:none}
   .hud-boss-name,.hud-bosses.multi .hud-boss-name{font-size:14px;letter-spacing:.16em}
   .hud-boss-bar,.hud-bosses.multi .hud-boss-bar{height:9px;margin-top:3px}
   .hud-boss-brk{margin-top:3px}
-  .hud-side{top:56px;transform:scale(.8);transform-origin:top right}
+  .hud-side{top:64px;transform:scale(.8);transform-origin:top right}
   .rpg-banner{top:32%;gap:4px}
   .hud-bn-main{font-size:26px}
   .rpg-banner.alert .hud-bn-main{font-size:22px}
