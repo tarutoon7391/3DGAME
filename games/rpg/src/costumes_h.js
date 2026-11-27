@@ -1,15 +1,81 @@
 // 衣装スキン その8（重騎士、ブーメラン使い〜献身者）。部品は costume_kit.js
-import { metal, glow } from './costume_kit.js';
+import { metal, glow, surf } from './costume_kit.js';
 
 const LEATHER = 0x6b4423;
 const GOLD = 0xffcc33;
 const SKIN = 0xf1c27d;
 
+/**
+ * 重騎士（画質 high）：丸みのある兜に赤い房飾り、えり当て、胸と背の稜線、真鍮の縁取り、3枚重ねの肩当て、
+ * 腰の草摺と太ももの板、ひざ当て・鉄靴。腕の見えるすき間は鎖かたびら（bodyLook）
+ */
+function knightHi(k) {
+  const R = k.R;
+  const plate = metal(0xb0b4b8);
+  const dark = metal(0x6c7176);
+  const trim = metal(0xb8994a); // 真鍮の縁
+  const black = 0x15161a;
+  const plume = surf(0x8e2026, 'hair');
+  const plumeDark = surf(0x5e1418, 'hair');
+  // ---- 兜 ----
+  k.bx(0.58, 0.6, 0.58, plate, 0, 1.87, 0, R, { r: 0.085, top: [0.9, 0.92], bot: [1, 1] });
+  k.b(0.46, 0.05, 0.02, black, 0, 1.9, 0.292); // 目のすき間
+  k.b(0.05, 0.44, 0.05, dark, 0, 1.86, 0.296); // 正面の稜線
+  for (const y of [1.74, 1.68]) for (const x of [-0.14, -0.08, 0.08, 0.14]) k.b(0.025, 0.025, 0.02, black, x, y, 0.292);
+  k.b(0.6, 0.035, 0.6, trim, 0, 1.6, 0); // 兜のすその縁
+  k.b(0.05, 0.08, 0.5, dark, 0, 2.18, 0); // 頭頂の稜線
+  k.cy(0.035, 0.045, 0.08, trim, 0, 2.23, 0.12); // 房飾りの台
+  // 房飾り：頭頂から兜の後ろに沿って弧を描いて垂れる（弧の上の点をつなぐ板を並べる）
+  const arc = (f) => [1.92 + 0.32 * Math.cos(f), -0.02 - 0.32 * Math.sin(f)];
+  const N = 7;
+  for (let i = 0; i < N; i++) {
+    const f0 = -0.45 + (i / N) * 2.6;
+    const f1 = -0.45 + ((i + 1) / N) * 2.6;
+    const [y0, z0] = arc(f0);
+    const [y1, z1] = arc(f1);
+    const fm = (f0 + f1) / 2;
+    const w = 0.08 + 0.05 * Math.sin((i / (N - 1)) * Math.PI); // 真ん中ほど太い
+    k.bx(w, Math.hypot(y1 - y0, z1 - z0) * 1.45, 0.11, i % 2 ? plumeDark : plume, 0, (y0 + y1) / 2, (z0 + z1) / 2, R, { r: 0.02, rx: Math.atan2(-Math.cos(fm), -Math.sin(fm)) });
+  }
+  k.bx(0.5, 0.1, 0.46, dark, 0, 1.575, 0, R, { r: 0.03 }); // えり当て
+  // ---- 胸当て・背当て（稜線と真鍮の縁） ----
+  k.bx(0.82, 0.76, 0.54, plate, 0, 1.22, 0, R, { r: 0.05, top: [1.03, 1.02], bot: [0.92, 0.94] });
+  k.b(0.06, 0.7, 0.04, dark, 0, 1.24, 0.268);
+  k.b(0.05, 0.62, 0.03, dark, 0, 1.27, -0.27); // 背の稜線
+  k.b(0.8, 0.03, 0.5, trim, 0, 0.865, 0); // 胸当てのすその縁
+  for (const x of [-0.26, 0.26]) for (const y of [1.48, 1.3]) k.b(0.035, 0.035, 0.02, trim, x, y, -0.275); // 背中の鋲
+  // ---- 草摺（3段）と太ももの板 ----
+  for (let i = 0; i < 3; i++) k.bx(0.78, 0.1, 0.5 + i * 0.02, i % 2 ? plate : dark, 0, 0.82 - i * 0.09, 0, R, { r: 0.02, top: [1, 1], bot: [1.03, 1.03] });
+  for (const x of [-0.17, 0.17]) {
+    k.bx(0.26, 0.22, 0.05, plate, x, 0.6, 0.27, R, { r: 0.02, top: [1, 1], bot: [1.08, 1], rx: 0.12 });
+    k.bx(0.26, 0.22, 0.05, plate, x, 0.6, -0.27, R, { r: 0.02, top: [1, 1], bot: [1.08, 1], rx: -0.12 });
+    k.b(0.27, 0.025, 0.05, trim, x, 0.5, 0.282, R, 0.12);
+    k.b(0.27, 0.025, 0.05, trim, x, 0.5, -0.282, R, -0.12);
+  }
+  // ---- 肩当て（3枚重ね）・ひじ当て・籠手 ----
+  for (const a of k.arms) {
+    k.bx(0.46, 0.2, 0.46, plate, 0, 0.05, 0, a, { r: 0.05, top: [0.78, 0.8], bot: [1, 1] });
+    k.b(0.48, 0.03, 0.48, trim, 0, -0.045, 0, a);
+    k.bx(0.44, 0.08, 0.44, dark, 0, -0.1, 0, a, { top: [0.96, 0.96], bot: [1.05, 1.03] });
+    k.bx(0.42, 0.07, 0.42, plate, 0, -0.165, 0, a, { top: [0.96, 0.96], bot: [1.05, 1.03] });
+    k.bx(0.27, 0.2, 0.29, plate, 0, -0.32, 0, a, { r: 0.05 }); // ひじ当て
+    k.bx(0.16, 0.12, 0.06, dark, 0, -0.32, -0.16, a, { r: 0.02 }); // ひじの扇
+  }
+  k.gloves(plate, 0.34);
+  // ---- すね当て・ひざ当て・鉄靴 ----
+  k.shins(plate, -0.1, -0.7);
+  for (const l of k.legs) k.b(0.3, 0.03, 0.33, trim, 0, -0.7, 0.01, l);
+  k.boots(dark, 0.16);
+}
+
 export const COSTUMES_H = {
   // 重騎士：西洋甲冑を基調とした重装備の鎧（盾はそのまま持つ）
   knight: {
-    body: 0x999999, cape: 0x4a4a4a, pants: 0x5a5a5a,
+    body: 0x999999, cape: 0x6a1c22, pants: 0x5a5a5a,
+    bodyLook: { kind: 'chain', metalness: 0.55, roughness: 0.55 }, // 腕のすき間に見える鎖かたびら
+    capeLook: { clasp: 0xb8994a, hem: 0x3a0c10, z: -0.325, wide: 0.06 },
     make(k) {
+      if (k.hi) return knightHi(k);
       const plate = metal(0xa8a8a8);
       const dark = metal(0x6e6e6e);
       // 兜（グレートヘルム：目のすき間と通気穴、頭頂の飾り）

@@ -14,9 +14,13 @@
 //   W4 の時間停止がボスの材質を clone して色を書くので、この性質は保つこと
 import * as THREE from 'three';
 import { isHigh, onQualityChange } from '../quality.js';
+import { fbm, worley, smoothstep } from './noise.js';
+import { PARS, FRAG_PARS, VERT_POS, FRAG_COLOR, FRAG_ROUGH, FRAG_METAL, FRAG_NORMAL, FRAG_EMIS, FRAG_AO } from './surface_glsl.js';
 
 const KINDS = new Map(); // kind → { size, gen, defaults }
 const TEX = new Map(); // kind → { a: DataTexture, n: DataTexture }
+const GEN_MS = new Map(); // kind → 作るのにかかった時間（ms。確認用）
+let MACRO = null; // 全部の材質で共有する「大きなむら」のテクスチャ（画質 high だけ読む）
 
 /** 全部の材質で共有する uniform（画質・時刻） */
 const SURF_Q = { value: isHigh() ? 1 : 0 };
@@ -34,6 +38,35 @@ onQualityChange(() => {
 });
 
 /**
+ * 大きなむらのテクスチャ（256×256、周期つき。1回だけ作って全部の材質で使い回す）
+ *   R：明るさのむら（なだらか）、G：2つ目の色を広く混ぜる所（まだらの斑）、B：もう1つのむら（予備）
+ * 種類ごとの A テクスチャを大きく引き伸ばして読むと模様（石の目地など）が透けるので、専用のなめらかなノイズにしてある
+ */
+function macroTexture() {
+  if (MACRO) return MACRO;
+  const n = 256;
+  const r = fbm(n, 4, 5, 9001, 0.55);
+  const g = fbm(n, 3, 5, 9002, 0.6);
+  const b = worley(n, 6, 9003, 1);
+  const data = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) {
+    data[i * 4] = Math.round(255 * r[i]);
+    data[i * 4 + 1] = Math.round(255 * smoothstep(0.3, 0.75, g[i]));
+    data[i * 4 + 2] = Math.round(255 * Math.min(1, b.f1[i]));
+    data[i * 4 + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  MACRO = tex;
+  return tex;
+}
+
+/**
  * 質感の種類を登録する
  * @param {string} kind 名前
  * @param {{ size?: number, gen: (n:number)=>object, defaults?: object }} def
@@ -48,6 +81,9 @@ export function defineSurface(kind, def) {
 
 export const hasSurface = (kind) => KINDS.has(kind);
 
+/** 作ったテクスチャと、作るのにかかった時間（ms）の一覧（確認用） */
+export const surfaceStats = () => Object.fromEntries(GEN_MS);
+
 /** 登録した種類のテクスチャ（初めて使うときに作る） */
 export function surfaceTextures(kind) {
   let t = TEX.get(kind);
@@ -55,32 +91,46 @@ export function surfaceTextures(kind) {
   const def = KINDS.get(kind);
   if (!def) throw new Error(`質感 ${kind} は登録されていない`);
   const n = def.size;
+  const t0 = performance.now();
   const L = def.gen(n) || {};
   const a = new Uint8Array(n * n * 4);
   const nm = new Uint8Array(n * n * 4);
   const h = L.height;
   const s = (L.normal ?? 2) * (n / 256);
-  const q = (v) => (v <= 0 ? 0 : v >= 1 ? 255 : Math.round(v * 255));
+  // 0〜1 → 0〜255（Uint8Array への代入で切り捨てなので +0.5 で四捨五入。範囲外は先に切る）
+  const put = (arr, o, src, mul, def) => {
+    if (!src) {
+      const v = Math.max(0, Math.min(255, Math.round(def * mul * 255)));
+      for (let i = 0; i < n * n; i++) arr[i * 4 + o] = v;
+      return;
+    }
+    const k = mul * 255;
+    for (let i = 0; i < n * n; i++) {
+      const v = src[i] * k + 0.5;
+      arr[i * 4 + o] = v <= 0 ? 0 : v >= 255 ? 255 : v;
+    }
+  };
+  put(a, 0, L.lum, 0.5, 1);
+  put(a, 1, L.mask, 1, 0);
+  put(a, 2, L.rough, 0.5, 1);
+  put(a, 3, L.cav, 1, 1);
+  const s2 = s * 0.5 * 255;
   for (let y = 0; y < n; y++) {
+    const row = y * n;
     const yu = ((y + 1) % n) * n;
     const yd = ((y - 1 + n) % n) * n;
     for (let x = 0; x < n; x++) {
-      const i = y * n + x;
-      const o = i * 4;
-      a[o] = q((L.lum ? L.lum[i] : 1) * 0.5);
-      a[o + 1] = q(L.mask ? L.mask[i] : 0);
-      a[o + 2] = q((L.rough ? L.rough[i] : 1) * 0.5);
-      a[o + 3] = q(L.cav ? L.cav[i] : 1);
-      let gx = 0;
-      let gy = 0;
+      const o = (row + x) * 4;
+      let gx = 127.5;
+      let gy = 127.5;
       if (h) {
-        const xr = (x + 1) % n;
-        const xl = (x - 1 + n) % n;
-        gx = -(h[y * n + xr] - h[y * n + xl]) * s;
-        gy = -(h[yu + x] - h[yd + x]) * s;
+        const xr = x === n - 1 ? 0 : x + 1;
+        const xl = x === 0 ? n - 1 : x - 1;
+        gx = 127.5 - (h[row + xr] - h[row + xl]) * s2 + 0.5;
+        gy = 127.5 - (h[yu + x] - h[yd + x]) * s2 + 0.5;
       }
-      nm[o] = q(gx * 0.5 + 0.5);
-      nm[o + 1] = q(gy * 0.5 + 0.5);
+      nm[o] = gx <= 0 ? 0 : gx >= 255 ? 255 : gx;
+      nm[o + 1] = gy <= 0 ? 0 : gy >= 255 ? 255 : gy;
       nm[o + 2] = 255;
       nm[o + 3] = 255;
     }
@@ -98,156 +148,11 @@ export function surfaceTextures(kind) {
   };
   t = { a: mk(a), n: mk(nm) };
   TEX.set(kind, t);
+  GEN_MS.set(kind, Math.round(performance.now() - t0));
   return t;
 }
 
-// ---------------- シェーダの差し込み ----------------
-const PARS = /* glsl */ `
-#ifdef SURF
-varying vec3 vSurfPos;
-#endif
-`;
-const FRAG_PARS = /* glsl */ `
-#ifdef SURF
-varying vec3 vSurfPos;
-uniform sampler2D uSurfA;
-uniform sampler2D uSurfN;
-uniform float uSurfQ;
-uniform float uSurfTime;
-uniform float uSurfScale;
-uniform float uSurfLum;
-uniform vec3 uSurfTint;
-uniform float uSurfTintAmt;
-uniform float uSurfRough;
-uniform float uSurfCav;
-uniform float uSurfNormal;
-uniform float uSurfMacro;
-uniform float uSurfEmisFloor;
-uniform vec2 uSurfFlow;
-uniform vec2 uSurfBaseAO;
-uniform vec4 uSurfTop;
-uniform float uSurfCells;
-#ifndef SURF_WORLD
-uniform mat3 normalMatrix;
-#endif
-#endif
-`;
-const VERT_POS = /* glsl */ `
-#ifdef SURF
-  #ifdef SURF_WORLD
-    vec4 sWP = vec4( transformed, 1.0 );
-    #ifdef USE_INSTANCING
-      sWP = instanceMatrix * sWP;
-    #endif
-    vSurfPos = ( modelMatrix * sWP ).xyz;
-  #else
-    vSurfPos = transformed;
-  #endif
-#endif
-`;
-// 色：面の向きで投影する平面を選び、A を読んで色むら・2つ目の色・くぼみを掛ける
-const FRAG_COLOR = /* glsl */ `
-#ifdef SURF
-  vec3 sFN = normalize( cross( dFdx( vSurfPos ), dFdy( vSurfPos ) ) );
-  vec3 sAN = abs( sFN );
-  vec2 sUV;
-  vec3 sT;
-  vec3 sB;
-  if ( sAN.y > sAN.x && sAN.y > sAN.z ) { sUV = vSurfPos.xz; sT = vec3( 1.0, 0.0, 0.0 ); sB = vec3( 0.0, 0.0, 1.0 ); }
-  else if ( sAN.x > sAN.z ) { sUV = vSurfPos.zy; sT = vec3( 0.0, 0.0, 1.0 ); sB = vec3( 0.0, 1.0, 0.0 ); }
-  else { sUV = vSurfPos.xy; sT = vec3( 1.0, 0.0, 0.0 ); sB = vec3( 0.0, 1.0, 0.0 ); }
-  sUV *= uSurfScale;
-  #ifdef SURF_FLOW
-    sUV += uSurfFlow * uSurfTime;
-  #endif
-  #ifdef SURF_CELL
-    // セル（床石など）：テクスチャは uSurfCells×uSurfCells の別々の絵の図鑑。ワールドをセルに分け、
-    // セルごとに絵を1つ選び、向き（入れ替え・左右・上下の8通り）も変えて、同じ並びが繰り返さないようにする
-    vec2 sCP = sUV * uSurfCells;
-    vec2 sCId = floor( sCP );
-    vec2 sCL = sCP - sCId;
-    uvec2 sCQ = uvec2( ivec2( sCId ) + ivec2( 32768 ) );
-    uint sCH = sCQ.x * 1597334677u ^ sCQ.y * 3812015801u;
-    sCH = ( sCH ^ ( sCH >> 15 ) ) * 2246822519u;
-    sCH = ( sCH ^ ( sCH >> 13 ) ) * 3266489917u;
-    sCH ^= sCH >> 16;
-    uint sCN = uint( uSurfCells );
-    vec2 sCV = vec2( float( sCH % sCN ), float( ( sCH >> 8 ) % sCN ) );
-    uint sCO = ( sCH >> 20 ) & 7u;
-    vec2 sCDx = dFdx( sCP );
-    vec2 sCDy = dFdy( sCP );
-    if ( ( sCO & 1u ) != 0u ) { sCL = sCL.yx; sCDx = sCDx.yx; sCDy = sCDy.yx; }
-    if ( ( sCO & 2u ) != 0u ) { sCL.x = 1.0 - sCL.x; sCDx.x = - sCDx.x; sCDy.x = - sCDy.x; }
-    if ( ( sCO & 4u ) != 0u ) { sCL.y = 1.0 - sCL.y; sCDx.y = - sCDx.y; sCDy.y = - sCDy.y; }
-    vec2 sCUV = ( sCV + sCL ) / uSurfCells;
-    sCDx /= uSurfCells;
-    sCDy /= uSurfCells;
-    vec4 sA = textureGrad( uSurfA, sCUV, sCDx, sCDy );
-  #else
-    vec4 sA = texture2D( uSurfA, sUV );
-  #endif
-  float sLum = sA.r * 2.0;
-  if ( uSurfQ > 0.5 && uSurfMacro > 0.0 ) {
-    float sM = texture2D( uSurfA, sUV * 0.1373 + vec2( 0.31, 0.57 ) ).r * 2.0;
-    sLum *= mix( 1.0, sM, uSurfMacro );
-  }
-  float sCav = mix( 1.0, sA.a, uSurfCav );
-  #ifdef SURF_WORLD
-    if ( uSurfBaseAO.y > 0.0 ) sCav *= mix( uSurfBaseAO.x, 1.0, smoothstep( 0.0, uSurfBaseAO.y, vSurfPos.y ) );
-  #endif
-  #ifndef SURF_EMIS
-    diffuseColor.rgb = mix( diffuseColor.rgb, uSurfTint, sA.g * uSurfTintAmt );
-  #endif
-  // 上を向いた面だけ別の色を混ぜる（壁や岩の上の雪・苔・砂ぼこり）。くぼみ（A の a）ほど多くたまる
-  if ( uSurfTop.a > 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, uSurfTop.rgb, uSurfTop.a * smoothstep( 0.55, 0.85, sFN.y ) * ( 0.75 + 0.25 * ( 1.0 - sA.a ) ) );
-  diffuseColor.rgb *= mix( 1.0, sLum, uSurfLum ) * mix( 1.0, sCav, 0.55 );
-#endif
-`;
-const FRAG_ROUGH = /* glsl */ `
-#ifdef SURF
-  roughnessFactor = clamp( roughnessFactor * mix( 1.0, sA.b * 2.0, uSurfRough ), 0.04, 1.0 );
-#endif
-`;
-// 凹凸（画質 high だけ）：N の傾きを投影面の2軸に沿って足す。元の法線（なめらか・平ら）を基準にする
-const FRAG_NORMAL = /* glsl */ `
-#ifdef SURF
-  if ( uSurfQ > 0.5 && uSurfNormal > 0.0 ) {
-    #ifdef SURF_CELL
-      // セルの向きを変えた分、傾きの向きも元へ戻す（上下・左右の裏返し → 入れ替え の順）
-      vec2 sG = ( textureGrad( uSurfN, sCUV, sCDx, sCDy ).rg * 2.0 - 1.0 ) * uSurfNormal;
-      if ( ( sCO & 2u ) != 0u ) sG.x = - sG.x;
-      if ( ( sCO & 4u ) != 0u ) sG.y = - sG.y;
-      if ( ( sCO & 1u ) != 0u ) sG = sG.yx;
-    #else
-      vec2 sG = ( texture2D( uSurfN, sUV ).rg * 2.0 - 1.0 ) * uSurfNormal;
-    #endif
-    #ifdef SURF_WORLD
-      vec3 sBase = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
-    #else
-      vec3 sBase = normalize( transpose( normalMatrix ) * normal );
-    #endif
-    vec3 sTT = normalize( sT - sBase * dot( sT, sBase ) );
-    vec3 sBB = normalize( sB - sBase * dot( sB, sBase ) );
-    vec3 sNp = normalize( sBase + sG.x * sTT + sG.y * sBB );
-    #ifdef SURF_WORLD
-      normal = normalize( ( viewMatrix * vec4( sNp, 0.0 ) ).xyz );
-    #else
-      normal = normalize( normalMatrix * sNp );
-    #endif
-  }
-#endif
-`;
-const FRAG_EMIS = /* glsl */ `
-#ifdef SURF_EMIS
-  totalEmissiveRadiance *= mix( uSurfEmisFloor, 1.0, sA.g ) * ( 0.55 + 0.45 * sLum );
-#endif
-`;
-const FRAG_AO = /* glsl */ `
-#ifdef SURF
-  reflectedLight.indirectDiffuse *= sCav;
-  reflectedLight.indirectSpecular *= mix( 1.0, sCav, 0.7 );
-#endif
-`;
+// シェーダの差し込み（GLSL の断片）は surface_glsl.js
 
 /** surface の既定値（種類の defaults・材質ごとの指定で上書き） */
 const BASE = {
@@ -261,8 +166,12 @@ const BASE = {
   cav: 1, // くぼみの暗さ
   normal: 1, // 凹凸の強さ（画質 high のときだけ）
   macro: 0, // 大きなむら（画質 high のときだけ。地面など広い面）
+  macroScale: 0.1373, // 大きなむらの細かさ（テクスチャ1枚に対する倍率。小さいほど大きな斑）
+  macroTint: 0, // 2つ目の色（tint）を大きな斑で混ぜる量（画質 high だけ。草地の枯れた所・土の湿った所など）
+  maskMetal: null, // [量, metalness]：マスク（G）の所だけ金属にする（扉の鉄の帯など）
   emis: false, // true：マスク（G）の所だけ発光させる（材質の emissive が発光の色）
   emisFloor: 0, // マスクの外の発光の残り（0〜1）
+  emisMacro: 0, // 発光を大きなむらで強弱させる量（画質 high だけ。広い岩の光る割れ目の繰り返しを消す）
   flow: null, // [u, v]：1秒あたりの模様の流れ（溶岩）
   baseAO: null, // [下端の明るさ, 高さ m]：地面との境目を暗くする（world のみ）
   top: null, // [色, 量]：上を向いた面に混ぜる色（壁の上の雪・苔など）
@@ -310,6 +219,11 @@ export class SurfaceMaterial extends THREE.MeshStandardMaterial {
     this.surfUniforms = {
       uSurfA: { value: tex.a },
       uSurfN: { value: tex.n },
+      uSurfM: { value: macroTexture() },
+      uSurfMacroScale: { value: s.macroScale },
+      uSurfMacroTint: { value: s.tint == null ? 0 : s.macroTint },
+      uSurfMaskMetal: { value: new THREE.Vector2(...(s.maskMetal || [0, 0])) },
+      uSurfEmisMacro: { value: s.emisMacro },
       uSurfQ: SURF_Q,
       uSurfTime: SURF_TIME,
       uSurfScale: { value: s.scale },
@@ -355,6 +269,7 @@ export class SurfaceMaterial extends THREE.MeshStandardMaterial {
       .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAG_COLOR}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${FRAG_ROUGH}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${FRAG_METAL}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FRAG_NORMAL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${FRAG_EMIS}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${FRAG_AO}`);
