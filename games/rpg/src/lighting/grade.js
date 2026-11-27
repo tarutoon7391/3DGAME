@@ -107,6 +107,8 @@ export class GradePass extends Pass {
     this.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.fsQuad.render(renderer);
+    // 画面へ描く最後のパスなら描画先を入れ替えない（入れ替えると MSAA の描画先が2枚とも確保される）
+    this.needsSwap = !this.renderToScreen;
   }
 
   dispose() {

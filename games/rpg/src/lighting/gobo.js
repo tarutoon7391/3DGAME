@@ -1,7 +1,8 @@
 // 木漏れ日・雲の影（W1 ライティング担当）：太陽の影にだけ模様を入れる見えない板（ゴボ）
 // 高い所に水平の板を置き、手続き生成の模様で穴を開けて（alphaTest）影を落とす。画面には描かない（colorWrite: false）。
 // 模様はワールド座標に貼る（自分が動いても地面の模様は動かない）。影のカメラの中心（lights.js の placeSun）に合わせて板を動かす
-// 値はエリアごとに lighting/area_light.js の gobo（{ kind: 'leaves' | 'clouds', cover, height }）。無いエリアは板を出さない
+// 値はエリアごとに lighting/area_light.js の gobo（{ kind: 'leaves' | 'clouds', cover, height }）。無いエリアは板を出さない。
+// 影の地図をほぼ全面塗るので画質 high だけ。板は表（上）だけを描くので、下にいるカメラの画面には出ない
 import * as THREE from 'three';
 
 /** 模様の種類：tile＝模様がくり返す大きさ m、cells＝tile あたりの粗い格子の数、oct＝重ねる段数、sway・drift＝揺れと流れ */
@@ -69,8 +70,11 @@ function makePattern({ cells, oct }, seed) {
  */
 export function createGobo(scene, sunDir, sunDist) {
   const textures = {};
-  const mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, alphaTest: 0.5, side: THREE.DoubleSide });
-  const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.5, side: THREE.DoubleSide });
+  // 画面のパスでは何も描かない（表だけ・深度テストは常に不合格）。影のパスは表（太陽の側）を描く
+  const mat = new THREE.MeshBasicMaterial({
+    colorWrite: false, depthWrite: false, depthFunc: THREE.NeverDepth, alphaTest: 0.5, side: THREE.FrontSide, shadowSide: THREE.FrontSide,
+  });
+  const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.5, side: THREE.FrontSide });
   // 板の中心から外へ行くほど影の模様を減らす（影のカメラの範囲の端で模様が急に途切れないように）。
   // 板は四隅の4頂点だけなので、中心からの距離は画素ごとに計算する（頂点で計算すると補間で全面が端の値になる）
   depthMat.onBeforeCompile = (sh) => {
@@ -95,11 +99,11 @@ export function createGobo(scene, sunDir, sunDist) {
   let size = 100;
 
   return {
-    /** エリアの模様（def.gobo）。無ければ出さない */
-    apply(def, shadowHalf) {
+    /** エリアの模様（def.gobo）。無いエリアと画質 low では出さない */
+    apply(def, shadowHalf, high) {
       const g = def.gobo;
       kind = g ? KINDS[g.kind] : null;
-      plane.visible = !!kind;
+      plane.visible = !!kind && high;
       if (!kind) return;
       if (!textures[g.kind]) textures[g.kind] = makePattern(kind, g.kind === 'leaves' ? 7 : 13);
       const tex = textures[g.kind];
@@ -114,9 +118,12 @@ export function createGobo(scene, sunDir, sunDist) {
     },
     /** 影のカメラの中心（地面の上の点）に合わせて板を動かす。模様はワールド座標に固定 */
     update(center, time) {
-      if (!kind) return;
-      const h = Math.min(height, (sunDist - 6) * sunDir.y);
-      const k = h / Math.max(sunDir.y, 0.05);
+      if (!plane.visible) return;
+      // 板の太陽側の端まで影のカメラ（太陽から sunDist）の near より奥に入るように、太陽の方へ出す距離 k を抑える
+      const sy = Math.max(sunDir.y, 0.05);
+      const reach = (size / 2) * (Math.abs(sunDir.x) + Math.abs(sunDir.z));
+      const k = Math.max(0, Math.min(height / sy, sunDist - 2 - reach));
+      const h = k * sy;
       const px = center.x + sunDir.x * k;
       const pz = center.z + sunDir.z * k;
       plane.position.set(px, h, pz);

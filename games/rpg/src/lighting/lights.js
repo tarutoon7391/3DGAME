@@ -1,8 +1,8 @@
 // シーン共通のライト（W1 ライティング担当）：太陽（影）・半球ライト・空（sky.js）・環境マップ・霧・光る物の照り返し・手元のランタン
 // 作るのは game.js の初期化で1回。エリアを読み込むたびに apply(def)（area.js）、遊んでいる間の毎フレーム follow(自分の位置)（game.js）
 // エリアごとの値は lighting/area_light.js（data/areas.js がエリア定義に合流させるので def.sky・def.fog・def.sun などで読める）
-// 画質（quality.js）：high＝環境マップ・高解像度の影・光る物の照り返し・空の雲・ポストプロセス（pipeline.js）。low＝今と同じ重さ
-// 木漏れ日・雲の影（gobo.js）は影の模様だけなので両方の画質で使う
+// 画質（quality.js）：high＝環境マップ・高解像度の影・光る物の照り返し・空の雲・木漏れ日（gobo.js）・ポストプロセス（pipeline.js）。low＝今と同じ重さ
+// 環境マップは MeshStandardMaterial にしか効かないので、high でも半球ライトを半分は残す（Lambert などの弾・召喚・技が暗くならないように）
 import * as THREE from 'three';
 import { isHigh, onQualityChange } from '../quality.js';
 import { createSky } from './sky.js';
@@ -34,6 +34,8 @@ const GLOW = {
 };
 /** 画質 low は環境マップを使わないので、その分を半球ライトに足す（環境マップの強さ×空の明るさ×この倍率） */
 const LOW_ENV_TO_HEMI = 2.4;
+/** 画質 high で環境マップに任せる割合（残りは半球ライトのまま。Standard 以外の材質は環境マップを受けないため） */
+const HIGH_ENV_SHARE = 0.5;
 
 const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
@@ -105,7 +107,7 @@ export function createLights(scene, game) {
     if (high === h) return;
     high = h;
     setShadowQuality();
-    if (cur) gobo.apply(cur, shadowQ.half);
+    if (cur) gobo.apply(cur, shadowQ.half, h);
     sky.setQuality(h);
     for (const l of pool) l.visible = h;
     if (cur) applyEnv();
@@ -115,8 +117,8 @@ export function createLights(scene, game) {
   function applyEnv() {
     if (high) {
       sky.bakeEnv(groundBounce);
-      scene.environmentIntensity = cur.env ?? 0.6;
-      hemi.intensity = hemiBase;
+      scene.environmentIntensity = (cur.env ?? 0.6) * HIGH_ENV_SHARE;
+      hemi.intensity = hemiBase + (hemiLow - hemiBase) * (1 - HIGH_ENV_SHARE);
     } else {
       sky.clearEnv();
       hemi.intensity = hemiLow;
@@ -215,7 +217,7 @@ export function createLights(scene, game) {
       hemi.groundColor.setHex(s.ground ?? 0x445533);
       hemiBase = s.hemi;
       sky.apply(def, sunDir);
-      gobo.apply(def, shadowQ.half);
+      gobo.apply(def, shadowQ.half, high);
       const top = sky.dome.material.uniforms.uTop.value;
       const hor = sky.dome.material.uniforms.uHorizon.value;
       hemiLow = s.hemi + (def.env ?? 0.6) * LOW_ENV_TO_HEMI * (lum(top) + lum(hor)) * 0.5 / Math.max(lum(hemi.color), 0.05);
@@ -224,6 +226,7 @@ export function createLights(scene, game) {
       // 手元のランタン（暗いエリアだけ）
       const lt = def.lantern || {};
       lantern.intensity = def.dark ? lt.intensity ?? LANTERN.intensity : 0;
+      lantern.visible = !!def.dark; // 強さ 0 でも数に入ると全画素で計算されるので、暗くないエリアでは消す
       lantern.distance = lt.range ?? LANTERN.range;
       lantern.decay = LANTERN.decay;
       if (lt.color) lantern.color.setHex(lt.color);

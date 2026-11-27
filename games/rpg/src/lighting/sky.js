@@ -1,6 +1,8 @@
 // 空（W1 ライティング担当）：スカイドーム（グラデーション・太陽の光・雲・星）と、それを映した環境マップ
 // ドームはカメラの向きだけで描く（位置に関係なく無限遠）。霧はかからない。
-// 不透明な物の後に、いちばん奥の深さで描く（深度テストあり）。物で隠れた画素は GPU が計算を飛ばすので、空が見える所の分しか重くならない
+// ふつうの不透明な物（renderOrder 0）の後に、いちばん奥の深さで描く（深度テストあり）。物で隠れた画素は GPU が計算を飛ばすので、空が見える所の分しか重くならない。
+// 約束：不透明で深度を書かない物（depthTest・depthWrite を切った物）は、renderOrder 2 以上にするか transparent にする（そうしないと空に上書きされる）
+// トーンマッピングはかけない（画質 low の霧は表示の色のまま混ざるので、地平線の色を霧の色と合わせるため。high は描画先が線形なので元からかからない）
 // 環境マップ（scene.environment）はエリアを読み込むたびに1回、ドームを PMREM に焼いて作る（画質 high だけ。lights.js が呼ぶ）
 // 値はエリアごとに lighting/area_light.js（def.sky・def.dome）
 import * as THREE from 'three';
@@ -63,11 +65,15 @@ void main() {
   float h = d.y;
   float up = clamp(h, 0.0, 1.0);
   // 地平線（＝霧の色）から天頂へのグラデーション。地平線の近くは霞んで地平線の色が残る
-  vec3 col = mix(uHorizon, uTop, pow(up, 0.55));
+  vec3 col = mix(uHorizon, uTop, sqrt(up));
   col = mix(col, uHorizon, exp(-up * 14.0) * 0.65);
-  // 太陽のまわりの光（大きなにじみ＋芯）
+  // 太陽のまわりの光（大きなにじみ＋芯）。pow は重いので掛け算で
   float s = max(dot(d, uSunDir), 0.0);
-  col += uSunCol * uGlow * (0.22 * pow(s, 5.0) + 0.55 * pow(s, 40.0));
+  float s2 = s * s;
+  float s5 = s2 * s2 * s;
+  float s10 = s5 * s5;
+  float s40 = s10 * s10 * s10 * s10;
+  col += uSunCol * uGlow * (0.22 * s5 + 0.55 * s40);
   #if OCT > 0
   // 雲：上空の板に貼った模様（遠くほど細かく、地平線の近くは消す）
   if (uCloud > 0.001 && h > 0.0) {
@@ -82,7 +88,7 @@ void main() {
     float lit = clamp(1.25 - n, 0.0, 1.0);
     #endif
     vec3 cc = mix(uCloudShade, uCloudCol, lit);
-    cc += uSunCol * uGlow * 0.6 * pow(s, 6.0) * (1.0 - cov * 0.6); // 太陽の近くの雲の縁が光る
+    cc += uSunCol * uGlow * 0.6 * (s5 * s) * (1.0 - cov * 0.6); // 太陽の近くの雲の縁が光る
     col = mix(col, cc, cov);
   }
   #endif
@@ -133,12 +139,12 @@ export function createSky(scene, renderer) {
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, vertexShader: VERT, fragmentShader: FRAG,
-    side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false,
+    side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, toneMapped: false,
     defines: { OCT: 5, CLOUD_LIGHT: '' },
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), mat);
   dome.frustumCulled = false;
-  dome.renderOrder = 1e6; // 不透明な物のいちばん後（半透明の物より前）
+  dome.renderOrder = 1; // ふつうの不透明な物（0）の後。HP バー（renderOrder 21・深度を書かない）などはこの後に描かれる
   dome.onBeforeRender = () => { uniforms.uTime.value = performance.now() / 1000; };
   scene.add(dome);
 
@@ -205,6 +211,8 @@ export function createSky(scene, renderer) {
       scene.environment = null;
       if (envRT) envRT.dispose();
       envRT = null;
+      pmrem?.dispose(); // 作業用の描画先も返す（high に戻ったら作り直す）
+      pmrem = null;
     },
   };
 }

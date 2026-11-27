@@ -8,7 +8,9 @@
 //
 // 約束（docs/visual-plan.md §4）
 // - 画質 high では画面全体を最後にトーンマッピングするので、材質の toneMapped: false は効かない。光のにじみも画面の明るさで決まる
-// - renderer.info は autoReset を止め、ゲームの描画1回（1フレーム）につき1回だけ reset する（fps.mjs の draw 数・三角形の数を正しく）
+// - renderer.info は autoReset を止め、ゲームの本番の描画のときだけ一時的に戻す。three はその描画で影の地図を描いた後に
+//   reset するので、1フレームに1回だけ reset され、数え方は before と同じ「本番の描画（影の分は除く）」になる。
+//   画質 high はその後のポストの描画（光のにじみ 13 回・仕上げ 1 回）が足される（fps.mjs の draw 数・三角形の数）
 // - 露出・光のにじみ・色調はエリアごと（lighting/area_light.js の exposure・bloom・grade）。lights.js の apply から area(def) が呼ばれる
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -69,7 +71,8 @@ export function installPipeline(game) {
   function build() {
     renderer.getSize(size);
     const pr = renderer.getPixelRatio();
-    const rt = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: MSAA });
+    // 深度を読むパスは無いので、マルチサンプルの深度は解決しない（毎フレームの全画面のコピーを省く）
+    const rt = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: MSAA, resolveDepthBuffer: false });
     rt.texture.name = 'pipeline.scene';
     composer = new EffectComposer(renderer, rt);
     composer.setPixelRatio(pr);
@@ -98,15 +101,25 @@ export function installPipeline(game) {
   // 描画の差し替え：ゲームの描画（画面へ・game.scene・game.camera）だけを横取りする。
   // 環境マップを焼くとき（PMREM）や RenderPass の中からの呼び出しは素の render へ
   const rawRender = renderer.render.bind(renderer);
+  /** 本番の描画：このときだけ autoReset を戻す（影の地図の後で three が reset する＝before と同じ数え方） */
+  const mainRender = (s, c) => {
+    renderer.info.autoReset = true;
+    try {
+      rawRender(s, c);
+    } finally {
+      renderer.info.autoReset = false;
+    }
+  };
   let inside = false;
   renderer.render = (s, c) => {
-    if (inside || s !== scene || c !== camera || renderer.getRenderTarget() !== null) {
-      rawRender(s, c);
+    const main = s === scene && c === camera;
+    if (inside || !main || renderer.getRenderTarget() !== null) {
+      if (inside && main) mainRender(s, c); // RenderPass の中の本番の描画
+      else rawRender(s, c);
       return;
     }
-    renderer.info.reset(); // 1フレームに1回
     if (!isHigh()) {
-      rawRender(s, c);
+      mainRender(s, c);
       return;
     }
     if (!composer) build();
@@ -129,8 +142,8 @@ export function installPipeline(game) {
   // 画質 low に戻したら描画先のメモリを返す（high に戻ったら作り直す）
   onQualityChange((level) => {
     if (level === 'high' || !composer) return;
-    composer.renderTarget1.dispose();
-    composer.renderTarget2.dispose();
+    composer.dispose(); // 描画先2枚とコピー用のパス
+    bloom.materialHighPassFilter.dispose(); // 差し替えた材質は UnrealBloomPass.dispose() では捨てられない
     bloom.dispose();
     grade.dispose();
     composer = bloom = grade = null;
