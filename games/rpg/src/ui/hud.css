@@ -1,154 +1,399 @@
-/* 遊んでいる間の画面（HUD・頭上の名前・タッチ操作）の見た目
-   作るのは ui/hudview.js・ui/nameplates.js・ui/touch.js ほか。共通の色や部品は ui/theme.css */
+/* =====================================================================
+   遊んでいる間の画面（HUD・頭上の名前・タッチ操作・デッドアイ）の見た目：「黒鉄と古金」（色と部品は ui/theme.css）
+   作るのは ui/hudview.js（hud_status / hud_skills / hud_boss / hud_map / hud_side / hud_alerts.js）・nameplates.js・touch.js・deadeye.js
+   fps の予算：backdrop-filter・大きな filter・mix-blend-mode は使わない。全画面の物は普段 display:none。
+   常時動くアニメは小さな部品の transform / opacity だけ（box-shadow の脈動は小さな部品と一時的な表示だけ）
+   ===================================================================== */
+@property --hud-a{syntax:'<angle>';inherits:false;initial-value:0deg}
+@property --hud-g{syntax:'<angle>';inherits:true;initial-value:0deg}
+@keyframes hud-pulse{0%,100%{opacity:.35}50%{opacity:1}}
+@keyframes hud-blink{50%{opacity:.3}}
+@keyframes hud-flash{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.22)}}
+@keyframes hud-glow{0%,100%{box-shadow:0 0 0 1px rgba(0,0,0,.9),0 0 0 2px rgba(244,223,162,.7),0 0 10px 1px rgba(244,214,120,.35)}50%{box-shadow:0 0 0 1px rgba(0,0,0,.9),0 0 0 2px #f4dfa2,0 0 24px 5px rgba(244,214,120,.75)}}
+@keyframes hud-bn-in{from{transform:translateX(-50%) scale(1.07)}}
+@keyframes hud-barin{from{transform:scaleY(0)}}
+@keyframes hud-rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 
-/* ---- HUD（左上は shared の hud()） ---- */
-.rpg-status{background:#0b0f16b0;border:1px solid #30363d;border-radius:10px;padding:8px 12px;min-width:250px}
-.rpg-lv{color:#ffd54f;font-size:17px}
-.rpg-area{color:#9fb1c2;font-size:13px;margin-left:6px}
-.rpg-row{display:flex;align-items:center;gap:6px;font-size:13px;margin-top:3px}
-.rpg-row>span:first-child{width:22px;color:#9fb1c2}
-.rpg-bar{height:10px;background:#000a;border-radius:5px;overflow:hidden;border:1px solid #ffffff22}
-.rpg-bar>div{height:100%;transition:width .15s}
-.rpg-goal{margin-top:6px;border-top:1px solid #30363d;padding-top:4px;font-size:13px;color:#ffe082;max-width:320px}
-.rpg-tired{color:#ff7043;font-weight:bold;animation:rpgblink .5s infinite}
-.rpg-bar.tired{border-color:#ff7043;box-shadow:0 0 6px #ff704388}
-.rpg-hud-root{position:fixed;inset:0;pointer-events:none;z-index:12;font-family:system-ui,"Segoe UI","Hiragino Sans","Yu Gothic UI",sans-serif;color:#f0f4f8;text-shadow:0 1px 3px #000c}
-.rpg-skills{position:absolute;left:12px;bottom:12px;display:flex;gap:8px}
-.rpg-skill{position:relative;width:70px;height:58px;background:#0b0f16c8;border:1px solid #58a6ff88;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;overflow:visible}
-.rpg-skill b{font-size:14px;color:#ffd54f}
-.rpg-skill small{color:#9fb1c2;font-size:11px}
-.rpg-skill.off{opacity:.45}
-.rpg-skill.on{border-color:#ffee58;box-shadow:0 0 8px #ffee5866}
-.rpg-skill i{position:absolute;inset:0;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#000a;font-style:normal;font-size:18px;font-weight:bold}
-.rpg-map{position:absolute;right:12px;bottom:12px;border:2px solid #30363d;border-radius:10px;background:#0b0f16a0;padding:4px;line-height:0}
-.rpg-prompt{display:none;position:absolute;left:50%;bottom:110px;transform:translateX(-50%);background:#0b0f16d0;border:1px solid #ffd54f88;border-radius:8px;padding:6px 14px;font-size:15px}
-.rpg-prompt b{display:inline-block;background:#ffd54f;color:#000;border-radius:4px;padding:0 6px;margin-right:6px;text-shadow:none}
-.rpg-banner{position:absolute;left:50%;top:18%;transform:translateX(-50%);font-size:34px;font-weight:bold;letter-spacing:.2em;opacity:0;color:#fff;text-shadow:0 2px 10px #000}
-.rpg-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,40px);font-size:13px;color:#ffffffaa;display:none}
-.rpg-boss{display:none;position:absolute;left:50%;top:14px;transform:translateX(-50%);width:min(520px,60vw);text-align:center}
-.rpg-boss-name{font-weight:bold;font-size:16px;color:#ffccbc}
-.rpg-boss-track{height:14px;background:#000b;border:1px solid #ff8a65;border-radius:7px;overflow:hidden;margin-top:3px}
-.rpg-boss-fill{height:100%;background:linear-gradient(90deg,#b71c1c,#ff5252);transition:width .2s}
-.rpg-boss.raged .rpg-boss-track{box-shadow:0 0 12px #ff1744}
-.rpg-cross{display:none;position:absolute;left:50%;top:50%;width:14px;height:14px;transform:translate(-50%,-50%)}
-.rpg-cross::before,.rpg-cross::after{content:"";position:absolute;background:#ffffffd0;box-shadow:0 0 2px #000}
-.rpg-cross::before{left:6px;top:0;width:2px;height:14px}
-.rpg-cross::after{left:0;top:6px;width:14px;height:2px}
-.rpg-vignette{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 120px 40px #ff1744;pointer-events:none}
-.rpg-danger{display:none;position:absolute;inset:0;box-shadow:inset 0 0 60px 14px #ff9100;animation:rpgblink .4s infinite;align-items:flex-end;justify-content:center;padding-bottom:150px;box-sizing:border-box}
-.rpg-danger span{background:#000a;border:1px solid #ff9100;border-radius:8px;padding:4px 14px;color:#ffcc80;font-weight:bold}
-.rpg-guardview{display:none;position:absolute;left:50%;bottom:-18vh;width:70vw;height:60vh;transform:translateX(-50%);border-radius:50% 50% 0 0;border:4px solid #80d8ffaa;background:radial-gradient(ellipse at 50% 30%,#80d8ff22,#4fc3f740 70%,#4fc3f766);box-shadow:0 0 30px #40c4ff88,inset 0 0 40px #80d8ff55;pointer-events:none}
-.rpg-skill .rpg-who{top:-17px;left:50%;right:auto;transform:translateX(-50%);white-space:nowrap}
-.rpg-who{position:absolute;top:1px;right:2px;font-style:normal;font-size:11px;font-weight:bold;line-height:1;padding:2px 4px;border-radius:5px;background:#000c;z-index:2}
-.rpg-who.heal{color:#69f0ae;border:1px solid #69f0ae88}
-.rpg-who.buff{color:#ffee58;border:1px solid #ffee5888}
-.rt-btn .rpg-who{top:6px;right:50%;transform:translateX(50%);font-size:10px}
-.rpg-revive{display:none;position:absolute;left:50%;top:62%;transform:translateX(-50%);width:min(360px,70vw);text-align:center;pointer-events:none}
-.rpg-revive span{display:inline-block;font-size:15px;font-weight:bold;color:#b9f6ca;text-shadow:0 1px 4px #000;margin-bottom:4px}
-.rpg-revive div{height:12px;background:#000b;border:1px solid #69f0ae;border-radius:6px;overflow:hidden}
-.rpg-revive i{display:block;height:100%;width:0;background:linear-gradient(90deg,#00c853,#b9f6ca)}
-.rpg-deadeye{display:none;position:fixed;inset:0;pointer-events:none;z-index:9}
-.rpg-deadeye.on{display:block}
-.rpg-deadeye .bar{position:absolute;left:0;right:0;height:9vh;background:#000;animation:rpgbarin .35s ease-out}
-.rpg-deadeye .top{top:0}
-.rpg-deadeye .bottom{bottom:0}
-@keyframes rpgbarin{from{height:0}}
-.rpg-deadeye .vig{position:absolute;inset:0;box-shadow:inset 0 0 160px 60px #2b0a00cc}
-.rpg-deadeye .grain{position:absolute;inset:0;opacity:.12;mix-blend-mode:overlay;background-repeat:repeat}
-.rpg-deadeye .meter{position:absolute;left:50%;bottom:calc(9vh + 70px);transform:translateX(-50%);width:min(380px,70vw);text-align:center;font-family:Georgia,'Times New Roman',serif;color:#ffe0b2;text-shadow:0 1px 4px #000}
-.rpg-deadeye .meter b{display:block;font-size:22px;letter-spacing:.35em;color:#ff5252}
-.rpg-deadeye .meter span{font-size:14px}
-.rpg-deadeye .meter div{height:10px;margin-top:4px;background:#000a;border:1px solid #ff8a65;border-radius:5px;overflow:hidden}
-.rpg-deadeye .meter u{display:block;height:100%;width:0}
-.rpg-closein{display:none;position:absolute;left:50%;bottom:84px;transform:translateX(-50%);font-size:12px;font-weight:bold;color:#ffcc80;background:#3e1a00b0;border:1px solid #ff9800;border-radius:6px;padding:2px 10px;pointer-events:none}
-.rpg-rank{display:none;position:absolute;right:12px;top:120px;width:300px;background:#0b0f16e0;border:2px solid #c9a227;border-radius:12px;padding:10px 14px;pointer-events:none;box-shadow:0 6px 24px #000a}
-.rpg-rank h4{margin:0 0 6px;color:#ffd54f;font-size:16px;text-align:center}
-.rpg-rank .rk{display:flex;flex-direction:column;gap:6px}
-.rpg-rank h5{margin:0 0 2px;font-size:12px;color:#9fb1c2}
+.rpg-hud-root,.rpg-touch{--hud-cc:rgba(244,223,162,.8);--hud-corners:
+  linear-gradient(var(--hud-cc),var(--hud-cc)) 0 0/8px 1px no-repeat,linear-gradient(var(--hud-cc),var(--hud-cc)) 0 0/1px 8px no-repeat,
+  linear-gradient(var(--hud-cc),var(--hud-cc)) 100% 0/8px 1px no-repeat,linear-gradient(var(--hud-cc),var(--hud-cc)) 100% 0/1px 8px no-repeat,
+  linear-gradient(var(--hud-cc),var(--hud-cc)) 0 100%/8px 1px no-repeat,linear-gradient(var(--hud-cc),var(--hud-cc)) 0 100%/1px 8px no-repeat,
+  linear-gradient(var(--hud-cc),var(--hud-cc)) 100% 100%/8px 1px no-repeat,linear-gradient(var(--hud-cc),var(--hud-cc)) 100% 100%/1px 8px no-repeat;
+  --hud-iron:linear-gradient(180deg,rgba(40,36,33,.93),rgba(12,12,15,.95))}
+.rpg-hud-root{position:fixed;inset:0;pointer-events:none;z-index:12;font-family:var(--f-ui);color:var(--ui-ink);
+  text-shadow:0 1px 2px #000,0 0 5px rgba(0,0,0,.55);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+.rpg-hud-root *{box-sizing:border-box}
+.rpg-hud-root .ui-num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.hud-dia{display:inline-block;flex:none;width:7px;height:7px;background:var(--ui-gold);transform:rotate(45deg);box-shadow:0 0 0 1px rgba(0,0,0,.75)}
+/* 警告の印（赤いひし形に「!」） */
+.hud-warn-ico{position:relative;isolation:isolate;display:inline-grid;place-items:center;flex:none;width:20px;height:20px;font:900 13px/1 var(--f-num);font-style:normal;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.6)}
+.hud-warn-ico::before{content:"";position:absolute;inset:3px;z-index:-1;transform:rotate(45deg);background:linear-gradient(180deg,#ff7a5c,#b3170d);box-shadow:0 0 0 1px rgba(0,0,0,.85)}
+
+/* ================= 左上：状態（紋章・職業名・エリア名・HP・スタミナ・盾）と目標 ================= */
+.hud-tl{position:absolute;left:16px;top:14px;display:flex;flex-direction:column;align-items:flex-start;gap:9px}
+.hud-status{position:relative;display:flex;align-items:center}
+.hud-crest{position:relative;z-index:2;flex:none;display:grid;place-items:center;width:70px;height:70px;border-radius:50%;
+  background:radial-gradient(circle at 50% 34%,#3a352e 0%,#17151a 58%,#09090b 100%);
+  box-shadow:0 0 0 1px #000,0 0 0 2px #b8914e,0 0 0 3px #000,inset 0 0 0 2px #0a090b,inset 0 0 0 4px var(--job,#d2ad62),inset 0 0 0 5px rgba(0,0,0,.75),inset 0 8px 16px rgba(255,236,190,.07),0 6px 18px rgba(0,0,0,.6)}
+.hud-crest::before{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px solid rgba(210,173,98,.5)}
+.hud-crest::after{content:"";position:absolute;left:50%;bottom:-11px;width:8px;height:8px;margin-left:-4px;background:linear-gradient(135deg,#f4dfa2,#8c6a2f);transform:rotate(45deg);box-shadow:0 0 0 1px #000}
+.hud-crest span{font:900 32px/1 var(--f-title);color:var(--ui-gold-hi);text-shadow:0 2px 2px #000,0 0 12px rgba(0,0,0,.85);transform:translateY(-1px)}
+.hud-plate{position:relative;margin-left:-36px;padding:9px 46px 10px 48px;min-width:448px;
+  background:linear-gradient(90deg,rgba(8,8,11,.9) 0%,rgba(8,8,11,.8) 66%,rgba(8,8,11,.5) 86%,rgba(8,8,11,0) 100%)}
+.hud-plate::before,.hud-plate::after{content:"";position:absolute;left:34px;right:0;height:1px;background:linear-gradient(90deg,rgba(210,173,98,.9),rgba(210,173,98,.42) 58%,transparent)}
+.hud-plate::before{top:0}
+.hud-plate::after{bottom:0}
+.hud-id{display:flex;align-items:center;gap:10px;height:22px;white-space:nowrap}
+.hud-job{font:700 19px/1 var(--f-title);letter-spacing:.14em;color:var(--ui-gold-hi)}
+.hud-shift{display:none;align-items:center;padding:3px 8px;font:600 12px/1 var(--f-ui);letter-spacing:.06em;color:#f3e3f7;background:rgba(66,34,78,.7);box-shadow:0 0 0 1px rgba(225,190,231,.55)}
+.hud-area{margin-left:auto;padding-left:16px;font-size:13px;letter-spacing:.08em;color:var(--ui-ink2)}
+.hud-area i{margin-right:9px;font-style:normal;font-size:12px;color:var(--ui-gold)}
+.hud-row{position:relative;display:flex;align-items:center;gap:8px;margin-top:5px}
+.hud-lbl{flex:none;width:20px;font:600 11px/1 var(--f-num);font-style:normal;letter-spacing:.06em;color:var(--ui-ink3)}
+.hud-sh .hud-lbl{font-family:var(--f-ui);font-size:12px}
+.hud-bar{position:relative;flex:none;overflow:hidden;background:linear-gradient(180deg,rgba(0,0,0,.8),rgba(24,22,26,.8));box-shadow:0 0 0 1px rgba(0,0,0,.9),0 0 0 2px rgba(210,173,98,.32)}
+.hud-bar>i{position:absolute;inset:0;transform-origin:0 50%}
+.hud-bar .gloss{background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,0) 52%)}
+.hud-hp .gloss{background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,0) 52%),repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(0,0,0,.2) calc(10% - 1px) 10%)}
+.hud-hp{margin-top:6px}
+.hud-hp .hud-bar{width:322px;height:16px}
+.hud-hp .fill{background:linear-gradient(180deg,#c4f5d3 0%,#65d496 18%,#3aab6b 56%,#1d6f41 100%);transition:transform .15s linear}
+.hud-hp .trail{background:linear-gradient(180deg,#ffd9b8 0%,#f08355 38%,#b8361e 100%);transition:transform .6s cubic-bezier(.5,0,.75,1) .45s}
+.hud-num{margin-left:4px;font-family:var(--f-num);font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap}
+.hud-num b{font-size:21px;font-weight:600;color:var(--ui-ink)}
+.hud-num small{margin-left:2px;font-size:13px;color:var(--ui-ink2)}
+.hud-status.low .hud-hp .fill{background:linear-gradient(180deg,#ffc6b4 0%,#f0634b 20%,#c2301f 58%,#7a140c 100%)}
+.hud-status.low .hud-num b{color:#ff9a80}
+.hud-status.low .hud-hp::after{content:"";position:absolute;left:25px;top:-2px;width:326px;height:20px;box-shadow:0 0 0 1px rgba(255,110,90,.9),0 0 12px 2px rgba(255,50,30,.7);animation:hud-pulse .9s ease-in-out infinite}
+.hud-status.low .hud-crest::before{border:2px solid #ff5a40;inset:-8px;animation:hud-pulse .9s ease-in-out infinite}
+.hud-st .hud-bar,.hud-sh .hud-bar{width:244px;height:7px}
+.hud-st .fill{background:linear-gradient(180deg,#fff1bd 0%,#f2c75a 30%,#d39a2a 66%,#8a5f12 100%);transition:transform .12s linear}
+.hud-st.tired .fill{background:linear-gradient(180deg,#ffbfac,#e9503b 42%,#8e1d12)}
+.hud-st.tired .hud-bar{animation:hud-blink .5s infinite}
+.hud-sh .fill{background:linear-gradient(180deg,#e4f6ff 0%,#93d4f5 30%,#4d9fcf 70%,#24628a 100%);transition:transform .15s linear}
+.hud-sh.broken .fill{background:linear-gradient(180deg,#ffbfac,#d8392e 45%,#7a140c)}
+.hud-sh.guard .hud-bar{box-shadow:0 0 0 1px #000,0 0 0 2px rgba(108,191,238,.85)}
+.hud-tag{padding:3px 8px 4px;font:700 12px/1 var(--f-ui);letter-spacing:.1em;white-space:nowrap;text-shadow:none;box-shadow:0 0 0 1px rgba(0,0,0,.85)}
+.hud-tag:empty{display:none}
+.hud-st.tired .hud-tag,.hud-sh.broken .hud-tag{color:#fff;background:linear-gradient(180deg,#e2452f,#8e1d12);animation:hud-blink .5s infinite}
+.hud-sh.guard .hud-tag{color:#0b2230;background:linear-gradient(180deg,#d9f2ff,#7cc6ee)}
+/* 目標の札 */
+.hud-goal{position:relative;margin-left:10px;padding:7px 44px 8px 14px;max-width:470px;background:linear-gradient(90deg,rgba(8,8,11,.85),rgba(8,8,11,.62) 62%,rgba(8,8,11,0))}
+.hud-goal::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:linear-gradient(180deg,var(--ui-gold-hi),var(--ui-gold-lo))}
+.hud-goal-h{display:flex;align-items:center;gap:8px;font:700 12px/1 var(--f-title);letter-spacing:.24em;color:var(--ui-gold)}
+.hud-goal-h em{font:400 10px/1 var(--f-latin);font-style:normal;letter-spacing:.34em;color:rgba(210,173,98,.6)}
+.hud-goal-t{margin:5px 0 0;font:600 15px/1.45 var(--f-ui);letter-spacing:.03em;color:var(--ui-ink)}
+.hud-goal-t .ui-num{font-size:17px;font-weight:600;color:var(--ui-gold-hi);padding:0 1px}
+.hud-goal.boss::before{background:linear-gradient(180deg,#ff8a6c,#8e1d12)}
+.hud-goal.boss .hud-dia{background:var(--ui-red)}
+
+/* ================= 左下：スキル欄 ================= */
+.hud-skills{position:absolute;left:18px;bottom:16px;display:flex;align-items:flex-end;gap:11px}
+.hud-sk{position:relative;flex:none;width:84px;height:84px;border-radius:2px;border:1px solid rgba(210,173,98,.5);background:var(--hud-corners),var(--hud-iron);
+  box-shadow:0 0 0 1px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,236,190,.12),inset 0 -12px 18px rgba(0,0,0,.35),0 8px 16px rgba(0,0,0,.45)}
+.hud-key{position:absolute;left:50%;top:-11px;z-index:3;transform:translateX(-50%);height:21px;min-width:23px;padding:0 7px;font-size:12px}
+.hud-sk-in{position:absolute;inset:13px 5px 7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center}
+.hud-sk-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:100%;font:700 13px/1.22 var(--f-ui);letter-spacing:.02em;color:var(--ui-ink);word-break:keep-all;overflow-wrap:anywhere;line-break:strict}
+.hud-sk-name.long{font-size:12px;letter-spacing:0}
+.hud-sk-sub{font:600 12px/1 var(--f-num);letter-spacing:.04em;color:var(--ui-ink3);white-space:nowrap}
+/* クールダウン：暗い幕＋扇形（--hud-a が 0→360deg で明るい所が時計回りに広がる）＋残り秒数 */
+.hud-sk-cd{position:absolute;inset:0;z-index:2;display:none;align-items:center;justify-content:center;
+  background:conic-gradient(rgba(0,0,0,0) 0deg var(--hud-a),rgba(244,223,162,.5) var(--hud-a) calc(var(--hud-a) + 1.5deg),rgba(4,4,7,.7) calc(var(--hud-a) + 1.5deg) 360deg),rgba(4,4,7,.42);
+  transition:--hud-a .1s linear}
+.hud-sk-cd b{font-size:27px;font-weight:600;line-height:1;color:#fff6e4;text-shadow:0 1px 0 #000,0 0 8px rgba(0,0,0,.95)}
+.hud-sk.cool{border-color:rgba(210,173,98,.26)}
+.hud-sk.cool .hud-sk-cd{display:flex}
+.hud-sk.cool .hud-sk-in{visibility:hidden}
+.hud-sk::after{content:"";position:absolute;inset:-4px;z-index:4;border:2px solid var(--ui-gold-hi);opacity:0;pointer-events:none}
+.hud-sk.flash::after{animation:hud-flash .5s ease-out}
+.hud-sk.off{opacity:.48}
+.hud-sk.on{border-color:var(--ui-gold-hi);box-shadow:0 0 0 1px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,236,190,.2),0 0 16px rgba(244,214,120,.45)}
+/* R（必殺）：丸い枠・縁の輪がゲージ */
+.hud-ult{width:100px;height:100px;border:0;border-radius:50%;background:none;box-shadow:0 8px 18px rgba(0,0,0,.5);transition:--hud-g .25s linear}
+.hud-ult::after{border-radius:50%}
+.hud-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#f7dc86 0deg,#e2ad3a var(--hud-g),#2a2522 var(--hud-g) 360deg);box-shadow:0 0 0 1px rgba(0,0,0,.9),0 0 0 2px rgba(210,173,98,.55),inset 0 0 0 1px rgba(0,0,0,.6)}
+.hud-core{position:absolute;inset:6px;border-radius:50%;background:radial-gradient(circle at 50% 30%,#3c362e 0%,#18161a 60%,#0b0b0e 100%);box-shadow:0 0 0 1px rgba(0,0,0,.9),inset 0 2px 10px rgba(255,236,190,.08)}
+.hud-ult .hud-key{top:-9px}
+.hud-ult .hud-sk-in{inset:15px 11px 13px}
+.hud-ult .hud-sk-sub{font-size:13px;color:#f0cf6a}
+.hud-ult.ready .hud-ring{background:conic-gradient(#fff3c4,#f4d06a,#c99a3c,#f4d06a,#fff3c4);animation:hud-glow 1.4s ease-in-out infinite}
+.hud-ult.ready .hud-core{background:radial-gradient(circle at 50% 30%,#5a4a2c 0%,#211c16 62%,#0e0d0f 100%)}
+.hud-ult.ready .hud-sk-sub{color:var(--ui-gold-hi);letter-spacing:.14em}
+.hud-ult.used{opacity:.55}
+.hud-ult.used .hud-sk-sub{color:var(--ui-ink3)}
+/* 回避・ダッシュ（少し小さく） */
+.hud-mv{width:70px;height:70px}
+.hud-ult+.hud-mv{margin-left:10px}
+.hud-mv .hud-sk-name{font-size:14px}
+/* 回復・強化の人数の札（タッチのボタンでも使う） */
+.rpg-who{position:absolute;right:-9px;bottom:-9px;z-index:5;display:none;padding:3px 6px 4px;font:700 12px/1 var(--f-num);font-style:normal;white-space:nowrap;letter-spacing:.02em;
+  background:linear-gradient(180deg,rgba(28,26,24,.97),rgba(8,8,10,.97));box-shadow:0 0 0 1px rgba(0,0,0,.85)}
+.rpg-who.heal{color:#93f2b8;border:1px solid rgba(95,214,143,.8)}
+.rpg-who.buff{color:#ffe27a;border:1px solid rgba(240,207,90,.8)}
+.hud-ult .rpg-who{right:-12px;bottom:2px}
+/* 肉薄の札（スキル欄の上） */
+.rpg-closein{display:none;position:absolute;left:18px;bottom:140px;align-items:center;gap:9px;padding:6px 26px 7px 11px;font:600 13px/1 var(--f-ui);letter-spacing:.05em;color:#ffdcae;
+  background:linear-gradient(90deg,rgba(74,30,6,.9),rgba(44,16,4,.62) 70%,rgba(44,16,4,0));border-left:2px solid var(--ui-ember)}
+.rpg-closein b{font:700 14px/1 var(--f-title);letter-spacing:.16em;color:#ffb35c}
+.rpg-closein .hud-dia{background:var(--ui-ember)}
+
+/* ================= 上の真ん中：ボスの HP ================= */
+.hud-bosses{position:absolute;left:50%;top:12px;width:min(700px,48vw);transform:translateX(-50%);display:flex;flex-direction:column;gap:9px}
+.hud-boss{display:none;position:relative}
+.hud-boss-hd{display:flex;align-items:center;justify-content:center;gap:12px;height:26px;white-space:nowrap}
+.hud-boss-name{font:700 21px/1 var(--f-title);letter-spacing:.24em;padding-left:.24em;color:#f8eed8;text-shadow:0 2px 3px #000,0 0 14px rgba(0,0,0,.9),0 0 24px rgba(150,24,12,.45)}
+.hud-boss-hd .hud-dia{width:8px;height:8px;background:linear-gradient(135deg,#ff8a6c,#9c1a10)}
+.hud-btag{display:none;padding:3px 8px 4px;font:700 12px/1 var(--f-ui);font-style:normal;letter-spacing:.16em;text-shadow:none;box-shadow:0 0 0 1px rgba(0,0,0,.85)}
+.hud-boss.raged .hud-btag.rage{display:inline-block;color:#fff2ea;background:linear-gradient(180deg,#e2452f,#8e1d12);animation:hud-pulse 1.1s ease-in-out infinite}
+.hud-boss.stun .hud-btag.stun{display:inline-block;color:#2a1d05;background:linear-gradient(180deg,#fff0a6,#e6b93f)}
+.hud-boss-bar{position:relative;height:15px;margin:5px 15px 0;background:linear-gradient(180deg,rgba(0,0,0,.84),rgba(34,10,10,.84));
+  box-shadow:0 0 0 1px rgba(0,0,0,.95),0 0 0 2px rgba(210,173,98,.55),0 4px 12px rgba(0,0,0,.5)}
+.hud-boss-bar>i{position:absolute;inset:0;transform-origin:0 50%}
+.hud-boss-bar .fill{background:linear-gradient(180deg,#ffa48a 0%,#e2452f 22%,#b01f14 62%,#6a0c07 100%);transition:transform .12s linear}
+.hud-boss-bar .trail{background:linear-gradient(180deg,#fff4d2,#f0c46c 52%,#b07a2a);transition:transform .7s cubic-bezier(.5,0,.75,1) .5s}
+.hud-boss-bar .ticks{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,0) 48%),repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(0,0,0,.6) calc(10% - 1px) 10%)}
+.hud-boss-bar::before,.hud-boss-bar::after{content:"";position:absolute;top:50%;z-index:2;width:10px;height:10px;margin-top:-5px;background:linear-gradient(135deg,#f4dfa2,#8c6a2f);transform:rotate(45deg);box-shadow:0 0 0 1px #000}
+.hud-boss-bar::before{left:-14px}
+.hud-boss-bar::after{right:-14px}
+.hud-bosses.snap .hud-boss-bar>i{transition:none}
+.hud-boss.raged .hud-boss-bar{box-shadow:0 0 0 1px rgba(0,0,0,.95),0 0 0 2px rgba(255,96,64,.9),0 0 16px rgba(255,40,20,.55)}
+.hud-boss-brk{position:relative;height:4px;margin:5px 72px 0;background:rgba(0,0,0,.72);box-shadow:0 0 0 1px rgba(0,0,0,.85),0 0 0 2px rgba(210,173,98,.2)}
+.hud-boss-brk i{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(180deg,#fff2b0,#e6b93f 50%,#a8761c);transition:transform .2s linear}
+.hud-boss.stun .hud-boss-brk i{animation:hud-pulse .5s ease-in-out infinite}
+.hud-bosses.multi{gap:6px}
+.hud-bosses.multi .hud-boss-hd{height:21px}
+.hud-bosses.multi .hud-boss-name{font-size:16px;letter-spacing:.2em}
+.hud-bosses.multi .hud-boss-bar{height:11px;margin-top:4px}
+.hud-bosses.multi .hud-boss-brk{height:3px;margin-top:4px}
+
+/* ================= 右下：ミニマップ ================= */
+.hud-map{position:absolute;right:18px;bottom:16px;padding:6px 6px 31px;line-height:0;border:1px solid rgba(210,173,98,.58);background:var(--hud-corners),var(--hud-iron);
+  box-shadow:0 0 0 1px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,236,190,.12),0 10px 24px rgba(0,0,0,.55)}
+.hud-map canvas{display:block;width:216px;height:216px;background:#0a0a0d}
+.hud-map-veil{position:absolute;inset:6px 6px 31px;pointer-events:none;box-shadow:inset 0 0 16px rgba(0,0,0,.85),inset 0 0 0 1px rgba(210,173,98,.24)}
+.hud-map-n{position:absolute;left:50%;top:-15px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;line-height:1}
+.hud-map-n i{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:7px solid var(--ui-gold-hi)}
+.hud-map-n b{margin-top:1px;padding:3px 6px;font:700 12px/1 var(--f-latin);color:var(--ui-gold-hi);background:#0b0b0e;box-shadow:0 0 0 1px rgba(210,173,98,.65)}
+.hud-map-name{position:absolute;left:6px;right:6px;bottom:0;height:31px;display:flex;align-items:center;justify-content:center;gap:10px;line-height:1;white-space:nowrap}
+.hud-map-name::before,.hud-map-name::after{content:"";flex:1;max-width:46px;height:1px;background:linear-gradient(90deg,transparent,var(--ui-line))}
+.hud-map-name::after{background:linear-gradient(90deg,var(--ui-line),transparent)}
+.hud-map-name span{font:700 14px/1 var(--f-title);letter-spacing:.22em;padding-left:.22em;color:var(--ui-gold-hi)}
+
+/* ================= 右上（⚙ の下）：仲間の一覧・撃破後の順位表 ================= */
+.hud-side{position:absolute;right:18px;top:68px;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.rpg-party{display:none;flex-direction:column;align-items:stretch;gap:6px;width:250px}
+.hud-pm{position:relative;padding:6px 12px 7px;background:linear-gradient(270deg,rgba(8,8,11,.88),rgba(8,8,11,.62) 70%,rgba(8,8,11,0));border-right:2px solid rgba(210,173,98,.65)}
+.hud-pm-hd{display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden;font:700 13px/1.25 var(--f-ui)}
+.hud-pm-hd small{font-size:12px;font-weight:500;color:var(--ui-ink2)}
+.hud-pm-dot{align-self:center;flex:none;width:7px;height:7px;transform:rotate(45deg);box-shadow:0 0 0 1px #000}
+.hud-pm-bar{position:relative;height:6px;margin-top:5px;background:rgba(0,0,0,.72);box-shadow:0 0 0 1px rgba(0,0,0,.85),0 0 0 2px rgba(210,173,98,.25)}
+.hud-pm-bar i{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(180deg,#b4f2c8,#45c17e 45%,#16603a);transition:transform .2s linear}
+.hud-pm.low .hud-pm-bar i{background:linear-gradient(180deg,#ffbfac,#e9503b 45%,#8e1d12)}
+.hud-pm .down{display:none;margin-top:4px;font:700 12px/1.2 var(--f-ui);color:#ff9a80}
+.hud-pm.dn .down{display:block}
+.hud-pm.dn .hud-pm-bar{display:none}
+.rpg-rank{display:none;width:310px;padding:12px 16px 14px;border:1px solid rgba(210,173,98,.55);background:var(--hud-corners),var(--hud-iron);
+  box-shadow:0 0 0 1px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,236,190,.1),0 12px 28px rgba(0,0,0,.55)}
+.hud-rk-hd{display:flex;flex-direction:column;align-items:center;gap:5px;margin-bottom:6px}
+.hud-rk-hd .ui-over{font-size:10px}
+.rpg-rank h4{margin:0;font:700 18px/1.25 var(--f-title);letter-spacing:.12em;text-align:center;color:var(--ui-gold-hi)}
+.rpg-rank h4 em{margin-left:.5em;font-style:normal;color:#ffb39a}
+.rpg-rank h5{display:flex;align-items:center;gap:8px;margin:9px 0 4px;font:600 12px/1 var(--f-ui);letter-spacing:.16em;color:var(--ui-gold)}
+.rpg-rank h5::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--ui-line),transparent)}
 .rpg-rank ol{list-style:none;margin:0;padding:0}
-.rpg-rank li{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:1px 0}
-.rpg-rank li small{color:#9fb1c2;font-size:11px;margin-left:5px}
-.rpg-rank li b{color:#ffecb3}
-.rpg-rank li.none{color:#607080}
-.rpg-ultwarn{display:none;position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 50px 10px #ff1744;animation:rpgultblink .35s infinite;align-items:flex-start;justify-content:center;padding-top:126px;box-sizing:border-box;z-index:2}
-.rpg-ultwarn-box{display:flex;flex-direction:column;align-items:center;gap:3px;background:#1a000599;border:2px solid #ff1744;border-radius:12px;padding:8px 22px;box-shadow:0 0 24px #ff174488}
-.rpg-ultwarn-box b{color:#ff8a80;font-size:17px;letter-spacing:.08em}
-.rpg-ultwarn-box big{color:#fff;font-size:30px;font-weight:bold;letter-spacing:.15em;text-shadow:0 0 12px #ff1744,0 2px 6px #000}
-.rpg-ultwarn-box small{color:#ffe082;font-size:15px;font-weight:bold}
-@keyframes rpgultblink{50%{box-shadow:inset 0 0 22px 3px #ff174466}}
-.rpg-marker{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}
-.rpg-marker i{position:absolute;left:-16px;top:-190px;width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-bottom:26px solid #ff1744;filter:drop-shadow(0 0 4px #000)}
-.rpg-fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:15}
-/* ---- 必殺ゲージ・ブレイク・パーティ ---- */
-.rpg-skill.ready{border-color:#ffee58;box-shadow:0 0 10px #ffee58aa;animation:rpgblink .8s infinite}
-.rpg-gauge{position:absolute;left:0;bottom:0;height:4px;background:#ffee58;border-radius:0 0 0 8px}
-.rpg-brk{height:6px;background:#000b;border:1px solid #ffee5888;border-radius:3px;overflow:hidden;margin-top:3px}
-.rpg-brk>div{height:100%;background:linear-gradient(90deg,#f9a825,#ffee58);transition:width .2s}
-.rpg-boss.stun .rpg-brk{box-shadow:0 0 10px #ffee58}
-.rpg-party{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:4px;font-size:12px}
-.rpg-party>div{background:#0b0f16b0;border:1px solid #30363d;border-radius:8px;padding:4px 8px;min-width:170px}
-.rpg-party .down{color:#ff5252;font-weight:bold}
-/* ---- 頭上の名前と HP バー ---- */
-.rpg-plates{position:fixed;inset:0;pointer-events:none;z-index:11;overflow:hidden;font-family:system-ui,"Segoe UI","Hiragino Sans","Yu Gothic UI",sans-serif}
-.rpg-plate{position:absolute;left:0;top:0;text-align:center;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;font-size:12px;white-space:nowrap}
-.rpg-plate small{color:#cfd8dc;font-size:10px}
-.rpg-plate .bar{width:70px;height:6px;margin:2px auto 0;background:#000b;border:1px solid #ffffff44;border-radius:3px;overflow:hidden}
-.rpg-plate .bar>div{height:100%}
-.rpg-plate .dn{color:#ff5252;font-weight:bold}
-.rpg-plate.pinch .bar{border-color:#ff1744;box-shadow:0 0 8px #ff1744}
-.rpg-plate.pinch .nm{animation:rpgpinch .5s infinite}
-@keyframes rpgpinch{50%{color:#ff1744;text-shadow:0 0 8px #ff1744}}
-.rpg-plate.boss{font-size:14px;font-weight:bold;color:#ffccbc}
-.rpg-plate.boss .bar{width:120px;height:8px;border-color:#ff8a65}
-.rpg-plate.boss .bar>div{background:linear-gradient(90deg,#b71c1c,#ff5252)}
-.rpg-plate.boss.stun .bar{box-shadow:0 0 8px #ffee58}
-/* ---- スマホ（横持ち）のタッチ操作（src/ui/touch.js） ---- */
-.rpg-touch{position:fixed;inset:0;z-index:13;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-family:system-ui,"Hiragino Sans",sans-serif}
+.rpg-rank li{display:flex;align-items:center;gap:9px;padding:3px 0;font:600 14px/1.25 var(--f-ui)}
+.rpg-rank li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rpg-rank li small{margin-left:6px;font-size:12px;font-weight:500;color:var(--ui-ink3)}
+.rpg-rank li b{font-size:15px;font-weight:600;color:var(--ui-ink)}
+.rpg-rank li.none{color:var(--ui-ink3);font-weight:500;padding-left:4px}
+.hud-rk-no{position:relative;isolation:isolate;display:grid;place-items:center;flex:none;width:22px;height:22px;font:700 12px/1 var(--f-num);font-style:normal;color:#1d1408;text-shadow:none}
+.hud-rk-no::before{content:"";position:absolute;inset:4px;z-index:-1;transform:rotate(45deg);background:linear-gradient(135deg,#fff1c4,#d2ad62);box-shadow:0 0 0 1px #000}
+.rk2 .hud-rk-no::before{background:linear-gradient(135deg,#f6f6f6,#a4aab3)}
+.rk3 .hud-rk-no::before{background:linear-gradient(135deg,#f3c9a1,#a0653a)}
+
+/* ================= 帯・警告・案内 ================= */
+/* エリア名・ボス名の帯（明朝・金。ボスの HP バーと必殺技の警告より下） */
+.rpg-banner{display:none;position:absolute;left:50%;top:29%;transform:translateX(-50%);flex-direction:column;align-items:center;gap:7px;white-space:nowrap;text-align:center;
+  transition:opacity .8s ease;animation:hud-bn-in .5s ease-out}
+.rpg-banner.out{opacity:0}
+.hud-bn-line{display:block;width:min(600px,62vw);height:1px;background:linear-gradient(90deg,transparent,var(--ui-line) 20%,var(--ui-gold-hi) 50%,var(--ui-line) 80%,transparent)}
+.hud-bn-over{font:600 15px/1 var(--f-title);letter-spacing:.5em;padding-left:.5em;color:var(--ui-gold);margin-top:3px}
+.hud-bn-main{font:900 46px/1.2 var(--f-title);letter-spacing:.26em;padding:0 0 2px .26em;color:var(--ui-gold-hi);text-shadow:none;
+  background:linear-gradient(180deg,#fff7dc 0%,#f2d892 40%,#c89a4a 64%,#f2d999 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 2px 2px rgba(0,0,0,.9)) drop-shadow(0 0 12px rgba(0,0,0,.65))}
+.rpg-banner.alert .hud-bn-main{font-size:38px;background:linear-gradient(180deg,#fff2ea 0%,#ffb9a0 42%,#e2452f 70%,#ffd0bd 100%);-webkit-background-clip:text;background-clip:text}
+.rpg-banner.alert .hud-bn-line{background:linear-gradient(90deg,transparent,rgba(255,96,64,.7) 20%,#ffb39a 50%,rgba(255,96,64,.7) 80%,transparent)}
+/* 必殺技の警告（箱の top は JS がボスの HP バーの下に合わせる） */
+.rpg-ultwarn{display:none;position:absolute;inset:0;pointer-events:none}
+.hud-uw-edge{position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 50%,transparent 60%,rgba(150,10,6,.3) 84%,rgba(200,18,8,.58) 100%);animation:hud-pulse .7s ease-in-out infinite}
+.rpg-ultwarn-box{position:absolute;left:50%;top:96px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;min-width:min(680px,84vw);padding:11px 70px 13px;white-space:nowrap;
+  background:linear-gradient(90deg,rgba(40,4,4,0),rgba(40,4,4,.9) 16%,rgba(40,4,4,.9) 84%,rgba(40,4,4,0))}
+.rpg-ultwarn-box::before,.rpg-ultwarn-box::after{content:"";position:absolute;left:6%;right:6%;height:1px;background:linear-gradient(90deg,transparent,rgba(255,96,64,.75) 22%,#ffc0a8 50%,rgba(255,96,64,.75) 78%,transparent)}
+.rpg-ultwarn-box::before{top:0}
+.rpg-ultwarn-box::after{bottom:0}
+.hud-uw-top{display:flex;align-items:center;gap:10px;font:700 15px/1 var(--f-ui);letter-spacing:.12em;color:#ffb8a4}
+.rpg-ultwarn-box big{font:900 36px/1.2 var(--f-title);letter-spacing:.18em;color:#fff4ec;text-shadow:0 0 16px rgba(255,40,20,.85),0 2px 4px #000}
+.rpg-ultwarn-box small{display:flex;align-items:center;gap:8px;font:700 16px/1.2 var(--f-ui);letter-spacing:.1em;color:var(--ui-gold-hi)}
+.rpg-ultwarn-box small::before{content:"";width:7px;height:7px;background:var(--ui-gold);transform:rotate(45deg)}
+/* 調べるの案内（style.display は block / none） */
+.rpg-prompt{display:none;position:absolute;left:50%;bottom:214px;transform:translateX(-50%);padding:9px 34px 10px;white-space:nowrap;font:600 16px/24px var(--f-ui);letter-spacing:.08em;
+  background:linear-gradient(90deg,rgba(8,8,11,0),rgba(8,8,11,.88) 16%,rgba(8,8,11,.88) 84%,rgba(8,8,11,0))}
+.rpg-prompt::before,.rpg-prompt::after{content:"";position:absolute;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,var(--ui-line) 25%,var(--ui-gold-hi) 50%,var(--ui-line) 75%,transparent)}
+.rpg-prompt::before{top:0}
+.rpg-prompt::after{bottom:0}
+.rpg-prompt .ui-key{height:24px;min-width:26px;margin-right:12px;font-size:14px;vertical-align:top}
+/* 視点操作の案内 */
+.rpg-hint{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,52px);padding:8px 26px 9px;white-space:nowrap;font:500 14px/1 var(--f-ui);letter-spacing:.06em;color:var(--ui-ink2);
+  background:linear-gradient(90deg,rgba(8,8,11,0),rgba(8,8,11,.8) 16%,rgba(8,8,11,.8) 84%,rgba(8,8,11,0))}
+.hud-mouse{display:inline-block;position:relative;width:11px;height:16px;margin-right:9px;vertical-align:-3px;border:1px solid var(--ui-gold);border-radius:6px}
+.hud-mouse::before{content:"";position:absolute;left:4px;top:2px;width:1px;height:4px;background:var(--ui-gold)}
+/* 一人称の照準（短い十字＋真ん中に金の小さなひし形） */
+.rpg-cross{display:none;position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);filter:drop-shadow(0 0 1px rgba(0,0,0,.95))}
+.rpg-cross::before{content:"";position:absolute;left:0;top:12px;width:26px;height:2px;background:linear-gradient(90deg,#f6eedc 0 8px,transparent 8px 18px,#f6eedc 18px 26px)}
+.rpg-cross::after{content:"";position:absolute;left:12px;top:0;width:2px;height:26px;background:linear-gradient(180deg,#f6eedc 0 8px,transparent 8px 18px,#f6eedc 18px 26px)}
+.rpg-cross i{position:absolute;left:11px;top:11px;width:4px;height:4px;background:var(--ui-gold-hi);transform:rotate(45deg)}
+/* 被弾の赤い縁・方向マーカー */
+.rpg-vignette{display:none;position:absolute;inset:0;z-index:-1;opacity:0;will-change:opacity;background:radial-gradient(ellipse at 50% 50%,transparent 50%,rgba(150,10,6,.42) 78%,rgba(196,16,8,.82) 100%)}
+.rpg-marker{display:none;position:absolute;left:50%;top:50%;width:0;height:0}
+.rpg-marker::before{content:"";position:absolute;left:-27px;top:-219px;width:54px;height:33px;background:rgba(0,0,0,.6);clip-path:polygon(50% 0,100% 100%,50% 70%,0 100%)}
+.rpg-marker i{position:absolute;left:-23px;top:-214px;width:46px;height:26px;background:linear-gradient(180deg,#ffbaa6,#e8432d 55%,#8e1d12);clip-path:polygon(50% 0,100% 100%,50% 68%,0 100%)}
+/* 足元の予兆の警告（一人称） */
+.rpg-danger{display:none;position:absolute;inset:0}
+.hud-dg-edge{position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 52%,transparent 54%,rgba(255,128,40,.3) 84%,rgba(255,104,24,.56) 100%);animation:hud-pulse .45s ease-in-out infinite}
+.rpg-danger span{position:absolute;left:50%;top:64%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 34px 9px;white-space:nowrap;font:700 16px/1 var(--f-ui);letter-spacing:.1em;color:#ffe2c4;
+  background:linear-gradient(90deg,rgba(64,24,4,0),rgba(64,24,4,.9) 16%,rgba(64,24,4,.9) 84%,rgba(64,24,4,0))}
+.rpg-danger .hud-warn-ico::before{background:linear-gradient(180deg,#ffb15c,#d9590f)}
+/* 盾の縁（一人称で構えている間） */
+.rpg-guardview{display:none;position:absolute;left:50%;bottom:-20vh;width:72vw;height:58vh;transform:translateX(-50%);border-radius:50% 50% 0 0;
+  border:2px solid rgba(124,198,238,.72);border-bottom:0;background:radial-gradient(ellipse at 50% 100%,rgba(108,191,238,.26),rgba(108,191,238,.08) 58%,rgba(108,191,238,0) 76%);
+  box-shadow:inset 0 0 26px rgba(108,191,238,.32),0 0 16px rgba(108,191,238,.3)}
+.rpg-guardview::before{content:"";position:absolute;inset:12px 12px 0;border-radius:50% 50% 0 0;border:1px solid rgba(201,236,255,.35);border-bottom:0}
+/* 蘇生のゲージ */
+.rpg-revive{display:none;position:absolute;left:50%;top:60%;transform:translateX(-50%);width:min(400px,70vw);text-align:center}
+.rpg-revive span{display:block;margin-bottom:7px;font:700 15px/1.2 var(--f-ui);letter-spacing:.06em;color:#c8f5d6}
+.hud-rv-bar{position:relative;height:10px;background:rgba(0,0,0,.76);box-shadow:0 0 0 1px #000,0 0 0 2px rgba(210,173,98,.45)}
+.hud-rv-bar i{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(180deg,#d2f7de,#5fd68f 40%,#1d6f41)}
+/* 暗転 */
+.rpg-fade{position:fixed;inset:0;z-index:15;background:#000;opacity:0;pointer-events:none}
+
+/* ================= トースト（shared の .g3-toast を上書き）：両端が消える黒の帯＋上下に金の細線 ================= */
+body .g3-toasts{bottom:40px;gap:8px}
+body .g3-toast{position:relative;padding:10px 72px 11px;border-radius:0;font:600 17px/1.4 var(--f-ui);letter-spacing:.06em;color:var(--ui-ink);text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.6);
+  background:linear-gradient(90deg,rgba(6,6,9,0),rgba(6,6,9,.86) 20%,rgba(6,6,9,.86) 80%,rgba(6,6,9,0))}
+body .g3-toast::before,body .g3-toast::after{content:"";position:absolute;left:7%;right:7%;height:1px;background:linear-gradient(90deg,transparent,rgba(210,173,98,.55) 22%,var(--ui-gold-hi) 50%,rgba(210,173,98,.55) 78%,transparent)}
+body .g3-toast::before{top:0}
+body .g3-toast::after{bottom:0}
+
+/* ================= 頭上の名前と HP バー ================= */
+.rpg-plates{position:fixed;inset:0;z-index:11;overflow:hidden;pointer-events:none;font-family:var(--f-ui)}
+.rpg-plate{position:absolute;left:0;top:0;display:none;text-align:center;white-space:nowrap;color:var(--ui-ink);text-shadow:0 1px 2px #000,0 0 4px rgba(0,0,0,.85)}
+.rpg-plate .nm{display:flex;align-items:center;justify-content:center;gap:6px;font:700 13px/1.2 var(--f-ui)}
+.rpg-plate .nm small{font-size:12px;font-weight:500;color:var(--ui-ink2)}
+.rpg-plate .dot{flex:none;width:6px;height:6px;transform:rotate(45deg);box-shadow:0 0 0 1px #000}
+.rpg-plate .dn{display:none;padding:2px 5px;font-size:12px;color:#fff;text-shadow:none;background:linear-gradient(180deg,#e2452f,#8e1d12)}
+.rpg-plate.down .dn{display:inline-block}
+.rpg-plate .bar{position:relative;width:76px;height:5px;margin:4px auto 0;background:rgba(0,0,0,.76);box-shadow:0 0 0 1px rgba(0,0,0,.9),0 0 0 2px rgba(210,173,98,.32)}
+.rpg-plate .bar i{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(180deg,#b4f2c8,#45c17e 45%,#16603a)}
+.rpg-plate.low .bar i{background:linear-gradient(180deg,#ffbfac,#e9503b 45%,#8e1d12)}
+.rpg-plate.pinch .bar{box-shadow:0 0 0 1px #000,0 0 0 2px rgba(255,90,64,.95),0 0 10px rgba(255,40,20,.8)}
+.rpg-plate.pinch .nm b{animation:hud-blink .6s infinite}
+.rpg-plate.boss .nm{font:700 15px/1.2 var(--f-title);letter-spacing:.16em;color:#f8eed8}
+.rpg-plate.boss .hud-dia{width:6px;height:6px;background:var(--ui-red)}
+.rpg-plate.boss .bar{width:132px;height:6px}
+.rpg-plate.boss .bar i{background:linear-gradient(180deg,#ffa48a,#e2452f 30%,#8e1d12)}
+.rpg-plate.boss.stun .bar{box-shadow:0 0 0 1px #000,0 0 0 2px rgba(240,207,90,.95)}
+
+/* ================= デッドアイ（拳銃使いの構え。ui/deadeye.js）：上下の黒帯・周りを暗く・粒子・溜めのゲージ ================= */
+.rpg-deadeye{display:none;position:fixed;inset:0;z-index:9;overflow:hidden;pointer-events:none}
+.rpg-deadeye.on{display:block}
+.rpg-deadeye .bar{position:absolute;left:0;right:0;height:9vh;background:#000;animation:hud-barin .35s ease-out}
+.rpg-deadeye .top{top:0;transform-origin:50% 0}
+.rpg-deadeye .bottom{bottom:0;transform-origin:50% 100%}
+.rpg-deadeye .top::after,.rpg-deadeye .bottom::after{content:"";position:absolute;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,rgba(255,96,64,.55) 30%,rgba(255,180,150,.8) 50%,rgba(255,96,64,.55) 70%,transparent)}
+.rpg-deadeye .top::after{bottom:0}
+.rpg-deadeye .bottom::after{top:0}
+.rpg-deadeye .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 42%,rgba(43,10,0,.5) 78%,rgba(18,4,0,.85) 100%)}
+.rpg-deadeye .grain{position:absolute;inset:-120px;opacity:.09;background-repeat:repeat;will-change:transform}
+.rpg-deadeye .meter{position:absolute;left:50%;bottom:calc(9vh + 54px);transform:translateX(-50%);width:min(440px,72vw);text-align:center;color:#ffe2c0;text-shadow:0 1px 3px #000}
+.rpg-deadeye .meter b{display:block;font:400 28px/1 var(--f-latin);letter-spacing:.52em;padding-left:.52em;color:#ff6a4f;text-shadow:0 0 16px rgba(255,40,20,.75),0 2px 3px #000}
+.rpg-deadeye .meter span{display:block;margin-top:8px;font:600 15px/1 var(--f-num);letter-spacing:.06em}
+.rpg-deadeye .meter div{position:relative;height:8px;margin-top:9px;background:rgba(0,0,0,.72);box-shadow:0 0 0 1px #000,0 0 0 2px rgba(210,173,98,.45)}
+.rpg-deadeye .meter u{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(0);text-decoration:none;background:linear-gradient(90deg,#f0b33c,#e8432d)}
+.rpg-deadeye .meter u.full{background:linear-gradient(180deg,#ff8a6c,#d0180c)}
+
+/* ================= スマホ（横持ち）のタッチ操作（ui/touch.js） ================= */
+.rpg-touch{position:fixed;inset:0;z-index:13;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-family:var(--f-ui);color:var(--ui-ink)}
 .rt-look{position:absolute;inset:0}
-.rt-stick{position:absolute;left:110px;bottom:0;top:auto;width:0;height:0;pointer-events:none;transform:translateY(-120px);opacity:.45}
+.rt-stick{position:absolute;left:110px;bottom:0;top:auto;width:0;height:0;pointer-events:none;transform:translateY(-120px);opacity:.5}
 .rt-stick.on{transform:none;opacity:1}
-.rt-base{position:absolute;left:-60px;top:-60px;width:120px;height:120px;border-radius:50%;border:2px solid #ffffff66;background:#0b0f1666}
-.rt-knob{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;background:#ffffffaa;box-shadow:0 0 8px #000a}
-.rt-stick.dash .rt-knob{background:#ffee58;box-shadow:0 0 12px #ffee58}
-.rt-btn{position:absolute;border-radius:50%;border:2px solid #ffffff55;background:#0b0f16a8;color:#fff;font:bold 13px inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;overflow:hidden;touch-action:none;-webkit-tap-highlight-color:transparent}
-.rt-btn b{font-size:16px;color:#ffd54f;line-height:1}
-.rt-btn span{font-size:9px;font-weight:normal;color:#cfd8dc;max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rt-btn i{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000a;font-style:normal;font-size:18px}
-.rt-btn u{position:absolute;left:0;right:0;bottom:0;background:#ffee5855;text-decoration:none;pointer-events:none}
-.rt-btn.down{background:#ffffff40;border-color:#fff}
-.rt-btn.off{opacity:.55}
-.rt-btn.ready{border-color:#ffee58;box-shadow:0 0 12px #ffee58;animation:rpgblink .8s infinite;opacity:1}
-.rt-atk{right:calc(24px + env(safe-area-inset-right));bottom:24px;width:92px;height:92px;font-size:16px;border-color:#ff8a65aa}
+.rt-base{position:absolute;left:-60px;top:-60px;width:120px;height:120px;border-radius:50%;border:1px solid rgba(210,173,98,.5);
+  background:radial-gradient(circle,rgba(8,8,11,.2) 0,rgba(8,8,11,.55) 72%);box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 0 0 7px rgba(0,0,0,.22)}
+.rt-knob{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 50% 34%,#f6e6bf,#b8914e 68%,#6d5428);box-shadow:0 0 0 1px #000,0 4px 10px rgba(0,0,0,.6)}
+.rt-stick.dash .rt-knob{background:radial-gradient(circle at 50% 34%,#fff7d4,#f2c75a 60%,#a8761c);box-shadow:0 0 0 1px #000,0 0 14px rgba(244,214,120,.85)}
+.rt-btn{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;overflow:visible;border-radius:50%;border:1px solid rgba(210,173,98,.62);
+  background:radial-gradient(circle at 50% 30%,rgba(54,48,42,.92),rgba(14,13,16,.92) 72%);box-shadow:0 0 0 1px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,236,190,.16),0 4px 12px rgba(0,0,0,.5);
+  color:var(--ui-ink);font:700 14px/1 var(--f-ui);letter-spacing:.04em;text-shadow:0 1px 2px #000;touch-action:none;-webkit-tap-highlight-color:transparent}
+.rt-btn b{font:700 18px/1 var(--f-num);color:var(--ui-gold-hi)}
+.rt-btn span{max-width:88%;margin-top:3px;overflow:hidden;font-size:12px;font-weight:600;color:var(--ui-ink2);white-space:nowrap;text-overflow:ellipsis}
+.rt-btn i{position:absolute;inset:0;z-index:1;display:none;align-items:center;justify-content:center;border-radius:50%;font:600 20px/1 var(--f-num);font-style:normal;color:#fff6e4;
+  background:conic-gradient(rgba(0,0,0,0) 0deg var(--hud-a),rgba(4,4,7,.74) var(--hud-a) 360deg),rgba(4,4,7,.32);transition:--hud-a .1s linear}
+.rt-btn.cool i,.rt-btn.used i{display:flex}
+.rt-btn.used i{background:rgba(4,4,7,.6);font:700 13px/1 var(--f-ui)}
+.rt-btn u{position:absolute;inset:-6px;border-radius:50%;text-decoration:none;pointer-events:none;
+  background:conic-gradient(#f7dc86 0deg,#e2ad3a var(--hud-g),rgba(255,236,190,.16) var(--hud-g) 360deg);transition:--hud-g .25s linear;
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px))}
+.rt-btn .rpg-who{top:-6px;right:-6px;bottom:auto}
+.rt-btn.down{background:radial-gradient(circle at 50% 30%,rgba(120,100,70,.95),rgba(40,34,28,.95) 72%);border-color:var(--ui-gold-hi)}
+.rt-btn.off{opacity:.6}
+.rt-btn.ready{opacity:1;border-color:var(--ui-gold-hi);animation:hud-glow 1.4s ease-in-out infinite}
+.rt-atk{right:calc(24px + env(safe-area-inset-right));bottom:24px;width:92px;height:92px;font:700 17px/1 var(--f-title);letter-spacing:.12em;color:var(--ui-gold-hi);border-color:rgba(232,120,90,.7)}
 .rt-dodge{right:calc(128px + env(safe-area-inset-right));bottom:16px;width:60px;height:60px}
 .rt-q{right:calc(138px + env(safe-area-inset-right));bottom:88px;width:62px;height:62px}
 .rt-e{right:calc(84px + env(safe-area-inset-right));bottom:140px;width:62px;height:62px}
 .rt-r{right:calc(16px + env(safe-area-inset-right));bottom:132px;width:62px;height:62px}
 .rt-c{right:calc(208px + env(safe-area-inset-right));bottom:86px;width:58px;height:58px}
-.rt-f{right:calc(200px + env(safe-area-inset-right));bottom:150px;width:66px;height:42px;border-radius:10px;border-color:#ffd54f;color:#ffd54f}
-.rt-top{position:absolute;top:8px;right:calc(150px + env(safe-area-inset-right));display:flex;gap:6px}
-.rt-mini{border:1px solid #30363d;background:#0d1117cc;color:#c9d1d9;border-radius:6px;font:12px system-ui,sans-serif;padding:6px 10px;touch-action:manipulation}
-.rpg-rotate{display:none;position:fixed;inset:0;z-index:60;background:#05070b;color:#fff;align-items:center;justify-content:center;text-align:center;font:18px/1.8 system-ui,"Hiragino Sans",sans-serif}
-.rpg-rotate b{color:#ffd54f}
+.rt-f{right:calc(200px + env(safe-area-inset-right));bottom:150px;width:70px;height:40px;border-radius:2px;border-color:var(--ui-gold);font:700 14px/1 var(--f-ui);color:var(--ui-gold-hi);letter-spacing:.1em}
+.rt-top{position:absolute;top:8px;right:calc(156px + env(safe-area-inset-right));display:flex;gap:6px}
+.rt-mini{height:32px;padding:0 12px;border:1px solid rgba(210,173,98,.5);border-radius:2px;background:linear-gradient(180deg,rgba(42,38,34,.9),rgba(12,12,15,.9));
+  color:var(--ui-ink);font:600 12px/1 var(--f-ui);letter-spacing:.06em;box-shadow:0 0 0 1px rgba(0,0,0,.8);touch-action:manipulation}
+.rpg-rotate{display:none;position:fixed;inset:0;z-index:60;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;background:var(--ui-bg);color:var(--ui-ink);font:500 17px/1.8 var(--f-ui)}
+.rpg-rotate b{color:var(--ui-gold-hi)}
+.hud-phone{display:block;width:30px;height:50px;border:2px solid var(--ui-gold);border-radius:6px;animation:hud-rot 1.8s ease-in-out infinite}
 @media (orientation:portrait){body.rpg-touch-on .rpg-rotate{display:flex}}
-/* タッチ時：HUD のスキル欄はボタンに映すので消す。地図は左上の状態の下へ小さく */
+/* タッチ時：HUD のスキル欄はボタンに映すので消す。地図は左上の状態の下へ小さく。ボスの HP は上のボタンの下へ */
 body.rpg-touch-on .rpg-skills{display:none}
-body.rpg-touch-on .rpg-map{right:auto;left:8px;bottom:auto;top:118px;transform:scale(.5);transform-origin:top left;opacity:.85}
-body.rpg-touch-on .rpg-party{top:44px}
+body.rpg-touch-on .hud-map{right:auto;bottom:auto;left:8px;top:100px;transform:scale(.48);transform-origin:top left;opacity:.92}
+body.rpg-touch-on .hud-bosses{top:46px}
 body.rpg-touch-on .rpg-prompt{bottom:auto;top:62%}
+body.rpg-touch-on .rpg-closein{left:50%;bottom:6px;transform:translateX(-50%)}
 body.rpg-touch-on canvas{touch-action:none}
-/* 背の低い画面（スマホの横持ち）：HUD を詰める */
+
+/* ================= 背の低い画面（スマホの横持ち）：HUD を詰める ================= */
 @media (max-height:520px){
-  body .g3-hud{transform:scale(.72);transform-origin:top left}
-  body .rpg-status{min-width:200px}
-  body .rpg-party{transform:scale(.8);transform-origin:top right}
-  body .rpg-boss{width:min(420px,50vw)}
-  body .rpg-banner{font-size:22px}
-  body .rpg-ultwarn{padding-top:96px}
-  body .rpg-rank{transform:scale(.78);transform-origin:top right;top:90px}
-  body .rpg-ultwarn-box big{font-size:24px}
-  body .rpg-ultwarn-box b{font-size:14px}
-  body .rpg-ultwarn-box small{font-size:13px}
-  body .g3-toast{font-size:13px;padding:6px 12px}
+  .hud-tl{left:8px;top:6px;transform:scale(.66);transform-origin:top left}
+  .hud-area{display:none}
+  .hud-plate{min-width:0}
+  .hud-skills{left:10px;bottom:8px;transform:scale(.72);transform-origin:bottom left}
+  .hud-map{right:8px;bottom:10px;transform:scale(.6);transform-origin:bottom right}
+  .hud-bosses{top:8px;width:min(380px,45vw);gap:4px}
+  .hud-boss-hd{height:19px}
+  .hud-boss-name,.hud-bosses.multi .hud-boss-name{font-size:14px;letter-spacing:.16em}
+  .hud-boss-bar,.hud-bosses.multi .hud-boss-bar{height:9px;margin-top:3px}
+  .hud-boss-brk{margin-top:3px}
+  .hud-side{top:56px;transform:scale(.8);transform-origin:top right}
+  .rpg-banner{top:32%;gap:4px}
+  .hud-bn-main{font-size:26px}
+  .rpg-banner.alert .hud-bn-main{font-size:22px}
+  .hud-bn-over{font-size:12px}
+  .hud-bn-line{width:min(380px,60vw)}
+  .rpg-ultwarn-box{min-width:min(460px,80vw);padding:6px 36px 8px;gap:3px}
+  .rpg-ultwarn-box big{font-size:22px}
+  .hud-uw-top{font-size:12px}
+  .rpg-ultwarn-box small{font-size:13px}
+  .rpg-prompt{bottom:auto;top:62%;font-size:14px}
+  .rpg-closein{bottom:96px}
+  .rpg-danger span{font-size:13px}
+  .rpg-marker::before,.rpg-marker i{margin-top:70px}
+  body .g3-toasts{bottom:30px}
+  body .g3-toast{font-size:13px;padding:6px 40px 7px}
 }
-/* 設定の ⚙ と重ならないよう、仲間の一覧は左へずらす */
-.rpg-party{right:64px !important}
