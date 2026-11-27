@@ -6,7 +6,7 @@
 //   aC = 色 rgb（リニア）・種類＋種（整数部＝種類、小数部＝0..1 の種）
 // 火花（明るい色）：カメラを向く光の粒。速いものは速度の向きに伸びて尾を引く。白い芯 → 色 → 冷めた色。
 //   前乗算アルファ：色は足し算で光り、芯だけ少し背景を隠す（明るい床でも見える）
-// 土煙・破片（暗い色）：Lambert の陰が付く板（球のような法線）。ふわっと広がる煙と、跳ねる破片
+// 土煙・破片（暗い色）：ライトで陰が付く板（球のような法線）。ふわっと広がる煙と、跳ねる破片
 import * as THREE from 'three';
 
 /** 火花の種類（aC の整数部） */
@@ -127,12 +127,13 @@ export function sparkMaterial() {
 }
 
 /**
- * 土煙・破片の材質（Lambert を書き換えて、カメラを向く板にする）。
- * 法線は板の中心から外へ傾けた「球の向き」にして、上が明るく下が暗い丸みを出す。シーンのライト（太陽・松明・ランタン）で照らされる
+ * 土煙・破片の材質（MeshStandardMaterial を書き換えて、カメラを向く板にする）。
+ * 法線は板の中心から外へ傾けた「球の向き」にして、上が明るく下が暗い丸みを出す。シーンのライト（太陽・松明・ランタン）と
+ * 環境光（W1 が scene.environment を使えばそれも）で、まわりの物と同じように照らされる
  * aC の整数部：0・1 = 煙（広がって消える）、2・3 = 破片（硬い形。最後に小さくなって消える）
  */
 export function dustMaterial(atlas) {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, transparent: true, depthWrite: false });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uAtlas = { value: atlas };
     sh.vertexShader = sh.vertexShader

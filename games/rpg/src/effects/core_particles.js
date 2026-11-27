@@ -71,6 +71,8 @@ export function createParticles(scene) {
   const pools = [sparks, dust];
   const col = new THREE.Color();
   let warmLeft = 1; // シェーダを先に組み立てるため、描かずに表示しておくフレーム数
+  let now = 0; // 粒の時計（はじけた光の出しすぎを防ぐのに使う）
+  const lastFlash = { t: -1, x: 0, y: 0, z: 0 };
 
   /** 1粒を入れる（いちばん古い粒から上書き） */
   function put(P, x, y, z, vx, vy, vz, life, size, grav, drag, kind, rot, spin, floorY) {
@@ -144,10 +146,15 @@ export function createParticles(scene) {
         put(P, x + jx, y + jy, z + jz, vx, vy, vz, lf, s, grav, 0.25, 2 + Math.floor(rng() * 2), rng() * 6.28, (rng() - 0.5) * 12, Math.max(0.05, s * 0.5));
       }
     }
-    // はじけた瞬間の丸い光（画質 high・ある程度の数の明るい粒のときだけ）
+    // はじけた瞬間の丸い光（画質 high・ある程度の数の明るい粒のときだけ）。
+    // 毎フレーム同じ所で呼ばれても重ねない（0.06 秒以内・1.2m 以内は1つだけ。fps が高くても明るさが変わらない）
     if (glow && n >= 8 && isHigh()) {
-      const s = Math.min(0.9, Math.max(0.25, size * 2.2 + speed * 0.02));
-      put(P, x, y, z, 0, 0, 0, 0.12 + Math.min(0.1, life * 0.1), s, 0, 0, FLASH, 0, 0, -1);
+      const dx = x - lastFlash.x, dy = y - lastFlash.y, dz = z - lastFlash.z;
+      if (now - lastFlash.t > 0.06 || dx * dx + dy * dy + dz * dz > 1.44) {
+        const s = Math.min(0.9, Math.max(0.25, size * 2.2 + speed * 0.02));
+        put(P, x, y, z, 0, 0, 0, 0.12 + Math.min(0.1, life * 0.1), s, 0, 0, FLASH, 0, 0, -1);
+        lastFlash.t = now; lastFlash.x = x; lastFlash.y = y; lastFlash.z = z;
+      }
     }
     flush(P);
   }
@@ -228,6 +235,7 @@ export function createParticles(scene) {
   }
 
   function update(dt) {
+    now += dt;
     const warm = warmLeft > 0;
     if (warm) warmLeft--;
     step(sparks, dt, warm);
@@ -248,6 +256,8 @@ export function createParticles(scene) {
       P.mesh.visible = true;
     }
     warmLeft = 1;
+    lastFlash.t = -1;
+    now = 0;
   }
 
   return { burst, update, clear, pools };

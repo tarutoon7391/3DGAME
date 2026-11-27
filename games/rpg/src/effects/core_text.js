@@ -10,7 +10,7 @@ import { seeded } from '../util.js';
 const POOL = 40;
 const LIFE = 0.9; // 前と同じ表示時間（大きい数字は少し長く）
 const LIFE_BIG = 1.15;
-const MARGIN_TOP = 140; // ボスの HP バー（画面上の中央）より下から出す（浮いても 80px より下）
+const MARGIN_TOP = 140; // ボスの HP バー（画面上の中央）より下に出す（浮いた後もここより下）
 const MARGIN_SIDE = 70;
 const MARGIN_BOTTOM = 110;
 
@@ -78,11 +78,12 @@ export function createDmgText(camera) {
       // 浮き上がり（最初に速く、だんだんゆっくり）と横への散り
       const u = Math.min(1, t.age / (t.max * 0.85));
       const ease = 1 - (1 - u) * (1 - u) * (1 - u);
-      // 出どころを画面の中へ寄せてから散り・浮きを足す（上で寄せられた数字も重ならずに浮く。浮いても HP バーには届かない）
+      // 出どころを画面の中へ寄せてから散り・浮きを足す（上へ寄せられた数字も浮いて見え、浮いた後も MARGIN_TOP より下）
+      const rise = t.big ? 58 : 46;
       const bx = Math.min(W - MARGIN_SIDE, Math.max(MARGIN_SIDE, ((v3.x + 1) / 2) * W));
-      const by = Math.min(H - MARGIN_BOTTOM, Math.max(MARGIN_TOP, ((1 - v3.y) / 2) * H));
+      const by = Math.min(H - MARGIN_BOTTOM, Math.max(MARGIN_TOP + rise, ((1 - v3.y) / 2) * H));
       const sx = bx + t.dir * (t.big ? 26 : 34) * ease;
-      const sy = by - (t.big ? 58 : 46) * ease;
+      const sy = by - rise * ease;
       // 弾み（減衰するばね）と、消える前の縮み
       const amp = t.big ? 1.1 : 0.7;
       const pop = 1 + amp * Math.exp(-t.age * 18) * Math.cos(t.age * 22);

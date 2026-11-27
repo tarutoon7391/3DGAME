@@ -102,7 +102,8 @@ float teleFog() {
 }
 `;
 
-// 1回目：床の色に掛け算する（赤は残し、緑・青を沈める）。出すのは「掛ける割合」なので色空間の変換はしない
+// 1回目：床の色に掛け算する（赤は残し、緑・青を沈める）。割合は「画面の色」で決め、出力がリニア（W1 のポストの
+// RenderTarget）のときはリニアの割合に直す（sRGB の画面なら OETF(EOTF(f)) = f でそのまま。どちらでも同じ見え方）
 const FRAG_TINT = /* glsl */`
 uniform vec3 uTint;
 ${COMMON}
@@ -118,7 +119,7 @@ void main() {
   // 外側の細い暗い縁取り（明るい床で形を締める）
   float halo = (1.0 - INSIDE) * exp(min(E, 0.0) / 0.07) * 0.55 * uAppear;
   f *= mix(vec3(1.0), vec3(0.5, 0.4, 0.4), halo);
-  gl_FragColor = vec4(mix(f, vec3(1.0), teleFog()), 1.0);
+  gl_FragColor = linearToOutputTexel(sRGBTransferEOTF(vec4(mix(f, vec3(1.0), teleFog()), 1.0)));
 }
 `;
 
@@ -203,8 +204,11 @@ function quad(x0, x1, z0, z1) {
   return g;
 }
 
-/** 描画の順番：全部の予兆の「染め」→ 全部の「光」（予兆どうしが重なっても光が上に来る） */
-export const TELE_ORDER = { tint: 3, glow: 3.5 };
+/**
+ * 描画の順番。「染め」は半透明の物のいちばん最初（不透明な床だけを染め、前にある技やボスの光る物は染めない）、
+ * 「光」は前の内側の予兆（3）のすぐ後（攻撃を消す範囲 erase.js の 4 より下）
+ */
+export const TELE_ORDER = { tint: -1, glow: 3.5 };
 
 /**
  * 予兆の形と材質をまとめて作る（effects.js が1回だけ）
