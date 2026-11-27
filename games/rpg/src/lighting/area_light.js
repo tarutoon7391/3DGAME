@@ -18,12 +18,12 @@
 export const AREA_LIGHT = {
   // 1-1 迷いの森（昼）：密林の小道（target-04）。青緑の霞・暖かい日差し・濃い影
   forest: {
-    sky: 0xa8d3c4, fog: 0.012,
-    sun: { color: 0xffe3b0, intensity: 3.4, hemi: 0.55, sky: 0xbfe6ff, ground: 0x3b5a2c, offset: { x: 22, y: 34, z: -14 } },
-    env: 0.75, exposure: 1.0,
+    sky: 0x9ccbbc, fog: 0.02,
+    sun: { color: 0xffd9a0, intensity: 3.6, hemi: 0.55, sky: 0xa8dcff, ground: 0x2f4f2c, offset: { x: -20, y: 30, z: -24 } },
+    env: 0.7, exposure: 1.0,
     dome: { top: 0x4f9bd6, glow: 1.2, disk: 6, clouds: [0.35, 0.9, 0.006], cloud: 0xffffff, shade: 0x9cb3b8 },
-    bloom: [0.35, 0.6, 1.7],
-    grade: { lift: 0x0a1a16, gain: 0xfff2dc, sat: 1.06, con: 1.08, vig: 0.38 },
+    bloom: [0.8, 0.6, 1.7],
+    grade: { lift: 0x0c221e, gain: 0xfff0d6, sat: 1.02, con: 1.1, vig: 0.4 },
   },
   // 1-2 岩の迷宮（昼・乾いた岩場）
   canyon: {
@@ -42,17 +42,15 @@ export const AREA_LIGHT = {
     dome: { top: 0x040306, glow: 0, clouds: [0.4, 0.7, 0.004], cloud: 0x1c1626, shade: 0x07060a },
     bloom: [0.6, 0.55, 1.0],
     grade: { lift: 0x0c0810, gain: 0xffe9d6, sat: 1.0, con: 1.1, vig: 0.5 },
-    lantern: { intensity: 55, range: 26 },
   },
   // ステージ2 冥王の城（屋内・暗い）：廃城（target-05）。紫の闇・赤黒い雲・松明の明かり
   castle: {
-    sky: 0x1e0c22, fog: 0.011,
-    sun: { color: 0xa08cff, intensity: 1.0, hemi: 0.9, sky: 0x7d6aa8, ground: 0x2a1a2c, offset: { x: 16, y: 30, z: -12 } },
-    env: 0.5, exposure: 1.3,
+    sky: 0x1e0c22, fog: 0.02,
+    sun: { color: 0xa08cff, intensity: 1.0, hemi: 0.65, sky: 0x7d6aa8, ground: 0x2a1a2c, offset: { x: 16, y: 30, z: -12 } },
+    env: 0.5, exposure: 1.15, lantern: { intensity: 12 },
     dome: { top: 0x06030b, glow: 0.9, sunColor: 0xff2a3a, clouds: [0.55, 0.75, 0.008], cloud: 0x6a1630, shade: 0x12060f },
     bloom: [0.55, 0.55, 1.0],
     grade: { lift: 0x120814, gain: 0xffe6ee, sat: 1.02, con: 1.12, vig: 0.5 },
-    lantern: { intensity: 55, range: 26 },
   },
   // ステージ3 深淵の回廊（暗い・赤）
   abyss: {
@@ -62,27 +60,26 @@ export const AREA_LIGHT = {
     dome: { top: 0x070103, glow: 0.8, sunColor: 0xff3020, clouds: [0.5, 0.75, 0.008], cloud: 0x5a1018, shade: 0x100306 },
     bloom: [0.55, 0.55, 1.0],
     grade: { lift: 0x140608, gain: 0xffe4dc, sat: 1.04, con: 1.12, vig: 0.5 },
-    lantern: { intensity: 55, range: 26 },
     torchLight: 0xff6e6e,
   },
   // ステージ4 竜の高原（昼・いちばん明るい）：草原（target-01）。霞んだ青空と大きな雲・金色の日差し
   wilds: {
-    sky: 0xcbdbe4, fog: 0.0075,
-    sun: { color: 0xffe0a6, intensity: 3.8, hemi: 0.5, sky: 0xbcd6f0, ground: 0x6b6a3a, offset: { x: 30, y: 30, z: -14 } },
+    sky: 0xc6d9e6, fog: 0.0075,
+    sun: { color: 0xffd08a, intensity: 3.8, hemi: 0.5, sky: 0xb4d2f2, ground: 0x6b6a3a, offset: { x: 34, y: 22, z: -20 } },
     env: 0.8, exposure: 1.0,
-    dome: { top: 0x5f95d4, glow: 1.3, disk: 8, clouds: [0.48, 0.75, 0.006], cloud: 0xffffff, shade: 0x97a6b8 },
-    bloom: [0.3, 0.6, 1.8],
-    grade: { lift: 0x0a0e18, gain: 0xfff0d6, sat: 1.07, con: 1.06, vig: 0.32 },
+    dome: { top: 0x3d7fd2, glow: 1.2, disk: 8, clouds: [0.38, 0.7, 0.006], cloud: 0xfffaf2, shade: 0xb3bfcc },
+    bloom: [0.7, 0.6, 1.8],
+    grade: { lift: 0x0a0e18, gain: 0xfff0d6, sat: 1.1, con: 1.06, vig: 0.32 },
     torchLight: 0xfff59d,
   },
   // ステージ5 黄昏の古戦場（夕方）：夕暮れの古戦場（target-06）。紫〜桃色の空・低い太陽・長い影
   dusk: {
-    sky: 0xd58a86, fog: 0.008,
-    sun: { color: 0xffa25c, intensity: 3.2, hemi: 0.45, sky: 0x8d72c4, ground: 0x5a3828, offset: { x: -34, y: 11, z: -30 } },
-    env: 0.75, exposure: 1.05,
-    dome: { top: 0x2c1a52, glow: 2.2, disk: 10, sunColor: 0xffd29a, clouds: [0.42, 0.8, 0.006], cloud: 0xffa07a, shade: 0x5a2f62 },
-    bloom: [0.5, 0.6, 1.3],
-    grade: { lift: 0x1a0a24, gain: 0xffe2c6, sat: 1.1, con: 1.08, vig: 0.45 },
+    sky: 0xa98aae, fog: 0.008,
+    sun: { color: 0xffb468, intensity: 3.3, hemi: 0.5, sky: 0x6f7fd0, ground: 0x45322a, offset: { x: -40, y: 12, z: -4 } },
+    env: 0.7, exposure: 1.05,
+    dome: { top: 0x2a1a55, glow: 2.2, disk: 10, sunColor: 0xffd29a, clouds: [0.42, 0.8, 0.006], cloud: 0xffa882, shade: 0x4a2c66 },
+    bloom: [0.6, 0.6, 1.3],
+    grade: { lift: 0x0e0a24, gain: 0xffe6c8, sat: 1.06, con: 1.08, vig: 0.45 },
     torchLight: 0xffcc80,
   },
   // ステージ6 星降る氷原（夜）：青い月明かり・星空
@@ -103,17 +100,17 @@ export const AREA_LIGHT = {
     dome: { top: 0x02111a, glow: 0.6, clouds: [0.3, 0.6, 0.01], cloud: 0x1c6a80, shade: 0x041a26 },
     bloom: [0.5, 0.6, 1.0],
     grade: { lift: 0x021418, gain: 0xe6fbff, sat: 1.05, con: 1.08, vig: 0.5 },
-    lantern: { intensity: 50, range: 26, color: 0xb8f4ff },
+    lantern: { color: 0xb8f4ff },
     torchLight: 0x80deea,
   },
   // ステージ8 灼熱の火山：溶岩洞（target-07・08）。下からの橙の照り返し・煙った赤い空・溶岩のにじみ
   lava: {
-    sky: 0x6a2410, fog: 0.011,
-    sun: { color: 0xff8a4a, intensity: 1.8, hemi: 0.75, sky: 0x7a3420, ground: 0xff5a1e, offset: { x: 20, y: 26, z: -10 } },
+    sky: 0x5a2212, fog: 0.011,
+    sun: { color: 0xffa060, intensity: 1.5, hemi: 1.0, sky: 0x463646, ground: 0xff6a28, offset: { x: 0, y: 10, z: -60 } },
     env: 0.6, exposure: 1.1,
-    dome: { top: 0x140605, glow: 0.4, sunColor: 0xff6a2a, clouds: [0.62, 0.7, 0.009], cloud: 0xff6a2c, shade: 0x1c0a08 },
-    bloom: [0.75, 0.6, 1.0],
-    grade: { lift: 0x160604, gain: 0xffe4c4, sat: 1.12, con: 1.14, vig: 0.5 },
+    dome: { top: 0x0a0404, glow: 1.3, sunColor: 0xff7424, clouds: [0.55, 0.7, 0.009], cloud: 0x8a3a1c, shade: 0x140806 },
+    bloom: [1.0, 0.6, 1.0],
+    grade: { lift: 0x0c0608, gain: 0xffe6c8, sat: 1.06, con: 1.18, vig: 0.5 },
     torchLight: 0xffab40,
   },
   // ステージ9 星海の果て（宇宙）：星と紫の星雲
