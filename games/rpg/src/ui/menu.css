@@ -1,65 +1,162 @@
 /* タイトル・ステージ選択の見た目（ui/menu.js）
-   共通の色や部品（全画面の土台・ボタン・見出しの帯）は ui/theme.css、職業選択は lobby.css、設定・ポーズは system.css */
-.rpg-px{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+   共通の色や部品（全画面の土台・ボタン・見出しの帯・キーの札）は ui/theme.css、職業選択は lobby.css、設定・ポーズは system.css
+   背景の絵は ui/art.js、ロゴは ui/title_logo.js（canvas）
+   動き：霧・火の粉・魔窟の光だけ（transform / opacity の小さなアニメ）。確認用の撮影は CSS アニメを最初の状態で止めて撮るので、
+   どれも最初から見える形にしてある（火の粉は負の遅れで途中の位置から始まる） */
 
 /* ================= タイトル ================= */
-.rpg-title{background:linear-gradient(#5db7ea 0%,#9fd8f4 48%,#d6f0fb 62%)}
-.rpg-sky i{position:absolute;display:block;height:18px;background:#fff;box-shadow:0 0 0 0 #fff,10px -10px 0 0 #fff,30px -10px 0 0 #fff,-10px 6px 0 #e8f6fd;opacity:.9}
-.rpg-sky .c1{left:8%;top:12%;width:90px;animation:rpgcloud 60s linear infinite}
-.rpg-sky .c2{left:62%;top:7%;width:130px;animation:rpgcloud 80s linear infinite}
-.rpg-sky .c3{left:35%;top:24%;width:70px;opacity:.7;animation:rpgcloud 70s linear infinite}
-@keyframes rpgcloud{to{transform:translateX(40vw)}}
-.rpg-hills{position:absolute;left:0;right:0;bottom:20%;height:24%;
-  background:radial-gradient(60% 100% at 18% 100%,#4a8f2a 98%,transparent 100%),radial-gradient(55% 90% at 78% 100%,#3f7f24 98%,transparent 100%),radial-gradient(40% 70% at 50% 100%,#5aa335 98%,transparent 100%)}
-.rpg-ground{position:absolute;left:0;right:0;bottom:0;height:20%;background:var(--tx-grass) 0 0/48px 48px;box-shadow:inset 0 6px 0 var(--grass-hi),inset 0 9px 0 var(--grass-lo)}
-.rpg-title-body{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:20px}
-/* ロゴはレンガの看板。上に草が生えている */
-.rpg-logo{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 34px 16px;
-  background:var(--tx-brick) 0 0/64px 64px;box-shadow:0 0 0 4px var(--line),inset 0 0 0 4px #00000033,8px 8px 0 #0005}
-.rpg-logo::before{content:"";position:absolute;left:-4px;right:-4px;top:-10px;height:14px;background:var(--tx-grass) 0 0/48px 48px;box-shadow:0 0 0 3px var(--line)}
-.rpg-logo-tag{font-size:13px;font-weight:bold;color:var(--cream);text-shadow:1px 1px 0 var(--line);background:#2a170c99;padding:3px 10px}
-.rpg-title-menu{display:flex;flex-direction:column;gap:14px;width:min(340px,80vw)}
-.rpg-help{position:absolute;inset:0;z-index:3;background:#1a0e0699;display:flex;align-items:center;justify-content:center;padding:16px}
+.rpg-title{background:#07050a}
+.ttl-fx{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+/* 魔窟の奥の光の揺らぎ（位置は menu.js が絵に合わせて入れる） */
+.ttl-cave{position:absolute;border-radius:50%;opacity:.8;
+  background:radial-gradient(closest-side,rgba(255,170,80,.42),rgba(255,90,30,.2) 45%,rgba(255,60,20,0) 100%);
+  animation:ttl-flicker 3.4s ease-in-out infinite}
+@keyframes ttl-flicker{0%,100%{opacity:.8;transform:scale(1)}30%{opacity:1;transform:scale(1.05)}55%{opacity:.68;transform:scale(.98)}78%{opacity:.95;transform:scale(1.03)}}
+/* ゆっくり流れる霧（大きな要素を transform で動かすだけ） */
+.ttl-fog{position:absolute;left:-30%;width:160%;opacity:.55;will-change:transform}
+.ttl-fog.f1{bottom:6%;height:30%;animation:ttl-drift 70s ease-in-out infinite alternate;
+  background:radial-gradient(28% 42% at 18% 60%,rgba(120,40,46,.55),rgba(120,40,46,0) 70%),radial-gradient(24% 36% at 52% 52%,rgba(150,50,46,.45),rgba(150,50,46,0) 70%),radial-gradient(30% 40% at 84% 64%,rgba(110,34,40,.5),rgba(110,34,40,0) 70%)}
+.ttl-fog.f2{bottom:-4%;height:26%;opacity:.7;animation:ttl-drift 52s ease-in-out -20s infinite alternate-reverse;
+  background:radial-gradient(26% 46% at 30% 56%,rgba(70,22,30,.7),rgba(70,22,30,0) 70%),radial-gradient(30% 50% at 70% 50%,rgba(90,28,32,.6),rgba(90,28,32,0) 70%)}
+.ttl-fog.f3{bottom:18%;height:22%;opacity:.38;animation:ttl-drift 90s ease-in-out -40s infinite alternate;
+  background:radial-gradient(20% 40% at 40% 50%,rgba(200,90,60,.35),rgba(200,90,60,0) 70%),radial-gradient(24% 44% at 76% 46%,rgba(220,90,50,.4),rgba(220,90,50,0) 70%)}
+@keyframes ttl-drift{from{transform:translate3d(-5%,0,0)}to{transform:translate3d(5%,0,0)}}
+/* 舞い上がる火の粉 */
+.ttl-embers i{position:absolute;width:var(--s);height:var(--s);border-radius:50%;opacity:.9;
+  background:radial-gradient(circle,#fff0c0 0,#ffb050 35%,rgba(255,90,30,.55) 55%,rgba(255,80,30,0) 72%);
+  box-shadow:0 0 6px 1px rgba(255,110,40,.45);
+  animation:ttl-rise var(--t) linear var(--d) infinite}
+@keyframes ttl-rise{0%{transform:translate3d(0,0,0);opacity:.85}12%{opacity:1}65%{opacity:.85}100%{transform:translate3d(var(--dx),var(--rise),0);opacity:0}}
+/* ロゴの後ろを落ち着かせ、上下を締める */
+.ttl-shade{position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(42% 30% at 50% 32%,rgba(6,3,8,.6),rgba(6,3,8,.25) 60%,rgba(6,3,8,0) 100%),
+    radial-gradient(26% 32% at 50% 74%,rgba(6,3,8,.45),rgba(6,3,8,0) 100%),
+    linear-gradient(180deg,rgba(0,0,0,.4),rgba(0,0,0,0) 22%,rgba(0,0,0,0) 78%,rgba(0,0,0,.5))}
+
+.ttl-body{position:relative;z-index:1;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(24px,5vh,56px);padding:24px 24px 4vh}
+/* ロゴ */
+.ttl-logo{display:flex;flex-direction:column;align-items:center;text-align:center}
+.ttl-over{display:flex;align-items:center;gap:18px;font:600 15px/1 var(--f-latin);letter-spacing:.62em;padding-left:.62em;color:#e2c585;
+  text-shadow:0 1px 2px #000,0 0 12px rgba(0,0,0,.9);margin-bottom:-.3em}
+.ttl-over i{width:110px;height:1px;background:linear-gradient(90deg,rgba(210,173,98,0),rgba(226,197,133,.9))}
+.ttl-over i:last-child{transform:scaleX(-1)}
+.ttl-name{margin:0;line-height:0}
+.ttl-name canvas{display:block;max-width:92vw;height:auto!important}
+.ttl-en{margin-top:-.55em;font:500 17px/1 var(--f-latin);letter-spacing:.6em;padding-left:.6em;text-transform:uppercase;color:#d6b874;
+  text-shadow:0 1px 2px #000,0 0 14px rgba(0,0,0,.9)}
+.ttl-rule{position:relative;width:min(560px,70vw);height:1px;margin:22px 0 16px;
+  background:linear-gradient(90deg,rgba(210,173,98,0),rgba(210,173,98,.7) 22%,#f4dfa2 50%,rgba(210,173,98,.7) 78%,rgba(210,173,98,0))}
+.ttl-rule::before,.ttl-rule::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(45deg)}
+.ttl-rule::before{width:11px;height:11px;background:#0b0809;border:1px solid var(--ui-gold);box-shadow:0 0 8px rgba(244,223,162,.45)}
+.ttl-rule::after{width:4px;height:4px;background:var(--ui-gold-hi)}
+.ttl-catch{margin:0;font:600 20px/1.4 var(--f-title);letter-spacing:.28em;padding-left:.28em;color:#efe4cc;
+  text-shadow:0 2px 3px #000,0 0 16px rgba(0,0,0,.95),0 0 30px rgba(0,0,0,.6)}
+
+/* メニュー */
+.ttl-menu{display:flex;flex-direction:column;align-items:stretch;gap:12px;width:min(420px,84vw)}
+.ttl-b{min-height:56px;font-family:var(--f-title);font-size:20px;font-weight:700;letter-spacing:.32em;padding:10px 40px 10px calc(40px + .32em)}
+.ttl-b small{font-family:var(--f-ui);font-size:13px;font-weight:500;letter-spacing:.08em;opacity:.9}
+.ttl-b-cont small{color:var(--ui-ink2)}
+.ttl-b-main{min-height:64px;font-size:23px;letter-spacing:.36em}
+.ttl-b-main::before,.ttl-b-main::after{width:8px;height:8px;margin-top:-4px;opacity:.75}
+.ttl-b-main::before{left:20px}
+.ttl-b-main::after{right:20px}
+.ttl-b-hub{min-height:44px;margin-top:6px;font-family:var(--f-ui);font-size:15px;font-weight:500;letter-spacing:.2em}
+
+/* あそびかた */
+.rpg-help{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:radial-gradient(70% 70% at 50% 50%,rgba(6,5,8,.7),rgba(4,3,6,.9))}
 .rpg-help[hidden]{display:none}
-.rpg-help .rpg-sheet{width:min(640px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px;align-items:center}
-.rpg-help h3{margin:0}
-.rpg-help-text{white-space:pre-line;font-size:14px;line-height:1.75;text-align:left;width:100%}
-.rpg-help .rpg-b{width:200px}
+.ttl-help{width:min(1080px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 36px 28px}
+.ttl-help-head{display:flex;flex-direction:column;align-items:center;gap:2px}
+.ttl-help .ui-title{margin:0;font-size:30px}
+.ttl-help>.ui-rule{width:70%;margin:12px 0 14px}
+.ttl-help-list{width:100%;columns:2;column-gap:44px;column-rule:1px solid rgba(210,173,98,.16)}
+.ttl-help-row{break-inside:avoid;display:grid;grid-template-columns:minmax(150px,auto) 1fr;align-items:center;gap:16px;padding:9px 6px;border-bottom:1px solid rgba(210,173,98,.12)}
+.ttl-help-keys{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.ttl-help .ui-key{height:28px;min-width:28px;padding:0 9px;font-size:14px;font-family:var(--f-num),var(--f-ui)}
+.ttl-help-desc{font-size:16px;line-height:1.45;color:var(--ui-ink);text-shadow:0 1px 2px #000}
+.ttl-help-desc small{display:block;font-size:13px;line-height:1.45;color:var(--ui-ink2)}
+.ttl-help-notes{width:100%;margin:14px 0 0;padding:12px 18px;list-style:none;border:1px solid rgba(210,173,98,.22);background:rgba(0,0,0,.28)}
+.ttl-help-notes li{position:relative;padding-left:20px;font-size:14px;line-height:1.6;color:var(--ui-ink2)}
+.ttl-help-notes li::before{content:"";position:absolute;left:2px;top:.6em;width:7px;height:7px;background:var(--ui-gold);transform:rotate(45deg)}
+.ttl-help-close{width:240px;margin-top:18px}
 
 /* ================= ステージ選択 ================= */
-.rpg-stage-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:18px max(20px,calc((100vw - 1200px)/2)) 20px;align-content:center}
-.rpg-stage{min-height:200px;font:inherit;color:var(--ink);text-align:left;cursor:pointer;border:0;border-radius:0;padding:0;display:flex;flex-direction:column;min-height:0;
-  background:var(--paper);box-shadow:0 0 0 3px var(--line),inset 0 0 0 3px var(--paper2),6px 6px 0 #0006;transition:transform .08s}
-.rpg-stage:hover{transform:translateY(-3px);box-shadow:0 0 0 3px var(--gold),0 0 0 6px var(--line),6px 9px 0 #0006}
-.rpg-stage:active{transform:translateY(1px)}
-.rpg-stage-band{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--band);box-shadow:inset 0 -3px 0 #0004}
-.rpg-stage-band i{font-style:normal;font-size:20px;line-height:1}
-.rpg-stage-name{padding:14px 16px 6px;font-size:24px;font-weight:900;letter-spacing:.06em;color:var(--ink);text-shadow:2px 2px 0 #dcc185}
-.rpg-stage-desc{padding:0 16px;font-size:14px;line-height:1.6;flex:1}
-.rpg-stage-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px 14px;font-size:13px}
-.rpg-tag{background:var(--wood);color:var(--cream);padding:2px 8px;font-weight:bold}
-.rpg-tag.multi{background:var(--grass-lo)}
-.rpg-rec{color:#7a5a3a}
-.rpg-rec.ok{color:#9a5b00;font-weight:bold}
+.rpg-stages{background:#06060a}
+.stg-bg>canvas{image-rendering:auto}
+.stg-veil{background:radial-gradient(90% 80% at 50% 45%,rgba(6,5,8,.62),rgba(4,3,6,.86) 70%,rgba(2,2,4,.95))}
+.stg-grid{position:relative;z-index:1;flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));
+  gap:20px 22px;padding:14px max(28px,calc((100vw - 1720px)/2)) 30px}
+.stg-card{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;padding:0;margin:0;overflow:hidden;text-align:left;cursor:pointer;font:inherit;color:var(--ui-ink);
+  border:1px solid rgba(210,173,98,.3);border-radius:2px;
+  background:var(--ui-corners),linear-gradient(180deg,rgba(28,25,26,.95),rgba(9,9,12,.97));
+  box-shadow:0 0 0 1px rgba(0,0,0,.75),0 12px 28px rgba(0,0,0,.55);
+  transition:transform .16s ease-out,box-shadow .2s,border-color .2s;-webkit-tap-highlight-color:transparent}
+/* 上の縁：ステージの色の細い光 */
+.stg-card::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;z-index:3;background:linear-gradient(90deg,transparent,var(--acc) 30%,var(--acc) 70%,transparent);opacity:.85}
+.stg-card:hover,.stg-card:focus-visible{transform:translateY(-6px);border-color:var(--ui-gold);outline:none;
+  box-shadow:0 0 0 1px rgba(0,0,0,.75),0 20px 36px rgba(0,0,0,.62),0 0 0 1px rgba(244,223,162,.4),0 0 24px rgba(232,196,110,.38)}
+.stg-card:active{transform:translateY(-3px)}
+.stg-art{position:relative;display:block;flex:1 1 auto;min-height:48px;overflow:hidden;background:#0b0a0e}
+.stg-art canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s ease-out}
+.stg-card:hover .stg-art canvas{transform:scale(1.06)}
+.stg-art::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.42) 0%,rgba(0,0,0,0) 32%,rgba(0,0,0,0) 52%,rgba(12,11,14,.94) 100%)}
+.stg-card:hover .stg-art::after{background:linear-gradient(180deg,rgba(0,0,0,.3) 0%,rgba(255,230,170,.05) 32%,rgba(0,0,0,0) 52%,rgba(12,11,14,.94) 100%)}
+.stg-no{position:absolute;left:16px;top:12px;z-index:2;display:flex;align-items:baseline;gap:10px}
+.stg-en{font:600 11px/1 var(--f-latin);letter-spacing:.36em;color:var(--ui-gold-hi);text-shadow:0 1px 2px #000,0 0 8px rgba(0,0,0,.9)}
+.stg-lbl{font:600 13px/1 var(--f-ui);letter-spacing:.06em;color:var(--ui-ink);text-shadow:0 1px 2px #000,0 0 8px rgba(0,0,0,.9)}
+.stg-body{position:relative;z-index:1;flex:none;display:flex;flex-direction:column;gap:6px;margin-top:-30px;padding:0 18px 14px}
+.stg-name{font:700 26px/1.2 var(--f-title);letter-spacing:.12em;color:#f7ead0;text-shadow:0 2px 4px #000,0 0 16px rgba(0,0,0,.85)}
+.stg-desc{font-size:13.5px;line-height:1.55;color:var(--ui-ink2);min-height:3.1em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.stg-foot{display:flex;align-items:center;gap:12px;margin-top:3px;padding-top:9px;border-top:1px solid rgba(210,173,98,.18);font-size:13px;white-space:nowrap;min-width:0}
+.stg-tag{flex:none;display:inline-flex;align-items:center;height:22px;padding:0 9px;font-weight:600;letter-spacing:.06em;border:1px solid rgba(210,173,98,.45);color:var(--ui-gold-hi);background:rgba(210,173,98,.1)}
+.stg-tag.solo{color:var(--ui-ink2);border-color:rgba(185,173,151,.35);background:rgba(255,255,255,.04)}
+.stg-rec{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ui-ink3)}
+.stg-rec.ok{color:var(--ui-gold-hi)}
+.stg-rec b{margin-right:5px;color:var(--ui-gold);font-weight:400}
+.stg-rec i{display:inline-block;width:1em}
 
 /* ================= スマホ（横持ち・高さが低い） ================= */
 @media (max-height:520px){
   /* タイトル：左にロゴ、右にメニュー */
-  .rpg-title-body{flex-direction:row;gap:5vw;padding:12px 24px}
-  .rpg-logo{padding:16px 22px 12px;gap:6px}
-  .rpg-logo-tag{font-size:11px}
-  .rpg-title-menu{width:min(280px,38vw);gap:12px}
-  .rpg-help-text{font-size:12px;line-height:1.6}
-  /* ステージ：3列×3段を1画面に */
-  .rpg-stage-grid{gap:8px;padding:8px 16px 10px;align-content:stretch;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}
-  .rpg-stage-band{padding:4px 10px}
-  .rpg-stage-band i{font-size:15px}
-  .rpg-stage{min-height:0}
-  .rpg-stage-name{padding:5px 10px 2px;font-size:17px;text-shadow:1px 1px 0 #dcc185}
-  .rpg-stage-desc{padding:0 10px;font-size:11px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .rpg-stage-foot{padding:4px 10px 6px;font-size:10px;gap:4px}
+  .ttl-body{flex-direction:row;justify-content:center;gap:5vw;padding:12px 24px}
+  .ttl-over{font-size:10px;gap:10px}
+  .ttl-over i{width:44px}
+  .ttl-en{font-size:11px}
+  .ttl-rule{width:min(300px,40vw);margin:12px 0 10px}
+  .ttl-catch{font-size:13px;letter-spacing:.16em}
+  .ttl-menu{width:min(300px,40vw);gap:8px}
+  .ttl-b{min-height:42px;font-size:16px;letter-spacing:.22em;padding:6px 26px 6px calc(26px + .22em)}
+  .ttl-b-main{min-height:46px;font-size:17px}
+  .ttl-b-main::before{left:12px}
+  .ttl-b-main::after{right:12px}
+  .ttl-b small{font-size:11px}
+  .ttl-b-hub{min-height:36px;margin-top:2px;font-size:13px}
+  .rpg-help{padding:8px}
+  .ttl-help{padding:10px 16px 12px;gap:2px}
+  .ttl-help .ui-title{font-size:20px}
+  .ttl-help>.ui-rule{margin:6px 0}
+  .ttl-help-row{grid-template-columns:minmax(96px,auto) 1fr;gap:10px;padding:4px 2px}
+  .ttl-help .ui-key{height:22px;min-width:22px;padding:0 6px;font-size:12px}
+  .ttl-help-desc{font-size:13px;line-height:1.35}
+  .ttl-help-desc small{font-size:11px}
+  .ttl-help-notes{margin-top:6px;padding:6px 10px}
+  .ttl-help-notes li{font-size:12px}
+  .ttl-help-close{margin-top:8px;width:180px}
+  /* ステージ：4列×3段を1画面に */
+  .stg-grid{gap:8px;padding:6px 12px 10px}
+  .stg-no{left:8px;top:6px;gap:6px}
+  .stg-en{font-size:8px;letter-spacing:.24em}
+  .stg-lbl{font-size:11px}
+  .stg-body{margin-top:-20px;padding:0 9px 6px;gap:2px}
+  .stg-name{font-size:15px;letter-spacing:.06em}
+  .stg-desc{display:none}
+  .stg-foot{gap:6px;margin-top:1px;padding-top:4px;font-size:11px}
+  .stg-tag{height:18px;padding:0 6px}
 }
 /* PC でも幅が狭いとき */
 @media (max-width:760px) and (min-height:521px){
-  .rpg-stage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stg-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;overflow:auto}
+  .stg-card{min-height:220px}
 }
