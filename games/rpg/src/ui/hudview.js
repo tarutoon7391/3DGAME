@@ -5,6 +5,7 @@
 //   右下：ミニマップ … hud_map.js
 //   右上（⚙ の下）：仲間の一覧・撃破後の順位表 … hud_side.js
 //   重ね物：帯・必殺技の警告・調べる・照準・被弾・予兆・蘇生・肉薄・暗転 … hud_alerts.js（同時に出さない順位もここで決める）
+//   一人称の照準の先の敵の名前と HP … hud_aim.js
 // 公開メソッドの名前と引数は変えない（raid.js が banner を取り出して呼ぶので this は使わない）
 // DOM は1回だけ作り、値が変わったときだけ書く。左上・スキル欄・地図・仲間は 0.1 秒ごと
 import { createSupportMarks } from './supportinfo.js';
@@ -17,6 +18,7 @@ import { createBossBars } from './hud_boss.js';
 import { createMinimap } from './hud_map.js';
 import { createSide } from './hud_side.js';
 import { createAlerts } from './hud_alerts.js';
+import { createAim } from './hud_aim.js';
 import { ICON_DEFS } from './hud_icons.js';
 
 export function createHudView(game) {
@@ -30,6 +32,7 @@ export function createHudView(game) {
   const map = createMinimap(root, game);
   const side = createSide(root, game);
   const alerts = createAlerts(root, game);
+  const aim = createAim(root, game); // 一人称の照準の先の敵の名前と HP
   const supportMarks = createSupportMarks(game); // 回復・強化が届く仲間の足元の輪
   const recallMark = createRecallMark(game); // 転送結界の戻り先
   const deadeyeView = createDeadeyeView(game); // デッドアイの構え（照準とシネマ調の画面）
@@ -41,6 +44,7 @@ export function createHudView(game) {
     setFps(v) {
       alerts.setFps(v);
       map.setFps(v);
+      aim.setFps(v);
       timer = 0;
     },
     /** 被弾：画面の縁を赤く。一人称で視界の外からなら方向マーカー（dirX,dirZ は攻撃してきた向き） */
@@ -63,6 +67,7 @@ export function createHudView(game) {
         skills.update(me);
         map.update();
         side.slow(me);
+        aim.update(me);
       }
       bosses.update();
       side.update(dt);

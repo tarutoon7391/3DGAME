@@ -228,6 +228,12 @@
 .rpg-cross::before{content:"";position:absolute;left:0;top:12px;width:26px;height:2px;background:linear-gradient(90deg,#f6eedc 0 8px,transparent 8px 18px,#f6eedc 18px 26px)}
 .rpg-cross::after{content:"";position:absolute;left:12px;top:0;width:2px;height:26px;background:linear-gradient(180deg,#f6eedc 0 8px,transparent 8px 18px,#f6eedc 18px 26px)}
 .rpg-cross i{position:absolute;left:11px;top:11px;width:4px;height:4px;background:var(--ui-gold-hi);transform:rotate(45deg)}
+/* 一人称の照準の先の敵（照準のすぐ下に名前と HP の細い帯） */
+.hud-aim{display:none;position:absolute;left:50%;top:calc(50% + 24px);transform:translateX(-50%);flex-direction:column;align-items:center;gap:4px;white-space:nowrap}
+.hud-aim b{font:700 13px/1 var(--f-ui);letter-spacing:.06em;color:#ffd9cc;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.85)}
+.hud-aim i{position:relative;width:84px;height:4px;background:rgba(0,0,0,.7);box-shadow:0 0 0 1px rgba(0,0,0,.85),0 0 0 2px rgba(210,173,98,.3)}
+.hud-aim u{position:absolute;inset:0;transform-origin:0 50%;text-decoration:none;background:linear-gradient(180deg,#ffb19c,#e2452f 45%,#8e1d12)}
+.hud-aim.low u{background:linear-gradient(180deg,#ffd8c8,#ff5a40 45%,#b3170d)}
 /* 被弾の赤い縁・方向マーカー */
 .rpg-vignette{display:none;position:absolute;inset:0;z-index:-1;opacity:0;will-change:opacity;background:radial-gradient(ellipse at 50% 50%,transparent 50%,rgba(150,10,6,.42) 78%,rgba(196,16,8,.82) 100%)}
 .rpg-marker{display:none;position:absolute;left:50%;top:50%;width:0;height:0}
