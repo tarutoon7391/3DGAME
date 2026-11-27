@@ -1,12 +1,20 @@
 // HUD の重ね物：エリア名・ボス名の帯（banner）／必殺技の警告（ultWarn）／調べるの案内（.rpg-prompt）／視点操作の案内／
 // 一人称の照準／被弾の赤い縁と方向マーカー／足元の予兆の警告／盾の縁（一人称で構え中）／蘇生のゲージ／肉薄の札
-// 全画面の物（赤い縁・予兆の縁・警告の縁）は普段 display:none。値は変わったときだけ書く
+// 出す順位（同時に出さない）：必殺技の警告 ＞ エリア名・ボス名の帯 ＞ トースト
+//   ・警告が出ている間は、エリア名・ボス名の帯を出さない（出ていれば消し、来たら警告の後に回す）。トーストも隠す（body.hud-warn-on）
+//   ・ボスの技の合図の帯（「！」を含む文：「動くな！」など）は操作の指示なので、警告中でも出す（警告の箱の下へ下げる）
+//   ・撃破後の順位表を出すときは、エリア名の帯を早めに消す（quiet）
+// 帯の出入りの濃さはゲームの時間で JS が決める（撮影の偽の時計でも同じ絵になる）。全画面の物（赤い縁・予兆の縁・警告の縁）は普段 display:none
 import { VIEW } from '../data/view.js';
 import { angleDiff, esc } from '../util.js';
 import { el, setText, setStyle, setClass, setShown, scaleX, splitName } from './hud_util.js';
 import { bossBarsBottom } from './hud_boss.js';
 
 const WARN_ICO = '<i class="hud-warn-ico" aria-hidden="true">!</i>';
+const BANNER = { in: 0.3, hold: 1.6, out: 0.5 }; // 帯：出始め・保持・消え（秒）
+const QUIET = 0.25; // 順位表を出すときに帯を消す速さ（秒）
+const BANNER_T = BANNER.in + BANNER.hold + BANNER.out;
+const LATE_MAX = 3; // 警告の後に回した帯は、これより古ければ出さない（秒）
 
 export function createAlerts(root, game) {
   // ---- 調べるの案内（touch.js が style.display === 'block' を読むので display は block / none） ----
@@ -16,17 +24,18 @@ export function createAlerts(root, game) {
 
   // ---- エリア名・ボス名の帯（明朝・金。「ラベル　名前」は上に小さくラベル、下に大きく名前） ----
   const banner = el('rpg-banner', root);
-  banner.innerHTML = '<i class="hud-bn-line"></i><span class="hud-bn-over"></span><b class="hud-bn-main"></b><i class="hud-bn-line"></i>';
+  banner.innerHTML = '<span class="hud-bn-over"></span><b class="hud-bn-main"><span class="sh"></span><span class="tx"></span></b>';
   const bnOver = banner.querySelector('.hud-bn-over');
-  const bnMain = banner.querySelector('.hud-bn-main');
+  const bnSh = banner.querySelector('.sh');
+  const bnTx = banner.querySelector('.tx');
   banner.style.display = 'none';
-  let bannerT = 0;
+  const bn = { t: 0, alert: false, late: '', lateT: 0, h: 60, out: BANNER.out }; // t：出てからの秒（0 なら出ていない）・h：帯の高さ・out：消える長さ
 
-  // ---- 必殺技の警告（ボスの HP バーのすぐ下。画面の縁が赤く脈打つ） ----
+  // ---- 必殺技の警告（ボスの HP バーのすぐ下。画面の縁が赤く脈打つ。下の細い帯が残り時間） ----
   const ultWarn = el('rpg-ultwarn', root);
-  ultWarn.innerHTML = `<i class="hud-uw-edge"></i><div class="rpg-ultwarn-box"><div class="hud-uw-top">${WARN_ICO}<b></b></div><big></big><small></small></div>`;
+  ultWarn.innerHTML = `<i class="hud-uw-edge"></i><div class="rpg-ultwarn-box"><div class="hud-uw-top">${WARN_ICO}<b></b></div><big></big><small></small><i class="hud-uw-time"><i></i></i></div>`;
   const uwBox = ultWarn.querySelector('.rpg-ultwarn-box');
-  const uw = { b: ultWarn.querySelector('.hud-uw-top b'), big: ultWarn.querySelector('big'), small: ultWarn.querySelector('small'), t: 0 };
+  const uw = { b: ultWarn.querySelector('.hud-uw-top b'), big: ultWarn.querySelector('big'), small: ultWarn.querySelector('small'), bar: ultWarn.querySelector('.hud-uw-time i'), t: 0, dur: 1 };
 
   // ---- 視点操作の案内・照準・被弾・予兆・盾・蘇生・肉薄 ----
   const hint = el('rpg-hint', root);
@@ -72,6 +81,62 @@ export function createAlerts(root, game) {
     warnTop = top;
     setStyle(uwBox, 'top', `${top}px`);
     warnBottom = top + uwBox.offsetHeight;
+  }
+
+  let visible = true; // HUD が出ているか（隠れている間はトーストを隠さない）
+  /** 警告の印を body に（トーストを隠す） */
+  function warnOn(on) {
+    setClass(document.body, 'hud-warn-on', on && visible);
+  }
+
+  /** 帯を出す（すでに文は書いてある） */
+  function showBanner(text) {
+    const [over, main] = splitName(text);
+    setText(bnOver, over);
+    setShown(bnOver, !!over);
+    setText(bnSh, main);
+    setText(bnTx, main);
+    bn.alert = /[！!]/.test(text);
+    setClass(banner, 'alert', bn.alert);
+    bn.t = 0.0001;
+    bn.out = BANNER.out;
+    setStyle(banner, 'opacity', '0');
+    setShown(banner, true, 'flex');
+    if (uw.t > 0) bn.h = banner.offsetHeight || bn.h; // 警告の箱の下へ下げるときに使う（出すときに1回だけ測る）
+  }
+
+  function hideBanner() {
+    bn.t = 0;
+    setShown(banner, false);
+  }
+
+  /** 帯の出入り（ゲームの時間で。出始めは少し大きく、すぐ元の大きさへ） */
+  function drawBanner(dt) {
+    if (bn.late) {
+      bn.lateT += dt;
+      if (uw.t <= 0) {
+        const t = bn.late;
+        bn.late = '';
+        if (bn.lateT < LATE_MAX) showBanner(t);
+      }
+    }
+    if (bn.t <= 0) return;
+    // 警告が出ている間は、合図（！）の帯だけを残す
+    if (uw.t > 0 && !bn.alert) {
+      hideBanner();
+      return;
+    }
+    bn.t += dt;
+    if (bn.t >= BANNER_T) {
+      hideBanner();
+      return;
+    }
+    const a = Math.min(bn.t / BANNER.in, (BANNER_T - bn.t) / bn.out, 1);
+    setStyle(banner, 'opacity', a.toFixed(2));
+    const k = bn.t < BANNER.in ? 1 + 0.05 * (1 - bn.t / BANNER.in) : 1;
+    setStyle(banner, 'transform', k > 1 ? `translate(-50%,-50%) scale(${k.toFixed(3)})` : '');
+    // 合図の帯が警告と同時なら、警告の箱の下へ
+    setStyle(banner, 'top', uw.t > 0 && warnBottom > 0 ? `max(22%, ${Math.round(warnBottom + 14 + bn.h / 2)}px)` : '');
   }
 
   /** 蘇生ゲージ：自分が仲間を蘇生している／自分が仲間に蘇生されている */
@@ -132,22 +197,19 @@ export function createAlerts(root, game) {
       setShown(guardView, fps && !!me.guarding);
       drawRevive(me);
       setShown(closeTag, !!(me.alive && me.closeIn?.()), 'flex');
-      // 必殺技の警告
+      // 必殺技の警告（残り時間の帯は真ん中から両端へ縮む）
       if (uw.t > 0) {
         uw.t -= dt;
-        if (uw.t <= 0) setShown(ultWarn, false);
-        else {
+        if (uw.t <= 0) {
+          setShown(ultWarn, false);
+          warnOn(false);
+        } else {
           setStyle(ultWarn, 'opacity', Math.min(1, uw.t / 0.4).toFixed(2));
+          setStyle(uw.bar, 'transform', scaleX(uw.t / uw.dur));
           placeWarn();
         }
       }
-      // 帯：最後の 0.8 秒で薄れて消える。必殺技の警告が出ている間は、その下に下げる（背の低い画面で重ならないように）
-      if (bannerT > 0) {
-        bannerT -= dt;
-        setClass(banner, 'out', bannerT < 0.8);
-        setStyle(banner, 'top', uw.t > 0 && warnBottom > 0 ? `max(29%, ${warnBottom + 14}px)` : '');
-        if (bannerT <= 0) setShown(banner, false);
-      }
+      drawBanner(dt);
     },
     /** 画面下の案内。key を渡すとキーの札を付ける（看板は F、蘇生中などは null） */
     setPrompt(text, key = 'F') {
@@ -157,33 +219,53 @@ export function createAlerts(root, game) {
       prompt.style.display = text ? 'block' : 'none';
       prompt.innerHTML = text ? `${key ? `<b class="ui-key">${esc(key)}</b>` : ''}<span>${esc(text)}</span>` : '';
     },
-    /** エリア名・ボス名の帯（2.5 秒）。「！」を含む文（ボスの技の合図）は赤みの強い警告の帯にする */
+    /** エリア名・ボス名の帯（2.4 秒）。「！」を含む文（ボスの技の合図）は赤みの強い帯にする。必殺技の警告中は合図だけ出し、ほかは後に回す */
     banner(text) {
-      const [over, main] = splitName(text);
-      setText(bnOver, over);
-      setShown(bnOver, !!over);
-      setText(bnMain, main);
-      setClass(banner, 'alert', /[！!]/.test(text));
-      setClass(banner, 'out', false);
-      setShown(banner, true, 'flex');
-      bannerT = 2.5;
+      const t = String(text || '');
+      if (uw.t > 0 && !/[！!]/.test(t)) {
+        bn.late = t;
+        bn.lateT = 0;
+        return;
+      }
+      showBanner(t);
+    },
+    /** エリア名の帯を早めに消す（撃破後の順位表を出すとき。合図の帯はそのまま） */
+    quiet() {
+      bn.late = '';
+      if (bn.t > 0 && !bn.alert && BANNER_T - bn.t > QUIET) {
+        bn.t = BANNER_T - QUIET;
+        bn.out = QUIET;
+      }
     },
     /** 必殺技の警告。boss が null なら消す。dur 秒（溜めの長さ）だけ出す */
     ultWarn(boss, name, hint, dur = 2.5) {
       if (!boss) {
         uw.t = 0;
         setShown(ultWarn, false);
+        warnOn(false);
         return;
       }
-      setText(uw.b, `${boss}が必殺技を構えている`);
+      // 1行目はボス名を省く（名前は上の HP バーにある）。2体以上と戦っている間だけ、どのボスかを添える
+      const many = game.bosses.filter((b) => b.active && b.alive).length > 1;
+      setText(uw.b, many ? `${boss}の必殺技` : '必殺技の構え');
       setText(uw.big, `「${name}」`);
       setText(uw.small, hint || '');
       setShown(uw.small, !!hint, 'flex');
       uw.t = dur;
+      uw.dur = Math.max(0.1, dur);
+      setStyle(uw.bar, 'transform', 'scaleX(1)');
       setStyle(ultWarn, 'opacity', '1');
       setShown(ultWarn, true);
+      warnOn(true);
       warnTop = -1; // 文が変わったので箱の高さを測り直す
       placeWarn();
+      // 出ているエリア名・ボス名の帯は消す（警告を最優先）
+      if (bn.t > 0 && !bn.alert) hideBanner();
+    },
+    /** HUD の表示・非表示（隠れている間は、警告中でもトーストを隠さない） */
+    setVisible(v) {
+      visible = v;
+      warnOn(uw.t > 0);
     },
     /** 暗転（v: 0〜1）。0 のときは消しておく */
     fade(v) {

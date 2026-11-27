@@ -38,11 +38,12 @@ export function supportCount(game, me, sk) {
   return { type: s.type, n: inRange(game, me, s.r).length };
 }
 
-/** スキル欄に付ける札（人数）の HTML。回復・強化の技でなければ ''（今の HUD は supportCount で札の文字だけ書き換える） */
+/** スキル欄に付ける札（人数）の HTML。回復・強化の技でなければ ''（今の HUD は hud_skills.js の showBadge で数字だけ書き換える） */
 export function supportBadge(game, me, sk) {
   const c = supportCount(game, me, sk);
   if (!c) return '';
-  return `<em class="rpg-who ${c.type}">${c.type === 'heal' ? '✚' : '▲'}${c.n}人</em>`;
+  const who = '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="9" r="6"/><path d="M4 29C4 21 9 17 16 17C23 17 28 21 28 29Z"/></svg>';
+  return `<em class="rpg-who ${c.type}" style="display:flex" title="${c.type === 'heal' ? '回復' : '強化'}が届く人数">${who}<b class="ui-num">${c.n}</b></em>`;
 }
 
 /** 届く仲間の足元の輪（使える回復・強化の技があるときだけ。回復は緑・強化は黄。HUD の色に合わせて少し落ち着かせる） */

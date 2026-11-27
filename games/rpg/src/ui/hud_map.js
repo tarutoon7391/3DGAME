@@ -1,21 +1,22 @@
 // HUD 右下：ミニマップ（金の縁の枠・北の印・エリア名の札）
 // ・北が上。狭いエリア（迷路）は全体、長いエリア（ボスの部屋が続く）は幅いっぱい（VIEW_MIN〜VIEW_MAX m）を映して、自分について動く
 // ・壁・床・出口（水色）は動かないので、エリアごとに1回だけ下絵に描く。0.1 秒ごとに下絵を切り抜いて、
+//   （通れる床は暖かい灰で少し明るく、通れない大きな岩盤はほぼ黒に細い斜線と金の縁。迷路の細い壁は明るい線）
 //   扉・結界（赤）・看板（琥珀のひし形）・雑魚（赤い点）・ボス（大きめの赤いひし形）・仲間（水色）・自分（白い矢印）・一人称の視野の扇を重ねる
 import { el, setText, splitName } from './hud_util.js';
 
-const SIZE = 216; // 表示する canvas の大きさ（px）
+const SIZE = 200; // 表示する canvas の大きさ（px）
 const VIEW_M = 74; // 縦横ともこれ以下のエリア（迷路）は全体を映す（m）
 const VIEW_MIN = 40; // 長いエリアは幅いっぱいに合わせる。ただし映す範囲はこれ以上（m）
 const VIEW_MAX = 100; // 広いエリアでも映すのはここまで（m）
 const AHEAD = 0.2; // 長いエリアでは、映す範囲の真ん中を自分よりこの割合だけ奥（北）に
 
-/** 0xRRGGBB を暗く沈めた CSS の色に（床の下地） */
-function tint(hex, k, a) {
-  if (typeof hex !== 'number') return `rgba(34,32,36,${a})`;
-  const r = Math.round(((hex >> 16) & 255) * k + 14);
-  const g = Math.round(((hex >> 8) & 255) * k + 13);
-  const b = Math.round((hex & 255) * k + 16);
+/** 0xRRGGBB を暗く沈めた CSS の色に（床の下地。add で暖かい灰を足す） */
+function tint(hex, k, a, add = 0) {
+  if (typeof hex !== 'number') return `rgba(${43 + add},${38 + add},${34 + add},${a})`;
+  const r = Math.round(((hex >> 16) & 255) * k + 14 + add * 1.1);
+  const g = Math.round(((hex >> 8) & 255) * k + 13 + add);
+  const b = Math.round((hex & 255) * k + 16 + add * 0.8);
   return `rgba(${r},${g},${b},${a})`;
 }
 
@@ -48,8 +49,8 @@ export function createMinimap(root, game) {
     const X = (x) => (x - b.minX + pad) * s;
     const Z = (z) => (z - b.minZ + pad) * s;
     b2.clearRect(0, 0, base.width, base.height);
-    // 床（エリアの地面の色を暗く沈める）
-    b2.fillStyle = tint(w.def.ground, w.def.dark ? 0.42 : 0.3, 0.95);
+    // 床（エリアの地面の色を暗く沈め、暖かい灰を少し足す）
+    b2.fillStyle = tint(w.def.ground, w.def.dark ? 0.4 : 0.3, 0.95, 10);
     b2.fillRect(X(b.minX), Z(b.minZ), bw * s, bh * s);
     // 方眼（8m ごと）
     b2.strokeStyle = 'rgba(236,228,211,.055)';
@@ -67,15 +68,24 @@ export function createMinimap(root, game) {
       walls.push(c);
     }
     const rect = (c, d) => [X(c.minX) + d, Z(c.minZ) + d, Math.max(1.5, (c.maxX - c.minX) * s), Math.max(1.5, (c.maxZ - c.minZ) * s)];
-    // 影（右下に1px ずらした黒）→ 壁の面（細い壁は明るく、大きな岩盤は落ち着いた石の色）→ 明るい縁
+    const thin = (c) => Math.min((c.maxX - c.minX) * s, (c.maxZ - c.minZ) * s) < 5;
+    // 影（右下に1px ずらした黒）→ 壁の面（細い壁は明るい線、大きな岩盤はほぼ黒）→ 岩盤に細い斜線 → 岩盤の金の縁
     b2.fillStyle = 'rgba(0,0,0,.6)';
     for (const c of walls) b2.fillRect(...rect(c, 1));
     for (const c of walls) {
-      const thin = Math.min((c.maxX - c.minX) * s, (c.maxZ - c.minZ) * s) < 5;
-      b2.fillStyle = thin ? 'rgba(224,210,180,.9)' : 'rgba(92,84,74,.92)';
+      b2.fillStyle = thin(c) ? 'rgba(226,212,182,.9)' : 'rgba(14,12,11,.9)';
       b2.fillRect(...rect(c, 0));
     }
-    b2.strokeStyle = 'rgba(224,210,180,.75)';
+    b2.save();
+    b2.beginPath();
+    for (const c of walls) if (!thin(c)) b2.rect(...rect(c, 0));
+    b2.clip();
+    b2.strokeStyle = 'rgba(210,173,98,.13)';
+    b2.beginPath();
+    for (let d = -base.height; d < base.width; d += 7) { b2.moveTo(d, 0); b2.lineTo(d + base.height, base.height); }
+    b2.stroke();
+    b2.restore();
+    b2.strokeStyle = 'rgba(210,173,98,.6)';
     for (const c of walls) {
       const [x, z, ww, hh] = rect(c, 0);
       if (ww < 5 || hh < 5) continue;

@@ -1,10 +1,10 @@
 // HUD（遊んでいる間の画面）のまとめ役。見た目の約束は「黒鉄と古金」（ui/theme.css）、CSS は ui/hud.css
 //   左上：状態（職業の紋章・HP・スタミナ・盾）と目標 … hud_status.js
-//   左下：スキル欄 … hud_skills.js
+//   左下：スキル欄（技の紋章は hud_icons.js） … hud_skills.js
 //   上の真ん中：ボスの HP … hud_boss.js
 //   右下：ミニマップ … hud_map.js
 //   右上（⚙ の下）：仲間の一覧・撃破後の順位表 … hud_side.js
-//   重ね物：帯・必殺技の警告・調べる・照準・被弾・予兆・蘇生・肉薄・暗転 … hud_alerts.js
+//   重ね物：帯・必殺技の警告・調べる・照準・被弾・予兆・蘇生・肉薄・暗転 … hud_alerts.js（同時に出さない順位もここで決める）
 // 公開メソッドの名前と引数は変えない（raid.js が banner を取り出して呼ぶので this は使わない）
 // DOM は1回だけ作り、値が変わったときだけ書く。左上・スキル欄・地図・仲間は 0.1 秒ごと
 import { createSupportMarks } from './supportinfo.js';
@@ -17,10 +17,13 @@ import { createBossBars } from './hud_boss.js';
 import { createMinimap } from './hud_map.js';
 import { createSide } from './hud_side.js';
 import { createAlerts } from './hud_alerts.js';
+import { ICON_DEFS } from './hud_icons.js';
 
 export function createHudView(game) {
   const root = el('rpg-hud-root');
   root.style.display = 'none';
+  // 紋章の金のグラデーション（スキル欄・タッチのボタンが参照する。HUD が隠れていても効くように body に置く）
+  if (!document.querySelector('.hud-ico-defs')) document.body.insertAdjacentHTML('beforeend', ICON_DEFS);
   const status = createStatus(root, game);
   const skills = createSkills(root, game);
   const bosses = createBossBars(root, game);
@@ -47,6 +50,7 @@ export function createHudView(game) {
     show(v) {
       root.style.display = v ? '' : 'none';
       game.plates?.show(v);
+      alerts.setVisible(v);
       if (v) bosses.remeasure();
     },
     update(dt) {
@@ -71,8 +75,11 @@ export function createHudView(game) {
     setPrompt: alerts.setPrompt,
     /** エリア名・ボス名の帯 */
     banner: alerts.banner,
-    /** 撃破後の順位表。d：{ title, dmg: [[名前, 職業, 値]…], heal: [...] } */
-    ranking: side.ranking,
+    /** 撃破後の順位表。d：{ title, dmg: [[名前, 職業, 値]…], heal: [...] }（エリア名の帯は早めに消す） */
+    ranking(d) {
+      alerts.quiet();
+      side.ranking(d);
+    },
     /** 必殺技の警告。boss が null なら消す。dur 秒（溜めの長さ）だけ出す */
     ultWarn: alerts.ultWarn,
     /** 暗転（v: 0〜1） */

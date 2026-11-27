@@ -1,6 +1,10 @@
-// HUD 上の真ん中：ボスの HP（名前は明朝・字間広め／太めの赤いバー・減った分の跡・10% ごとの目盛り／ブレイク値の細い帯／怒り・気絶の札）
-// 2体・3体同時の部屋はバーを上下に並べる（少し細く）。毎フレーム呼ばれるが、値が変わったときだけ DOM に書く
+// HUD 上の真ん中：ボスの HP（名前は明朝・字間広め／太めの赤いバー・減った分の跡・10% ごとの目盛り／怒り・気絶の札）
+// ・ブレイク値は、溜まっている間だけ小さな見出し「ブレイク」と琥珀の細い帯で出す（空の間は隠す）
+// ・2体・3体同時の部屋はバーを上下に並べる（少し細く、間を広く）。名前の印・バーの両端と縁はボスの体の色（どのバーがどのボスか分かる）
+//   頭上の名前（nameplates.js）の印も同じ色にする（bossColor）
+// 毎フレーム呼ばれるが、値が変わったときだけ DOM に書く
 // バーの下端（画面の上からの px）は bossBarsBottom() で読める（頭上の名前・必殺技の警告が重ならないように使う）
+import { BOSSES } from '../data/enemies.js';
 import { el, setText, setStyle, setClass, setShown, scaleX } from './hud_util.js';
 
 const MAX_BARS = 3;
@@ -11,6 +15,12 @@ export function bossBarsBottom() {
   return bottomPx;
 }
 
+/** ボスの体の色（CSS の色。data/enemies.js の color） */
+export function bossColor(b) {
+  const c = BOSSES[b?.key]?.color;
+  return typeof c === 'number' ? `#${c.toString(16).padStart(6, '0')}` : '#e2452f';
+}
+
 export function createBossBars(root, game) {
   const wrap = el('hud-bosses', root);
   const bars = [];
@@ -19,8 +29,9 @@ export function createBossBars(root, game) {
     b.innerHTML = `<div class="hud-boss-hd"><i class="hud-dia"></i><b class="hud-boss-name"></b><i class="hud-dia"></i>
       <em class="hud-btag rage">怒り</em><em class="hud-btag stun">気絶</em></div>
       <div class="hud-boss-bar"><i class="trail"></i><i class="fill"></i><i class="ticks"></i></div>
-      <div class="hud-boss-brk"><i></i></div>`;
-    bars.push({ el: b, name: b.querySelector('.hud-boss-name'), fill: b.querySelector('.fill'), trail: b.querySelector('.trail'), brk: b.querySelector('.hud-boss-brk i'), who: null });
+      <div class="hud-boss-brk"><em>ブレイク</em><span><i></i></span></div>`;
+    bars.push({ el: b, name: b.querySelector('.hud-boss-name'), fill: b.querySelector('.fill'), trail: b.querySelector('.trail'),
+      brkRow: b.querySelector('.hud-boss-brk'), brk: b.querySelector('.hud-boss-brk i'), who: null });
   }
   const shown = []; // 使い回す配列（毎フレーム new しない）
   let lastN = -1;
@@ -56,13 +67,16 @@ export function createBossBars(root, game) {
         ui.who = bs;
         setClass(wrap, 'snap', true);
         snapT = 2;
+        setStyle(ui.el, '--boss-c', bossColor(bs));
       }
       setText(ui.name, bs.name);
       const r = scaleX(bs.hp / bs.maxHp);
       setStyle(ui.fill, 'transform', r);
       setStyle(ui.trail, 'transform', r);
       const stun = bs.state === 'stun';
-      setStyle(ui.brk, 'transform', scaleX(stun ? 1 : bs.brk / bs.brkMax));
+      const brk = stun ? 1 : bs.brk / bs.brkMax;
+      setClass(ui.brkRow, 'on', brk > 0.005);
+      setStyle(ui.brk, 'transform', scaleX(brk));
       setClass(ui.el, 'raged', !!bs.raged);
       setClass(ui.el, 'stun', stun);
     }

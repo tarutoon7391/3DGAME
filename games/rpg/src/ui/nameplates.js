@@ -1,11 +1,11 @@
 // 頭上の名前と HP バー（HTML を画面上の位置に重ねる）
 //   ・近くの味方（自分以外・NEAR m 以内）：職業の色の印・名前・職業・HP バー。倒れていたら「ダウン」
 //   ・回復ができる職業（JOBS の healer）で遊んでいるときは、HP が PINCH 以下の味方を赤く光らせる
-//   ・戦闘中のボス：名前と HP バー（2体同時の部屋は2体とも）
+//   ・戦闘中のボス：名前と HP バー（2体同時の部屋は2体とも。名前の印はボスの体の色＝上の HP バーの印と同じ色）
 //   ・上のボスの HP バー（hud_boss.js）と重なる高さでは出さない（バーに近づくほど薄くなって消える）
 // 札は1回だけ作り、毎フレーム位置（transform）だけを書く。中身は変わったときだけ
 import * as THREE from 'three';
-import { bossBarsBottom } from './hud_boss.js';
+import { bossBarsBottom, bossColor } from './hud_boss.js';
 import { setText, setStyle, setClass, scaleX } from './hud_util.js';
 
 const NEAR = 30; // 味方の名前を出す距離
@@ -92,12 +92,18 @@ export function createNameplates(game) {
         setClass(p.el, 'pinch', healer && (o.downed || ratio <= PINCH));
         setStyle(p.fill, 'transform', scaleX(ratio));
       }
-      // ボス
+      // ボス（2体以上なら、名前の印をボスの体の色に）
+      let many = 0;
+      for (const b of game.bosses) if (b.active && b.alive) many++;
       for (const b of game.bosses) {
         if (!b.active || !b.alive) continue;
         const p = plate(`b:${b.idx}:${b.sub}`, true);
         if (!place(p, b.pos.x, b.pos.y + b.hpY + 0.9, b.pos.z)) continue;
         setText(p.name, b.name);
+        if (p.many !== many > 1) {
+          p.many = many > 1;
+          setStyle(p.el, '--boss-c', p.many ? bossColor(b) : '');
+        }
         setStyle(p.fill, 'transform', scaleX(b.hp / b.maxHp));
         setClass(p.el, 'stun', b.state === 'stun');
       }

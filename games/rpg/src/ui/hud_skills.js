@@ -1,59 +1,51 @@
 // HUD 左下：スキル欄（Q・E・C・R・Space・Shift）
-// ・名前は2行まで（「／」「・」の後で折り返しやすくし、それでも長ければ小さくしてはみ出さない）
-// ・クールダウンは暗い幕＋扇形に戻っていく表示（conic-gradient。角度は @property で滑らかに）＋残り秒数
-// ・R（必殺）は丸い大きな枠で、ゲージは縁の輪。満タンは金に光る。一度きりの技の使用済みは「使用済」
-// ・回復・強化の技には、いま撃ったら届く人数の札（supportinfo.js）
+// ・枠の真ん中に技の紋章（ui/hud_icons.js のインライン SVG。金の単色）、下に短い名前（1行。長い名前は横に詰める）
+// ・枠の地の色と下の細い線は技の系統（攻撃＝朱・守り＝藍・移動＝若草・回復と仲間の強化＝翠・自分の強化＝金・弱体＝紫）
+// ・クールダウン：残りの分を暗い扇形で覆い、境目に金の針。時計回りに減っていく（conic-gradient＋@property --hud-a）。
+//   秒数は真ん中に大きく。使える間は秒数を出さない。使えるようになった瞬間に枠が金に光る
+// ・R（必殺）は丸い枠で、ゲージは縁の輪。下の札に溜まり具合（%）／発動可／使用済
+// ・回復・強化の技には、いま撃ったら届く人数の札（枠の右上の内側。人の印＋数字。回復は緑・強化は金）
 // DOM は職業が変わったときだけ作り直し、0.1 秒ごとに値が変わったところだけ書く
-import { STAMINA } from '../data/player.js';
 import { GAUGE } from '../data/jobs.js';
 import { esc } from '../util.js';
 import { supportCount } from './supportinfo.js';
+import { skillLook, iconSvg } from './hud_icons.js';
 import { el, setText, setStyle, setClass, setShown, deg } from './hud_util.js';
 
-const HIRA = /[ぁ-ゟ]/;
-const KATA = /[゠-ヿ]/;
-const SMALL = /[ァィゥェォッャュョヮーぁぃぅぇぉっゃゅょ]/;
+const NAME_W = { sk: 70, ult: 66, mv: 58 }; // 名前を置ける幅（px）
+const NAME_PX = 12; // 名前の字の大きさ（長い名前は 11px）
+const WHO_SVG = iconSvg('who');
 
 /**
- * 名前の折り返しの位置（ゼロ幅スペースを入れる。CSS は word-break:keep-all なのでここでだけ折り返す）
- * 「／」「・」の後・「（」の前。無ければ、6文字以上の名前は真ん中に近い「かなの後」「カタカナの前後」で
- * （「の」の後を優先し、「の」の前では切らない。例：挑発の｜雄叫び、納刀｜ステップ、プリズムの｜盾）。
- * どこにも無ければ真ん中で（小さい字・長音を行の頭にしない。例：ブラック｜ホール）
+ * 名前を1行に収める：かっこの補足は外し、「／」で2つ並んだ名前は前だけ。それでも幅を超える名前は字を小さく・横に詰める
+ * @returns {{ s: string, px: number, k: number }} 文字・字の大きさ・横の倍率
  */
-export function breakable(name) {
-  const s = String(name || '');
-  if (/[／・（]/.test(s)) return s.replace(/([／・])/g, '$1​').replace(/(.)（/g, '$1​（');
-  if (s.length < 6) return s;
-  const mid = s.length / 2;
-  let best = -1;
-  let bestScore = Infinity;
-  for (let i = 1; i < s.length; i++) {
-    const a = s[i - 1];
-    const b = s[i];
-    if (b === 'の' || SMALL.test(b)) continue;
-    if (!((HIRA.test(a) && !HIRA.test(b)) || KATA.test(b) !== KATA.test(a))) continue;
-    const score = Math.abs(i - mid) - (a === 'の' ? 1 : 0);
-    if (score <= bestScore) {
-      bestScore = score;
-      best = i;
-    }
-  }
-  if (best < 0) {
-    best = Math.floor(mid);
-    while (best < s.length - 1 && (SMALL.test(s[best]) || s[best - 1] === 'ッ' || s[best - 1] === 'っ')) best++;
-  }
-  return best > 0 && best < s.length ? `${s.slice(0, best)}​${s.slice(best)}` : s;
+export function fitName(name, w) {
+  let s = String(name || '').replace(/（[^）]*）/g, '').trim();
+  if (s.includes('／')) s = s.split('／')[0];
+  let u = 0;
+  for (const ch of s) u += ch.charCodeAt(0) < 0x2000 ? 0.56 : 1; // 半角は全角の約半分の幅
+  const px = u * NAME_PX > w * 1.1 ? 11 : NAME_PX;
+  const k = Math.max(0.62, Math.min(1, w / Math.max(1, u * px)));
+  return { s, px, k: +k.toFixed(2) };
 }
 
-/** 秒の表示（整数ならそのまま、そうでなければ小数1桁） */
-const sec = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+function nameHtml(name, w) {
+  const f = fitName(name, w);
+  const st = [f.px !== NAME_PX ? `font-size:${f.px}px` : '', f.k < 1 ? `--k:${f.k}` : ''].filter(Boolean).join(';');
+  return `<b class="hud-sk-name"${st ? ` style="${st}"` : ''}>${esc(f.s)}</b>`;
+}
 
-/** 回復・強化の人数の札をスキルの枠に映す */
+/** 回復・強化の人数の札をスキルの枠に映す（札の中身＝人の印と数字は最初の1回だけ作る） */
 export function showBadge(node, game, me, sk) {
   const c = supportCount(game, me, sk);
-  setShown(node, !!c);
+  setShown(node, !!c, 'flex');
   if (!c) return;
-  setText(node, `${c.type === 'heal' ? '✚' : '▲'}${c.n}人`);
+  if (!node.__n) {
+    node.innerHTML = `${WHO_SVG}<b class="ui-num"></b>`;
+    node.__n = node.querySelector('b');
+  }
+  setText(node.__n, String(c.n));
   setClass(node, 'heal', c.type === 'heal');
   setClass(node, 'buff', c.type === 'buff');
 }
@@ -63,26 +55,27 @@ export function createSkills(root, game) {
   let builtKey = '';
   let S = {}; // k → 枠の部品
 
-  function nameHtml(name) {
-    return `<b class="hud-sk-name${name.length >= 8 ? ' long' : ''}">${esc(breakable(name))}</b>`;
+  /** Q・E・C の枠 */
+  function cdSlot(k, label, sk) {
+    const L = skillLook(sk);
+    return `<div class="hud-sk t-${L.type}" data-k="${k}"><i class="ui-key hud-key">${label}</i>
+      <span class="hud-ico">${iconSvg(L.icon)}</span>${nameHtml(sk.name, NAME_W.sk)}
+      <div class="hud-sk-cd"><i class="hud-hand"></i><b class="ui-num"></b></div><em class="rpg-who"></em></div>`;
   }
 
   function build(me, key) {
     builtKey = key;
     const J = me.job;
-    const mul = J.cdMul || 1;
-    const cdSlot = (k, label, sk) => `<div class="hud-sk" data-k="${k}"><i class="ui-key hud-key">${label}</i>
-      <div class="hud-sk-in">${nameHtml(sk.name)}<small class="hud-sk-sub">CD ${sec(+(sk.cd * mul).toFixed(1))}秒</small></div>
-      <div class="hud-sk-cd"><b class="ui-num"></b></div><em class="rpg-who"></em></div>`;
+    const R = skillLook(J.r);
     bar.innerHTML = `${cdSlot('q', 'Q', J.q)}${cdSlot('e', 'E', J.e)}${J.c ? cdSlot('c', 'C', J.c) : ''}
-      <div class="hud-sk hud-ult" data-k="r"><i class="hud-ring"></i><i class="hud-core"></i><i class="ui-key hud-key">R</i>
-        <div class="hud-sk-in">${nameHtml(J.r.name)}<small class="hud-sk-sub ui-num"></small></div><em class="rpg-who"></em></div>
-      <div class="hud-sk hud-mv" data-k="dodge"><i class="ui-key hud-key">Space</i><div class="hud-sk-in"><b class="hud-sk-name">回避</b><small class="hud-sk-sub">ST${STAMINA.dodgeCost}</small></div></div>
-      <div class="hud-sk hud-mv" data-k="dash"><i class="ui-key hud-key">Shift</i><div class="hud-sk-in"><b class="hud-sk-name">ダッシュ</b><small class="hud-sk-sub">ST消費</small></div></div>`;
+      <div class="hud-sk hud-ult t-${R.type}" data-k="r"><i class="hud-ring"></i><i class="hud-core"></i><i class="ui-key hud-key">R</i>
+        <span class="hud-ico">${iconSvg(R.icon)}</span>${nameHtml(J.r.name, NAME_W.ult)}<small class="hud-ult-tag ui-num"></small><em class="rpg-who"></em></div>
+      <div class="hud-sk hud-mv" data-k="dodge"><i class="ui-key hud-key">Space</i><span class="hud-ico">${iconSvg('dodge')}</span>${nameHtml('回避', NAME_W.mv)}</div>
+      <div class="hud-sk hud-mv" data-k="dash"><i class="ui-key hud-key">Shift</i><span class="hud-ico">${iconSvg('dash')}</span>${nameHtml('ダッシュ', NAME_W.mv)}</div>`;
     S = {};
     for (const node of bar.querySelectorAll('.hud-sk')) {
       const k = node.dataset.k;
-      S[k] = { el: node, cd: node.querySelector('.hud-sk-cd'), num: node.querySelector('.hud-sk-cd b'), sub: node.querySelector('.hud-sk-sub'), badge: node.querySelector('.rpg-who'), prev: 0, max: 0 };
+      S[k] = { el: node, cd: node.querySelector('.hud-sk-cd'), num: node.querySelector('.hud-sk-cd b'), tag: node.querySelector('.hud-ult-tag'), badge: node.querySelector('.rpg-who'), prev: 0, max: 0 };
       // 使えるようになった瞬間の光（アニメが終わったら外す）
       node.addEventListener('animationend', (e) => { if (e.animationName === 'hud-flash') node.classList.remove('flash'); });
     }
@@ -93,7 +86,7 @@ export function createSkills(root, game) {
     const key = `${me.jobId}|${J.q.name}|${J.e.name}|${J.c?.name || ''}|${J.r.name}|${J.cdMul || 1}`;
     if (key !== builtKey) build(me, key);
     const mul = J.cdMul || 1;
-    // Q・E・C：クールダウン
+    // Q・E・C：クールダウン（暗い扇が時計回りに減る。秒数は 10 秒からは整数）
     for (const k of ['q', 'e', 'c']) {
       const s = S[k];
       if (!s) continue;
@@ -109,15 +102,17 @@ export function createSkills(root, game) {
       s.prev = cd;
       showBadge(s.badge, game, me, J[k]);
     }
-    // R：必殺ゲージ（縁の輪）
+    // R：必殺ゲージ（縁の輪）と下の札
     const r = S.r;
     const used = !!(J.r.oncePerRun && game.state.progress.usedOnce?.[J.r.id]);
     const g = Math.max(0, Math.min(GAUGE.max, me.gauge || 0));
     const full = !used && g >= GAUGE.max;
+    if (full && !r.full) r.el.classList.add('flash');
+    r.full = full;
     setClass(r.el, 'used', used);
     setClass(r.el, 'ready', full);
     setStyle(r.el, '--hud-g', deg(used ? 0 : g / GAUGE.max));
-    setText(r.sub, used ? '使用済' : full ? '発動可' : `${Math.floor(g)}%`);
+    setText(r.tag, used ? '使用済' : full ? '発動可' : `${Math.floor(g)}%`);
     if (used) setShown(r.badge, false);
     else showBadge(r.badge, game, me, J.r);
     // 回避・ダッシュ

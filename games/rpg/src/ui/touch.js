@@ -1,12 +1,14 @@
 // スマホ（横持ち）のタッチ操作
 // 左：仮想スティック（どこを触ってもそこが中心。いっぱいに倒すとダッシュ）
-// 右：ドラッグで視点。ボタン：攻撃（長押しで出し続ける・押したままドラッグで視点も動く）・回避・Q・E・R・調べる
-// 上：ポーズ・視点切り替え・全画面
+// 右：ドラッグで視点。ボタン：攻撃（長押しで出し続ける・押したままドラッグで視点も動く）・回避・Q・E・C・R・調べる
+//   技のボタンは紋章（ui/hud_icons.js）とキーの字だけ（名前を「…」で切らない。名前は aria-label に）
+// 上（⚙ の左）：視点切り替え・全画面・ポーズ（紋章だけの小さな四角）
 // shared/input.js（共通の契約）は触らず、ここで「押された」をまとめて game.js の readIntent に渡す
 // 見た目は ui/hud.css（「黒鉄と古金」：黒鉄の丸いボタン・金の細い縁。クールダウンは扇形の幕、必殺ゲージは縁の輪）
 import { VIEW } from '../data/view.js';
 import { GAUGE } from '../data/jobs.js';
 import { showBadge } from './hud_skills.js';
+import { skillLook, iconSvg } from './hud_icons.js';
 import { setText, setStyle, setClass, deg } from './hud_util.js';
 
 /** タッチ端末か（?touch を付けると PC でもマウスで試せる） */
@@ -31,15 +33,15 @@ export function createTouch({ onPause, onView, allowMouse = false }) {
     <div class="rt-stick"><div class="rt-base"></div><div class="rt-knob"></div></div>
     <button type="button" class="rt-btn rt-atk" data-k="attack">攻撃</button>
     <button type="button" class="rt-btn rt-dodge" data-k="dodge">回避</button>
-    <button type="button" class="rt-btn rt-q" data-k="skillQ"><b>Q</b><span></span><i></i><em class="rpg-who"></em></button>
-    <button type="button" class="rt-btn rt-e" data-k="skillE"><b>E</b><span></span><i></i><em class="rpg-who"></em></button>
-    <button type="button" class="rt-btn rt-c" data-k="skillC"><b>C</b><span></span><i></i><em class="rpg-who"></em></button>
-    <button type="button" class="rt-btn rt-r" data-k="skillR"><u></u><b>R</b><span></span><i></i><em class="rpg-who"></em></button>
+    <button type="button" class="rt-btn rt-q" data-k="skillQ"><span class="hud-ico rt-ico"></span><b>Q</b><i></i><em class="rpg-who"></em></button>
+    <button type="button" class="rt-btn rt-e" data-k="skillE"><span class="hud-ico rt-ico"></span><b>E</b><i></i><em class="rpg-who"></em></button>
+    <button type="button" class="rt-btn rt-c" data-k="skillC"><span class="hud-ico rt-ico"></span><b>C</b><i></i><em class="rpg-who"></em></button>
+    <button type="button" class="rt-btn rt-r" data-k="skillR"><u></u><span class="hud-ico rt-ico"></span><b>R</b><i></i><em class="rpg-who"></em></button>
     <button type="button" class="rt-btn rt-f" data-k="interact">調べる</button>
     <div class="rt-top">
-      <button type="button" class="rt-mini" data-a="view">視点</button>
-      ${document.fullscreenEnabled ? '<button type="button" class="rt-mini" data-a="full">全画面</button>' : ''}
-      <button type="button" class="rt-mini" data-a="pause">Ⅱ</button>
+      <button type="button" class="rt-mini" data-a="view" aria-label="視点の切り替え" title="視点"><span class="hud-ico">${iconSvg('view')}</span></button>
+      ${document.fullscreenEnabled ? `<button type="button" class="rt-mini" data-a="full" aria-label="全画面" title="全画面"><span class="hud-ico">${iconSvg('full')}</span></button>` : ''}
+      <button type="button" class="rt-mini" data-a="pause" aria-label="ポーズ" title="ポーズ"><span class="hud-ico">${iconSvg('pause')}</span></button>
     </div>`;
   document.body.appendChild(root);
   const rotate = document.createElement('div');
@@ -172,11 +174,40 @@ export function createTouch({ onPause, onView, allowMouse = false }) {
   const parts = {};
   for (const k of ['skillQ', 'skillE', 'skillC', 'skillR']) {
     const b = btn(k);
-    parts[k] = { el: b, name: b.querySelector('span'), cd: b.querySelector('i'), badge: b.querySelector('.rpg-who'), ring: b.querySelector('u'), prev: 0, max: 0 };
+    parts[k] = { el: b, ico: b.querySelector('.rt-ico'), cd: b.querySelector('i'), badge: b.querySelector('.rpg-who'), ring: b.querySelector('u'), sk: null, type: '', prev: 0, max: 0 };
   }
   const dodgeBtn = btn('dodge');
   const interactBtn = btn('interact');
   let slowT = 0; // 人数の札は 0.1 秒ごと
+
+  /** 技が替わったら紋章・系統の色・名前（aria-label）を付け替える */
+  function skinBtn(p, sk) {
+    if (p.sk === sk) return;
+    p.sk = sk;
+    const L = skillLook(sk);
+    p.ico.innerHTML = iconSvg(L.icon);
+    if (p.type) p.el.classList.remove(`t-${p.type}`);
+    p.type = L.type;
+    p.el.classList.add(`t-${L.type}`);
+    p.el.setAttribute('aria-label', sk.name);
+  }
+
+  /** Q・E・C のボタン：クールダウンの扇と残り秒数・人数の札 */
+  function cdBtn(game, me, slow, k, sk, cd) {
+    const p = parts[k];
+    skinBtn(p, sk);
+    if (cd > p.prev + 0.05 || !p.max) p.max = Math.max(cd, sk.cd * (me.job.cdMul || 1), 0.1);
+    if (cd > p.max) p.max = cd;
+    p.prev = cd;
+    const on = cd > 0.04;
+    setClass(p.el, 'off', on);
+    setClass(p.el, 'cool', on);
+    if (on) {
+      setStyle(p.cd, '--hud-a', deg(Math.round((1 - cd / p.max) * 60) / 60)); // 6度刻み（書く回数を減らす。間は CSS で滑らかに）
+      setText(p.cd, String(Math.ceil(cd)));
+    }
+    if (slow) showBadge(p.badge, game, me, sk);
+  }
 
   return {
     state: st,
@@ -197,28 +228,14 @@ export function createTouch({ onPause, onView, allowMouse = false }) {
       const now = performance.now();
       const slow = now - slowT > 100;
       if (slow) slowT = now;
-      const cdBtn = (k, sk, cd) => {
-        const p = parts[k];
-        setText(p.name, sk.name);
-        if (cd > p.prev + 0.05 || !p.max) p.max = Math.max(cd, sk.cd * (J.cdMul || 1), 0.1);
-        if (cd > p.max) p.max = cd;
-        p.prev = cd;
-        const on = cd > 0.04;
-        setClass(p.el, 'off', on);
-        setClass(p.el, 'cool', on);
-        if (on) {
-          setStyle(p.cd, '--hud-a', deg(Math.round((1 - cd / p.max) * 60) / 60)); // 6度刻み（書く回数を減らす。間は CSS で滑らかに）
-          setText(p.cd, String(Math.ceil(cd)));
-        }
-        if (slow) showBadge(p.badge, game, me, sk);
-      };
-      cdBtn('skillQ', J.q, me.cd.q);
-      cdBtn('skillE', J.e, me.cd.e);
-      if (J.c) cdBtn('skillC', J.c, me.cd.c);
+      cdBtn(game, me, slow, 'skillQ', J.q, me.cd.q);
+      cdBtn(game, me, slow, 'skillE', J.e, me.cd.e);
+      if (J.c) cdBtn(game, me, slow, 'skillC', J.c, me.cd.c);
+      setStyle(parts.skillC.el, 'display', J.c ? '' : 'none');
       const r = parts.skillR;
       const used = !!(J.r.oncePerRun && game.state.progress.usedOnce?.[J.r.id]);
       const full = !used && me.gauge >= GAUGE.max;
-      setText(r.name, J.r.name);
+      skinBtn(r, J.r);
       setClass(r.el, 'off', !full);
       setClass(r.el, 'ready', full);
       setClass(r.el, 'used', used);
