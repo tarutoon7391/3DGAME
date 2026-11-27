@@ -1,0 +1,66 @@
+/* 設定（右上の ⚙）・ポーズ・リザルト（shared の .g3-*）・看板の会話・エラー表示の見た目
+   作るのは ui/settings.js・ui/dialog.js、shared/ui.js（凍結。ここでは body .g3-* の上書きだけ）。共通の色や部品は ui/theme.css */
+
+.g3-btn[disabled]{opacity:.45;cursor:not-allowed}
+/* ---- モーダル（看板の文） ---- */
+.rpg-modal{position:fixed;z-index:18;font-family:system-ui,"Segoe UI","Hiragino Sans","Yu Gothic UI",sans-serif;color:#f0f4f8}
+.rpg-talk{left:50%;bottom:24px;transform:translateX(-50%);width:min(720px,92vw);background:#0d1424ee;border:2px solid #c9a227;border-radius:12px;padding:14px 20px;cursor:pointer;box-shadow:0 8px 30px #000a}
+.rpg-talk-name{color:#ffd54f;font-weight:bold;margin-bottom:6px}
+.rpg-talk-text{font-size:17px;line-height:1.7;min-height:3em}
+.rpg-talk-next{text-align:right;color:#9fb1c2;font-size:12px;animation:rpgblink 1s infinite}
+@media (max-height:520px){
+  body .rpg-talk{bottom:8px;padding:8px 14px}
+  body .rpg-talk-text{font-size:14px;line-height:1.5}
+  body .g3-overlay{overflow:auto;align-items:flex-start;padding:8px 0}
+  body .g3-panel{padding:12px 18px;margin:auto;max-width:94vw}
+  body .g3-panel h1{font-size:1.3rem;margin-bottom:6px}
+  body .g3-panel h2{font-size:1.15rem;margin-bottom:6px}
+  body .g3-panel p{font-size:.85rem;margin-bottom:6px;line-height:1.45}
+  body .g3-controls{font-size:.72rem;padding:6px 10px;margin-bottom:8px}
+  body .g3-btn{padding:8px 14px;font-size:.9rem}
+}
+
+/* メニューの画面が出ている間は shared の「ハブへ戻る」を隠す */
+body.rpg-menu-on .g3-home{display:none}
+
+/* ---- shared のポーズ・リザルトもこのゲームでは同じ雰囲気に ---- */
+body .g3-overlay{background:#1a0e06b3}
+body .g3-panel{font-family:var(--ui-font);background:var(--paper);color:var(--ink);border:0;border-radius:0;box-shadow:0 0 0 4px var(--line),inset 0 0 0 4px var(--paper2),8px 8px 0 #0007}
+body .g3-panel h1,body .g3-panel h2{color:#7a2e10}
+body .g3-panel p{color:var(--ink)}
+body .g3-controls{background:#fff8e1;color:var(--ink);border-radius:0;box-shadow:0 0 0 2px var(--line)}
+body .g3-btn{font-family:var(--ui-font);font-weight:bold;border:0;border-radius:0;color:var(--cream);text-shadow:1px 1px 0 var(--line);background:var(--grass);box-shadow:0 0 0 3px var(--line),inset 0 3px 0 var(--grass-hi),inset 0 -4px 0 var(--grass-lo)}
+body .g3-btn.sub{background:var(--brick);color:var(--cream);box-shadow:0 0 0 3px var(--line),inset 0 3px 0 var(--brick-hi),inset 0 -4px 0 var(--brick-lo)}
+body .g3-btns{gap:14px}
+
+/* ---- 設定（右上の ⚙。どの画面でもずっと出ている。src/ui/settings.js） ---- */
+.rpg-gear{position:fixed;top:12px;right:calc(12px + env(safe-area-inset-right));z-index:40;width:44px;height:44px;padding:0;border:0;border-radius:0;cursor:pointer;
+  font:22px/44px var(--ui-font);color:var(--cream);background:#1a0e06c0;box-shadow:0 0 0 2px var(--line),inset 0 -3px 0 #0006;pointer-events:auto}
+.rpg-gear:hover{background:var(--brick)}
+.rpg-gear.muted{background:#5e2b16d0}
+.rpg-settings{position:fixed;inset:0;z-index:41;display:flex;align-items:center;justify-content:center;background:#0008;font-family:var(--ui-font)}
+.rpg-settings[hidden]{display:none}
+.rpg-set-box{width:min(440px,92vw);max-height:92vh;overflow:auto;background:var(--paper,#f3e3bd);color:var(--ink,#2a170c);box-shadow:0 0 0 3px var(--line),0 0 0 6px var(--brick-lo),0 10px 30px #000a;padding:14px 18px 16px}
+.rpg-set-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.rpg-set-head b{font-size:20px;color:var(--brick-lo)}
+.rpg-set-x{border:0;background:none;font-size:20px;cursor:pointer;color:var(--brick-lo)}
+.rpg-set-sec{margin:12px 0 4px;font-size:13px;color:var(--brick-lo);border-bottom:2px solid var(--line);padding-bottom:2px}
+.rpg-set-row{display:grid;grid-template-columns:5.5em 1fr 3.4em;align-items:center;gap:10px;padding:6px 0;font-size:15px}
+.rpg-set-row b{text-align:right;font-size:14px}
+.rpg-set-row input[type=range]{width:100%;accent-color:var(--brick);height:22px}
+.rpg-set-row input:disabled{opacity:.4}
+.rpg-set-mute{grid-template-columns:5.5em 1fr}
+.rpg-toggle{font:inherit;font-size:14px;cursor:pointer;border:0;padding:6px 10px;background:var(--paper2,#e8d3a3);box-shadow:0 0 0 2px var(--line);color:var(--ink,#2a170c)}
+.rpg-toggle.on{background:var(--brick);color:var(--cream)}
+.rpg-set-foot{display:flex;justify-content:space-between;gap:10px;margin-top:14px}
+@media (max-height:500px){
+  .rpg-gear{top:8px;width:40px;height:40px;font-size:20px;line-height:40px}
+  .rpg-set-box{padding:10px 14px 12px}
+  .rpg-set-row{padding:3px 0;font-size:13px}
+  .rpg-set-sec{margin-top:6px}
+  .rpg-set-foot{margin-top:8px}
+}
+
+/* 保険のエラー表示（src/guard.js） */
+.rpg-errnote{position:fixed;left:12px;bottom:12px;z-index:45;max-width:70vw;padding:6px 10px;font:12px/1.4 var(--ui-font);color:#fff;background:#8b1a1ad0;box-shadow:0 0 0 2px #000;pointer-events:none}
+.rpg-errnote[hidden]{display:none}

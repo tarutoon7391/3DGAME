@@ -1,0 +1,52 @@
+/* UI の共通の土台（色・文字・全画面の土台・ボタン・シート・見出しの帯）
+   画面ごとの見た目は hud.css（遊んでいる間）・menu.css（タイトル・ステージ選択）・lobby.css（職業選択）・system.css（設定・ポーズ・会話） */
+:root{
+  --ink:#3b2412;          /* 羊皮紙の上の文字 */
+  --paper:#f4e6bf;        /* 羊皮紙 */
+  --paper2:#e8d29c;
+  --line:#2a170c;         /* ドットの縁取り */
+  --wood:#3d2819;         /* 濃い木の板（職業カード・説明） */
+  --wood2:#523622;
+  --cream:#fbf1d3;
+  --grass:#4f9a2c;--grass-hi:#8fd35a;--grass-lo:#2c5f18;
+  --brick:#a2532f;--brick-hi:#d0804f;--brick-lo:#5e2b16;
+  --gold:#ffcf3f;
+  --ui-font:"DotGothic16","PixelMplus12","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+}
+@keyframes rpgblink{50%{opacity:.4}}
+
+/* ---- 共通：全画面の土台 ---- */
+.rpg-scr{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;font-family:var(--ui-font);color:var(--ink);overflow:hidden;user-select:none;-webkit-user-select:none;
+  padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);box-sizing:border-box;
+  background:var(--tx-brick-dark) 0 0/64px 64px;image-rendering:pixelated}
+.rpg-scr *{box-sizing:border-box}
+
+/* ---- ボタン（ドット絵ふうの立体） ---- */
+.rpg-b{font:inherit;font-weight:bold;font-size:15px;letter-spacing:.04em;color:var(--cream);cursor:pointer;border:0;border-radius:0;padding:10px 16px;min-height:44px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-decoration:none;text-shadow:1px 1px 0 var(--line);
+  background:var(--grass);box-shadow:0 0 0 3px var(--line),inset 0 3px 0 var(--grass-hi),inset 0 -4px 0 var(--grass-lo);transition:transform .06s,filter .1s;touch-action:manipulation}
+.rpg-b:hover{filter:brightness(1.1)}
+.rpg-b:active{transform:translateY(2px);box-shadow:0 0 0 3px var(--line),inset 0 -2px 0 var(--grass-hi),inset 0 3px 0 var(--grass-lo)}
+.rpg-b[disabled]{filter:grayscale(.8) brightness(.85);cursor:not-allowed}
+.rpg-b small{font-size:11px;font-weight:normal;opacity:.95}
+.rpg-b-sub{background:var(--brick);box-shadow:0 0 0 3px var(--line),inset 0 3px 0 var(--brick-hi),inset 0 -4px 0 var(--brick-lo)}
+.rpg-b-sub:active{box-shadow:0 0 0 3px var(--line),inset 0 -2px 0 var(--brick-hi),inset 0 3px 0 var(--brick-lo)}
+.rpg-b-plain{background:var(--paper);color:var(--ink);text-shadow:none;box-shadow:0 0 0 3px var(--line),inset 0 3px 0 #fff8e1,inset 0 -4px 0 #c9a66b}
+.rpg-b-back{background:var(--paper);color:var(--ink);text-shadow:none;font-size:13px;min-height:36px;padding:6px 12px;box-shadow:0 0 0 3px var(--line),inset 0 -3px 0 #c9a66b}
+
+/* ---- 羊皮紙のシート ---- */
+.rpg-sheet{background:var(--paper);box-shadow:0 0 0 3px var(--line),inset 0 0 0 3px var(--paper2),6px 6px 0 #0006;padding:14px}
+
+/* ---- 見出しの帯（レンガ＋上に草） ---- */
+.rpg-hdr{position:relative;flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:14px 16px 10px;
+  background:var(--tx-brick) 0 0/64px 64px;box-shadow:0 3px 0 var(--line),0 8px 0 #0004}
+.rpg-hdr::before{content:"";position:absolute;left:0;right:0;top:0;height:8px;background:var(--tx-grass) 0 0/48px 48px;box-shadow:0 2px 0 var(--grass-lo)}
+.rpg-hdr h2{margin:0;justify-self:center}
+.rpg-hdr .rpg-b-back{justify-self:start}
+
+@media (max-height:520px){
+  .rpg-b{font-size:13px;min-height:40px;padding:6px 12px}
+  .rpg-hdr{padding:10px 12px 6px}
+  .rpg-hdr::before{height:6px}
+  .rpg-sheet{padding:8px}
+}
