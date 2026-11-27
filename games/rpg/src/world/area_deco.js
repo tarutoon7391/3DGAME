@@ -1,6 +1,7 @@
 // エリアごとの飾りの指定（W3 ワールド担当）
 // data/areas.js がエリア定義に合流させるので、読む側は AREAS[id].trees などで読める
-//   trees・rocks：迷路の外に並べる木・岩の数（world/maze.js の decorate）。seed：その並べ方の乱数の種
+//   trees・rocks：迷路の外に並べる木・岩の数（world/maze.js の decorate。画質 low の軽い木と岩）。seed：その並べ方の乱数の種
+//   mazeStyle：迷路の壁の見た目（'hedge' 生け垣／'rock' 岩壁。world/maze_dress.js）
 //   deco：城系の囲いの外の飾り（world/castle.js。'lava'・'space'・'sky'。'sea' はまだ飾りの処理が無い）。
 //         deco が無くて屋外（outdoor）なら木と岩の飾り
 //   carpet：最後の部屋への絨毯 { z, len }。false なら敷かない（ボス5連戦の回廊は既定で false、冥王の城は castle.js の既定の位置）
@@ -12,8 +13,8 @@
 const TORCH2 = [[-4.6, 40], [4.6, 40], ...[10, -30, -70, -110, -150, -190, -230, -270, -310, -350].flatMap((z) => [[-43.5, z], [43.5, z]])];
 
 export const AREA_DECO = {
-  forest: { trees: 120, seed: 20261110 },
-  canyon: { rocks: 90, seed: 4242 },
+  forest: { trees: 120, seed: 20261110, mazeStyle: 'hedge' },
+  canyon: { rocks: 90, seed: 4242, mazeStyle: 'rock' },
   dungeon: {
     torches: [[-4.6, 38], [4.6, 38], [-21.5, 12], [21.5, 12], [-21.5, -10], [21.5, -10], [-4, -15.5], [4, -15.5]],
   },
