@@ -4,56 +4,58 @@
 // 見える大きさの目安：評価の場面ではキャラの 1cm が画面の約 1px。2cm より細かい模様はほぼ見えないので、
 // 3〜15cm の「色むら・ひだ・しわ・擦れ・傷」を主にして、細かい模様は凹凸（画質 high）に少しだけ入れる
 import { defineSurface } from './surface.js';
-import { fbm, perlin, perlin2, worley, field, blur, smoothstep, stretchFbm, rng, sample } from './noise.js';
+import { fbm, perlin, perlin2, worley, field, blur, smoothstep, stretchFbm, rng, sample, ridge, warp } from './noise.js';
 
 const tri = (v) => 1 - Math.abs(2 * v - 1); // 0〜1 → 山形（0.5 で 1）
 
-// 布：色むら・縦のゆるいひだ・横のしわ・織り目（ひだとしわは凹凸にも入れる）
+// 布：大きな色むら・ゆるいうねり・曲がったやわらかいしわ・汚れ。
+// まっすぐな細い筋は木目に見えるので入れない（筋の向きをゆがめ、明るさの差は小さく、凹凸を主にする）
 defineSurface('cloth', {
   size: 256,
   defaults: { space: 'object', scale: 2.5, normal: 1, rough: 0.6 },
   gen(n) {
-    const mott = fbm(n, 4, 4, 51);
-    const fold = stretchFbm(n, 5, 1, 3, 53);
-    const crease = stretchFbm(n, 2, 7, 2, 54);
-    const dirt = fbm(n, 2, 3, 55);
-    const lum = new Float32Array(n * n);
-    const cav = new Float32Array(n * n);
-    const height = new Float32Array(n * n);
-    for (let y = 0; y < n; y++) {
-      for (let x = 0; x < n; x++) {
-        const i = y * n + x;
-        const weave = ((x >> 1) + (y >> 1)) % 2 ? 1 : 0; // 2px の市松（遠くでは平均される）
-        const f = tri(fold[i]) ** 1.5; // ひだの山
-        const c = smoothstep(0.6, 0.8, crease[i]) * (1 - smoothstep(0.8, 0.97, crease[i])); // しわ（やわらかい横の線）
-        lum[i] = 0.93 + 0.12 * (mott[i] - 0.5) + 0.06 * (f - 0.5) - 0.03 * c + 0.02 * (weave - 0.5) - 0.05 * smoothstep(0.6, 0.9, dirt[i]);
-        cav[i] = 0.9 + 0.1 * f - 0.05 * c;
-        height[i] = f * 0.55 - c * 0.08 + weave * 0.004;
-      }
-    }
-    return { lum, cav, height: blur(height, n, 1), normal: 5 };
-  },
-});
-
-// 厚い布（マント・ローブのすそ）：深い縦のひだ。ひだの谷は暗く
-defineSurface('drape', {
-  size: 256,
-  defaults: { space: 'object', scale: 1.6, normal: 1, rough: 0.5 },
-  gen(n) {
-    const fold = stretchFbm(n, 4, 1, 3, 151);
-    const fold2 = stretchFbm(n, 9, 2, 2, 152);
-    const mott = fbm(n, 3, 4, 153);
-    const hem = fbm(n, 6, 3, 154);
+    const mott = fbm(n, 3, 3, 51);
+    const wx = fbm(n, 2, 2, 56);
+    const wy = fbm(n, 2, 2, 57);
+    const soft = warp(fbm(n, 2, 3, 53), n, wx, wy, n * 0.25); // ゆるい布のうねり
+    const crease = ridge(warp(stretchFbm(n, 2, 4, 2, 54), n, wx, wy, n * 0.22), 0.05); // 曲がったしわ（横向き寄り）
+    const dirt = fbm(n, 4, 3, 55);
+    const fine = perlin(n, 48, 58); // 細かい織りむら（凹凸だけ）
     const lum = new Float32Array(n * n);
     const cav = new Float32Array(n * n);
     const height = new Float32Array(n * n);
     for (let i = 0; i < n * n; i++) {
-      const f = tri(fold[i]) ** 1.3 * 0.75 + tri(fold2[i]) * 0.25;
-      lum[i] = 0.88 + 0.14 * f + 0.1 * (mott[i] - 0.5) - 0.04 * smoothstep(0.65, 0.9, hem[i]);
-      cav[i] = 0.82 + 0.18 * f;
-      height[i] = f;
+      const d = smoothstep(0.62, 0.9, dirt[i]);
+      lum[i] = 0.95 + 0.1 * (mott[i] - 0.5) + 0.05 * (soft[i] - 0.5) - 0.035 * crease[i] - 0.04 * d;
+      cav[i] = 0.93 + 0.07 * soft[i] - 0.07 * crease[i];
+      height[i] = soft[i] * 0.5 - crease[i] * 0.12 + fine[i] * 0.012;
     }
-    return { lum, cav, height: blur(height, n, 1), normal: 7 };
+    // マスクは入れない（W の旗 banner が tint を指定しているので、意味を変えない）
+    return { lum, cav, height: blur(height, n, 1), normal: 3 };
+  },
+});
+
+// 厚い布（マント・ローブのすそ）：ゆるく波打つ縦のひだ（形のひだを助ける程度）と、曲がったしわ・色むら
+defineSurface('drape', {
+  size: 256,
+  defaults: { space: 'object', scale: 1.6, normal: 1, rough: 0.5 },
+  gen(n) {
+    const wx = fbm(n, 2, 2, 155);
+    const wy = fbm(n, 2, 2, 156);
+    const fold = warp(stretchFbm(n, 3, 1, 2, 151), n, wx, wy, n * 0.14);
+    const crease = ridge(warp(stretchFbm(n, 2, 5, 2, 152), n, wx, wy, n * 0.2), 0.045);
+    const mott = fbm(n, 3, 4, 153);
+    const hem = fbm(n, 5, 3, 154);
+    const lum = new Float32Array(n * n);
+    const cav = new Float32Array(n * n);
+    const height = new Float32Array(n * n);
+    for (let i = 0; i < n * n; i++) {
+      const f = tri(fold[i]) ** 1.2;
+      lum[i] = 0.95 + 0.06 * (f - 0.5) + 0.08 * (mott[i] - 0.5) - 0.025 * crease[i] - 0.03 * smoothstep(0.65, 0.9, hem[i]);
+      cav[i] = 0.92 + 0.08 * f - 0.05 * crease[i];
+      height[i] = f * 0.7 - crease[i] * 0.1;
+    }
+    return { lum, cav, height: blur(height, n, 1), normal: 3.5 };
   },
 });
 

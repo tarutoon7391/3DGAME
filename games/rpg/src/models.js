@@ -141,7 +141,7 @@ export function humanoid({ skin = 0xf1c27d, cloth = 0x3366aa, pants = 0x2d2d3a, 
   const cm = clothMat || mat(cloth, { surface: { kind: 'cloth' } });
   const sm = skinMat || mat(skin, { surface: { kind: 'skin' } });
   const torso = part(rbox(0.7, 0.75, 0.42, 0.05, [1, 1], [0.9, 0.94]), cm, 0, 1.2, 0, root);
-  const head = part(rbox(0.5, 0.5, 0.5, 0.07), sm, 0, 1.85, 0, root);
+  const head = part(rbox(0.5, 0.5, 0.5, 0.09, [1, 1], [0.93, 0.95]), sm, 0, 1.85, 0, root); // high：丸めて、あごを少し細く
   const em = eyeMat(eye);
   part(box(0.08, 0.1, 0.02), em, -0.12, 1.88, 0.26, root);
   part(box(0.08, 0.1, 0.02), em, 0.12, 1.88, 0.26, root);

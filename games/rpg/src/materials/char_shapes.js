@@ -181,8 +181,202 @@ function fromTrisFixed(pos) {
   return g;
 }
 
+const smooth01 = (a, b, x) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
 /**
- * ひだのあるマント（背中に沿って丸まり、下へいくほどひだが深く広がる板。厚み th）
+ * なめらかなひだのマント（画質 high。背中に沿って丸まり、下へいくほどひだが深く広がる厚みのある布）
+ * 上端の中央が原点。wt・wb＝上・下の幅、h＝長さ、folds＝ひだの山の数、depth＝下端のひだの深さ、curve＝体へ回り込む量、th＝厚み
+ * v0〜v1：作る範囲（0＝上端、1＝下端。すその縁取りを同じ形で重ねるとき）、puff：表裏へのふくらみ、seed：ひだの不ぞろいの種、
+ * flare：すそを後ろへ張り出す量（下に着たすそ・草摺の上にかぶさるように）
+ * 表（-Z）と裏（+Z）は頂点を共有した格子（法線がなめらか＝布のやわらかい陰影）、ふちは平らな面。
+ * 頂点の色（color）に陰を焼き込む：ひだの谷・首の下・すそ・裏側を暗く（材質は vertexColors: true で使う。models.js の capeMat）
+ */
+export function softCapeGeometry(wt, wb, h, { folds = 4, depth = 0.09, curve = 0.1, th = 0.03, v0 = 0, v1 = 1, puff = 0, seed = 1, flare = 0.03 } = {}) {
+  const cols = folds * 6 + 1;
+  const rows = Math.max(2, Math.round(9 * (v1 - v0)));
+  // ひだの山ごとの深さ（不ぞろい）とゆるい横ずれ
+  const amp = [];
+  for (let k = 0; k < folds; k++) amp.push(0.7 + 0.3 * Math.abs(Math.sin((k + 1) * 2.17 * seed + 0.6)));
+  const fold = (u, v) => {
+    const uu = u + 0.025 * Math.sin(v * 3.1 + seed) * (0.3 + v);
+    const f = folds * Math.min(0.9999, Math.max(0, uu));
+    const k = Math.floor(f);
+    return amp[k] * (0.5 - 0.5 * Math.cos(2 * Math.PI * (f - k))); // 山の中心で 1、谷・端で 0
+  };
+  const P = (u, v, back) => {
+    const w = wt + (wb - wt) * Math.pow(v, 0.8);
+    const fv = fold(u, v);
+    const dep = depth * (0.12 + 0.88 * Math.pow(v, 1.2));
+    const bend = curve * (2 * u - 1) ** 2 * (0.7 + 0.3 * v);
+    const hem = 0.025 * fv * smooth01(0.75, 1, v); // 山のすそは少し長く垂れる
+    const z = -fv * dep + bend - flare * Math.pow(v, 1.6) + (back ? th + puff : -puff);
+    return [(u - 0.5) * w * (1 + puff * 2), -v * h - hem, z];
+  };
+  // 陰：ひだの谷（深い所ほど）・首の下・すそを暗く。裏は全体に暗い
+  const shadeAt = (u, v, back) => {
+    const fv = fold(u, v);
+    let c = 1 - 0.46 * (1 - fv) * smooth01(0.05, 0.7, v);
+    c *= 1 - 0.28 * (1 - smooth01(0, 0.16, v));
+    c *= 1 - 0.1 * smooth01(0.8, 1, v);
+    c *= 1 - 0.18 * Math.abs(2 * u - 1) ** 3; // 体へ回り込む両端
+    return back ? c * 0.55 : c;
+  };
+  const pos = [];
+  const col = [];
+  const idx = [];
+  // 表と裏の格子（頂点を共有）
+  for (const back of [false, true]) {
+    const base = pos.length / 3;
+    for (let r = 0; r <= rows; r++) {
+      const v = v0 + (r / rows) * (v1 - v0);
+      for (let c = 0; c < cols; c++) {
+        const u = c / (cols - 1);
+        pos.push(...P(u, v, back));
+        const s = shadeAt(u, v, back);
+        col.push(s, s, s);
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols - 1; c++) {
+        const a = base + r * cols + c;
+        const b = a + 1;
+        const d = a + cols;
+        const e = d + 1;
+        // 表は -Z、裏は +Z を向くように並べる
+        if (back) idx.push(a, d, b, b, d, e);
+        else idx.push(a, b, d, b, e, d);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // ふち（左右・下・上）：平らな面。頂点を分けて足す。法線が (ex, ey, ez) の向きになるように三角形の並びを選ぶ
+  const fp = [];
+  const fc = [];
+  const fq = (A, B, C, D, s, ex, ey, ez) => {
+    for (const [p, q, t] of [[A, B, C], [A, C, D]]) {
+      const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2];
+      const vx = t[0] - p[0], vy = t[1] - p[1], vz = t[2] - p[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      if (nx * ex + ny * ey + nz * ez >= 0) fp.push(...p, ...q, ...t);
+      else fp.push(...p, ...t, ...q);
+      for (let i = 0; i < 3; i++) fc.push(s, s, s);
+    }
+  };
+  for (let r = 0; r < rows; r++) {
+    const va = v0 + (r / rows) * (v1 - v0);
+    const vb = v0 + ((r + 1) / rows) * (v1 - v0);
+    fq(P(0, va, false), P(0, va, true), P(0, vb, true), P(0, vb, false), 0.6, -1, 0, 0);
+    fq(P(1, va, false), P(1, va, true), P(1, vb, true), P(1, vb, false), 0.6, 1, 0, 0);
+  }
+  for (let c = 0; c < cols - 1; c++) {
+    const ua = c / (cols - 1);
+    const ub = (c + 1) / (cols - 1);
+    fq(P(ua, v1, false), P(ub, v1, false), P(ub, v1, true), P(ua, v1, true), 0.5, 0, -1, 0);
+    fq(P(ua, v0, false), P(ub, v0, false), P(ub, v0, true), P(ua, v0, true), 0.5, 0, 1, 0);
+  }
+  return mergeIndexed(g, fromTrisCentered(fp, fc));
+}
+
+/** 向きをそろえた三角形の列を、面ごとの法線の BufferGeometry にする（色つき） */
+function fromTrisCentered(pos, col) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** 頂点を共有した格子（index あり）と、ふち（index なし）を1つの index つきの形にまとめる */
+function mergeIndexed(a, b) {
+  const pa = a.attributes.position.array;
+  const ca = a.attributes.color.array;
+  const na = a.attributes.normal.array;
+  const pb = b.attributes.position.array;
+  const cb = b.attributes.color.array;
+  const nb = b.attributes.normal.array;
+  const n0 = pa.length / 3;
+  const pos = new Float32Array(pa.length + pb.length);
+  const col = new Float32Array(ca.length + cb.length);
+  const nor = new Float32Array(na.length + nb.length);
+  pos.set(pa); pos.set(pb, pa.length);
+  col.set(ca); col.set(cb, ca.length);
+  nor.set(na); nor.set(nb, na.length);
+  const ia = Array.from(a.index.array);
+  for (let i = 0; i < pb.length / 3; i++) ia.push(n0 + i);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(ia);
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  return g;
+}
+
+/**
+ * 背中へ流れる長い髪（画質 high）：頭の後ろを包む半分の筒が下へ細くなり、毛先は波打つ。縦の浅い溝で毛の束に見せる
+ * 原点は上端の筒の中心。h＝長さ、top・bot＝上・下の [横の半径, 奥行きの半径, 中心の z]。両面で描く（材質 side: DoubleSide）
+ */
+export function hairSheetGeometry(h = 0.66, top = [0.33, 0.33, 0], bot = [0.25, 0.2, -0.07], tip = 0.07, cols = 24, rows = 6) {
+  const pos = [];
+  const idx = [];
+  for (let r = 0; r <= rows; r++) {
+    const v = r / rows;
+    const rx = top[0] + (bot[0] - top[0]) * v;
+    const rz = top[1] + (bot[1] - top[1]) * v;
+    const zc = top[2] + (bot[2] - top[2]) * v;
+    for (let c = 0; c <= cols; c++) {
+      const th = Math.PI / 2 + (c / cols) * Math.PI; // 横（+X）→ 後ろ（-Z）→ 反対の横
+      const groove = 1 + 0.045 * Math.sin(th * 11) * v; // 毛の束の溝（下ほどはっきり）
+      const curl = 1 + 0.12 * v ** 3; // 毛先は少し外へ
+      const tipY = r === rows ? tip * (0.5 + 0.5 * Math.cos(th * 7 + 0.6)) : 0;
+      pos.push(Math.sin(th) * rx * groove * curl, -v * h - tipY, zc + Math.cos(th) * rz * groove * curl);
+    }
+  }
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const a = r * (cols + 1) + c;
+      const b = a + 1;
+      const d = a + cols + 1;
+      const e = d + 1;
+      idx.push(a, d, b, b, d, e);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // 外（後ろ）向きにそろえる：法線が中心から外を向いていなければ並びを裏返す
+  const n = g.attributes.normal;
+  const mid = Math.floor(rows / 2) * (cols + 1) + Math.floor(cols / 2); // 真後ろの頂点
+  if (n.getZ(mid) > 0) {
+    for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+    g.setIndex(idx);
+    g.computeVertexNormals();
+  }
+  g.computeBoundingSphere();
+  return g;
+}
+
+/**
+ * 楕円の丸屋根（髪のふくらみ・帽子の頭など）。半径 rx・ry・rz（形に焼き込むので、質感の模様の大きさがそろう）、
+ * cut：極からの角度の割合（0.5 で半球、0.6 で少し赤道の下まで）。原点が球の中心
+ */
+export function domeGeometry(rx, ry, rz, cut = 0.58, ws = 14, hs = 7) {
+  const g = new THREE.SphereGeometry(1, ws, hs, 0, Math.PI * 2, 0, Math.PI * cut);
+  g.scale(rx, ry, rz); // 法線も楕円に合わせて変わる（つなぎ目に線が出ないように computeVertexNormals はしない）
+  return g;
+}
+
+/**
+ * ひだのあるマント（旧：平らな面のひだ。画質 high の makeCape は softCapeGeometry を使う）
  * 上端の中央が原点。wt・wb＝上・下の幅、h＝長さ、folds＝ひだの山の数、depth＝下端のひだの深さ、curve＝背中の丸み
  * 表（-Z 側＝外）と裏（+Z 側＝背中側）の2枚と、ふち（左右・下）で閉じる
  */

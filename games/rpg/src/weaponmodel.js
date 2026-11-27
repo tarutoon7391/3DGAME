@@ -54,7 +54,7 @@ const LOOKS = {
   m: { kind: 'gsteel', metal: 0.82, rough: 0.3, tint: 0x8a96a0, tintAmt: 0.25 },
   s: { kind: 'gsteel', metal: 0.85, rough: 0.28, tint: 0x8a96a0, tintAmt: 0.25 },
   d: { kind: 'giron', metal: 0.7, rough: 0.46, tint: 0x5a3b26, tintAmt: 0.3 },
-  au: { kind: 'ggold', metal: 0.9, rough: 0.3, tint: 0x5b4316, tintAmt: 0.45 },
+  au: { kind: 'ggold', metal: 0.9, rough: 0.3, tint: 0x6b5020, tintAmt: 0.3 },
   g: { kind: 'ggrip', metal: 0, rough: 0.72, tint: 0x8d6e63, tintAmt: 0.3 },
   w: { kind: 'gwood', metal: 0, rough: 0.62, tint: 0x4a2f1c, tintAmt: 0.45 },
   W: { kind: 'gwood', metal: 0, rough: 0.58, tint: 0x2e1c10, tintAmt: 0.45 },
@@ -65,14 +65,18 @@ const LOOKS = {
 const PLAIN = { kind: 'gplain', metal: 0, rough: 0.55 };
 const METAL_CODES = new Set(['m', 's', 'd', 'au']);
 
-/** 刃（variant 'blade'・'edge'）は色の記号に関係なく鋼の質感にする（白い聖剣・赤黒い呪いの剣も金属） */
+/**
+ * 刃（variant 'blade'・'edge'）は色の記号に関係なく鋼の質感にする（白い聖剣・赤黒い呪いの剣も金属）
+ * 平らな面と樋（blade）は少し暗く粗い研ぎ上げ、刃の縁（edge）は明るく磨いた面にして、縁の線がくっきり見えるようにする
+ * （平らな面が明るく磨いてあると、空の映り込みで刃全体が一色の板に見える）
+ */
 function lookFor(c, variant) {
   const base = (typeof c === 'string' && LOOKS[c]) || PLAIN;
   if (!variant) return base;
-  const metal = Math.max(0.68, base.metal);
+  const metal = Math.max(0.7, base.metal);
   const rough = base.kind === 'gsteel' ? base.rough : 0.34;
-  if (variant === 'edge') return { kind: 'gsteel', metal: Math.min(1, metal + 0.1), rough: rough * 0.5, lighten: 0.22 };
-  return { kind: 'gsteel', metal, rough, tint: 0x8a96a0, tintAmt: 0.2 };
+  if (variant === 'edge') return { kind: 'gsteel', metal: Math.min(1, metal + 0.12), rough: rough * 0.45, lighten: 0.3 };
+  return { kind: 'gsteel', metal, rough: rough * 1.35, darken: 0.8, tint: 0x6f7a84, tintAmt: 0.25 };
 }
 
 /** 色の記号の画質 high での金属感 */
@@ -208,6 +212,7 @@ export function buildWeapon(id, colors, makeMat) {
     else {
       const L = lookFor(c, variant);
       if (L.lighten) color = new THREE.Color(col).lerp(WHITE, L.lighten).getHex();
+      if (L.darken) color = new THREE.Color(col).multiplyScalar(L.darken).getHex();
       const surface = { kind: L.kind, space: 'object' };
       if (L.tint != null) Object.assign(surface, { tint: L.tint, tintAmt: L.tintAmt });
       extra = { metalness: gearMetal(L.metal), roughness: L.rough, emissive: 0x000000, flatShading: false, surface };

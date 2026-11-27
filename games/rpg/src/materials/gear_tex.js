@@ -59,20 +59,23 @@ function scratches(n, count, seed, { angle = null, spread = Math.PI, minLen = 6,
 
 // ---------------- 刃の鋼：刃に沿ったヘアライン・研ぎむら・細い傷 ----------------
 // 1 枚＝0.5m。ヘアラインは 4mm 間隔くらい（一人称の距離で 3〜4 ピクセル）
+// 平らな刃は環境の映り込みが一色になりやすいので、研ぎむら（刃に沿った太い筋）と研ぎの波（なだらかなうねり）で
+// 明るさ・粗さ・面の向きを少しずつ変え、映り込みに筋とむらを出す。細かいヘアラインは凹凸を弱くしてギラつかせない
 defineSurface('gsteel', {
   size: 256,
-  defaults: { space: 'object', scale: 2, normal: 0.22, rough: 0.85, cav: 0.6 },
+  defaults: { space: 'object', scale: 2, normal: 0.85, rough: 1, cav: 0.6 },
   gen(n) {
     const brush = stretchFbm(n, 128, 4, 2, 201); // 細かいヘアライン（縦に長い筋）
-    const sheen = stretchFbm(n, 20, 1, 2, 202); // 研ぎむらの太い筋
+    const sheen = stretchFbm(n, 20, 1, 2, 202); // 研ぎむらの太い筋（幅 2cm くらい）
+    const wave = stretchFbm(n, 6, 2, 2, 206); // 研ぎの波（幅 8cm・長さ 25cm くらいのうねり）
     const mott = fbm(n, 4, 3, 203); // 大きな曇り
     const scr = scratches(n, 90, 204, { angle: Math.PI / 2, spread: 0.45, minLen: 10, maxLen: 70 }); // 刃に沿った細い傷
     const nick = scratches(n, 26, 205, { minLen: 3, maxLen: 12 }); // 向きのばらばらな小傷
-    const lum = field(n, (x, y, i) => 0.95 + 0.08 * (brush[i] - 0.5) + 0.06 * (sheen[i] - 0.5) + 0.07 * (mott[i] - 0.5) + 0.05 * scr[i] + 0.03 * nick[i]);
-    const rough = field(n, (x, y, i) => 1 + 0.42 * (brush[i] - 0.5) + 0.3 * (mott[i] - 0.5) + 0.15 * (sheen[i] - 0.5) - 0.25 * scr[i]);
+    const lum = field(n, (x, y, i) => 0.93 + 0.12 * (brush[i] - 0.5) + 0.14 * (sheen[i] - 0.5) + 0.1 * (wave[i] - 0.5) + 0.1 * (mott[i] - 0.5) + 0.06 * scr[i] + 0.03 * nick[i]);
+    const rough = field(n, (x, y, i) => 1 + 0.5 * (brush[i] - 0.5) + 0.45 * (sheen[i] - 0.5) + 0.4 * (mott[i] - 0.5) - 0.3 * scr[i]);
     const mask = field(n, (x, y, i) => smoothstep(0.6, 0.88, mott[i]) * 0.8); // 薄い曇り（tint の色）
     const cav = field(n, (x, y, i) => 1 - 0.3 * nick[i]);
-    const height = blur(field(n, (x, y, i) => brush[i] * 0.35 - scr[i] * 0.35 - nick[i] * 0.5), n, 1);
+    const height = blur(field(n, (x, y, i) => brush[i] * 0.05 + sheen[i] * 0.45 + wave[i] * 0.9 - scr[i] * 0.08 - nick[i] * 0.12), n, 1);
     return { lum, mask, rough, cav, height, normal: 1.2 };
   },
 });
@@ -105,10 +108,12 @@ defineSurface('ggold', {
     const mott = fbm(n, 5, 4, 221);
     const fine = perlin(n, 64, 222);
     const scr = scratches(n, 50, 223, { minLen: 5, maxLen: 25 });
-    const mask = field(n, (x, y, i) => smoothstep(0.58, 0.86, mott[i])); // くすみ（tint の暗い色）
-    const lum = field(n, (x, y, i) => 0.97 + 0.08 * (mott[i] - 0.5) + 0.04 * (fine[i] - 0.5) + 0.06 * scr[i]);
-    const rough = field(n, (x, y, i) => 0.85 + 0.6 * mask[i] + 0.1 * (fine[i] - 0.5) - 0.2 * scr[i]);
-    const cav = field(n, (x, y, i) => 1 - 0.3 * mask[i]);
+    // くすみ（tint の暗い色）は細かく薄く（大きな斑にするとチーズのような水玉に見える）
+    const spot = fbm(n, 12, 3, 224);
+    const mask = field(n, (x, y, i) => smoothstep(0.6, 0.85, mott[i] * 0.55 + spot[i] * 0.45) * 0.7);
+    const lum = field(n, (x, y, i) => 0.97 + 0.06 * (mott[i] - 0.5) + 0.04 * (fine[i] - 0.5) + 0.06 * scr[i]);
+    const rough = field(n, (x, y, i) => 0.9 + 0.45 * mask[i] + 0.1 * (fine[i] - 0.5) - 0.2 * scr[i]);
+    const cav = field(n, (x, y, i) => 1 - 0.2 * mask[i]);
     const height = blur(field(n, (x, y, i) => fine[i] * 0.3 - scr[i] * 0.4), n, 1);
     return { lum, mask, rough, cav, height, normal: 1 };
   },
@@ -158,8 +163,8 @@ defineSurface('gwood', {
     const fine = stretchFbm(n, 160, 6, 2, 242);
     const ring = perlin2(n, 5, 1, 243);
     const late = field(n, (x, y, i) => smoothstep(0.55, 0.92, Math.sin(grain[i] * 26 + ring[i] * 6) * 0.5 + 0.5)); // 濃い年輪の筋
-    const lum = field(n, (x, y, i) => (0.84 + 0.24 * grain[i] + 0.08 * (fine[i] - 0.5)) * (1 - 0.24 * late[i]));
-    const mask = late; // 年輪の筋は tint（濃い茶）を混ぜる
+    const lum = field(n, (x, y, i) => (0.86 + 0.2 * grain[i] + 0.08 * (fine[i] - 0.5)) * (1 - 0.14 * late[i]));
+    const mask = field(n, (x, y, i) => late[i] * 0.6); // 年輪の筋は tint（濃い茶）を薄く混ぜる（濃いと縞模様に見える）
     const cav = field(n, (x, y, i) => 1 - 0.3 * smoothstep(0.72, 1, fine[i]));
     const rough = field(n, (x, y, i) => 1 + 0.18 * late[i] + 0.1 * (fine[i] - 0.5));
     const height = field(n, (x, y, i) => grain[i] * 0.3 + late[i] * 0.35 - smoothstep(0.72, 1, fine[i]) * 0.3);
