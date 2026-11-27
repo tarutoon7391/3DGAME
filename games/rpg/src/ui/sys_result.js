@@ -1,7 +1,8 @@
 // リザルト（クリア・やられた）の自前のパネルの中身。組み立ては ui/sys_overlay.js（shared のリザルトの上に重ねる）
 //   見出し：「ステージN クリア！」（大）と撃破の文（小）に分ける
 //   成績：game.js が shared に渡す文（「プレイ時間 12:34（ベスト更新！）」「撃破数 42　やられた回数 1」）を読んで、
-//         1行に1項目の「項目（灰）｜数字（金・右揃え）」の表にする。ベスト更新は数字の横に NEW RECORD の札
+//         1行に1項目の「項目（灰）｜数字（金・右揃え）」の表にする。ベスト更新は数字の横に NEW RECORD の札、
+//         クリアでやられた回数 0 なら NO DEATH の札（縁だけの控えめな札）
 //   出すとき：数字を 0 から数え上げ（約 0.3 秒）、ベスト更新の札を押す（数え終わりに小さく跳ねる）
 // 見た目は ui/system.css（.sys-res・.sys-st・.sys-new）
 import { esc } from '../util.js';
@@ -43,12 +44,13 @@ function splitTitle(t) {
   return m ? [m[1], m[2]] : [t, ''];
 }
 
-function statHtml(st) {
+function statHtml(st, clear) {
   if (st.text !== undefined) return `<div class="sys-st sys-st-text"><dt>${esc(st.label)}</dt><dd>${esc(st.text)}</dd></div>`;
   const tag = st.isNew
     ? '<em class="sys-new">New Record</em>'
     : st.best ? `<em class="sys-best">ベスト<b class="ui-num">${esc(st.best)}</b></em>`
-      : st.note ? `<em class="sys-best">${esc(st.note)}</em>` : '';
+      : st.note ? `<em class="sys-best">${esc(st.note)}</em>`
+        : clear && /やられ/.test(st.label) && st.num === '0' ? '<em class="sys-new sys-new-q">No Death</em>' : ''; // 一度もやられずにクリア
   return `<div class="sys-st${st.isNew ? ' is-new' : ''}"><dt>${esc(st.label)}</dt><dd>${tag}<b class="sys-st-v ui-num">${esc(st.num)}</b></dd></div>`;
 }
 
@@ -69,11 +71,12 @@ export function resultHtml(title, lines, btns, btnHtml) {
   const others = pick((b) => b.classList.contains('sub') && !exit(b));
   const exits = pick((b) => b.classList.contains('sub') && exit(b));
   return `<div class="sys-panel sys-res ${clear ? 'sys-res-clear' : 'sys-res-down'}" role="dialog" aria-modal="true" aria-label="${esc(main)}">
+    ${clear ? '<i class="sys-rays" aria-hidden="true"><i></i></i>' : ''}
     <div class="sys-head"><span class="ui-over">${clear ? 'Stage Clear' : /やられ/.test(main) ? 'Defeated' : 'Result'}</span>
       <h2 class="sys-ttl ui-title">${esc(main)}</h2>${sub ? `<p class="sys-sub">${esc(sub)}</p>` : ''}</div>
     <div class="ui-rule"></div>
     ${notes.map((n) => `<p class="sys-note">${esc(n)}</p>`).join('')}
-    ${stats.length ? `<dl class="sys-stats">${stats.map(statHtml).join('')}</dl>` : ''}
+    ${stats.length ? `<dl class="sys-stats">${stats.map((st) => statHtml(st, clear)).join('')}</dl>` : ''}
     <div class="sys-btns">${mains}${others}${exits ? `<div class="sys-row">${exits}</div>` : ''}</div>
   </div>`;
 }

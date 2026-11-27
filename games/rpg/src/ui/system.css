@@ -7,7 +7,8 @@
 @keyframes sys-talk-in{from{transform:translate(-50%,10px)}}
 @keyframes sys-next{50%{opacity:.35;transform:translateY(3px)}}
 @keyframes sys-shine{0%{transform:translateX(-30px) skewX(-20deg)}40%,100%{transform:translateX(140px) skewX(-20deg)}}
-@keyframes sys-stamp{0%{transform:scale(1.45)}70%{transform:scale(.96)}}
+@keyframes sys-stamp{0%{transform:scale(1.18);filter:brightness(1.5)}60%{transform:scale(.97)}}
+@keyframes sys-rays{to{transform:rotate(360deg)}}
 
 /* ================= 右上：設定の ⚙（top 12px・right 12px・44x44。タイトル・メニューの画面ではこの大きさ） ================= */
 .rpg-gear{position:fixed;top:12px;right:calc(12px + env(safe-area-inset-right));z-index:40;width:44px;height:44px;margin:0;padding:0;box-sizing:border-box;
@@ -26,10 +27,15 @@
 .rpg-gear-mute svg{display:block;width:14px;height:14px}
 .rpg-gear.muted .rpg-gear-mute{display:flex}
 .rpg-gear.muted .rpg-gear-ico{opacity:.62}
-/* 遊んでいる間（メニューの画面でないとき）は控えめに：少し小さく（中心は同じ位置）、不透明度 6 割。マウスを乗せたら 10 割 */
-body:not(.rpg-menu-on) .rpg-gear{top:15px;right:calc(15px + env(safe-area-inset-right));width:38px;height:38px;opacity:.62}
-body:not(.rpg-menu-on) .rpg-gear-ico{width:22px;height:22px}
-body:not(.rpg-menu-on) .rpg-gear:is(:hover,:focus-visible){opacity:1}
+/* 遊んでいる間（メニューの画面でないとき）は控えめに：32px 角、縁と影を弱く、歯車は沈めた金（8 割）。マウスを乗せたら明るく。
+   位置は HUD の四隅の余白 --hud-m（hud.css。1920x1080 で 36px）にそろえる。
+   札まるごとを半透明にすると、明るい空の上で灰色ににごるので、地は HUD の板と同じ濃さのまま小さくする */
+body:not(.rpg-menu-on) .rpg-gear{top:var(--hud-m,16px);right:calc(var(--hud-m,16px) + env(safe-area-inset-right));width:32px;height:32px;border-color:rgba(210,173,98,.4);
+  background:linear-gradient(180deg,rgba(40,36,33,.86),rgba(12,12,15,.9));box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,236,190,.1),0 2px 8px rgba(0,0,0,.35)}
+body:not(.rpg-menu-on) .rpg-gear-ico{width:19px;height:19px;opacity:.8}
+body:not(.rpg-menu-on) .rpg-gear:is(:hover,:focus-visible) .rpg-gear-ico{opacity:1}
+body:not(.rpg-menu-on) .rpg-gear-mute{right:-4px;bottom:-4px;width:17px;height:17px}
+body:not(.rpg-menu-on) .rpg-gear-mute svg{width:12px;height:12px}
 /* ポーズ・リザルトの間は暗幕の下へ（ほかの HUD と一緒に暗くなる。設定はポーズの「設定」から開く）。会話の間は薄く */
 body.sys-ovl-on .rpg-gear{z-index:19}
 body.sys-modal-on .rpg-gear{opacity:.3}
@@ -173,6 +179,13 @@ body .g3-btns .g3-btn:not(.sub){flex-basis:100%}
 /* リザルト：見出しは「ステージN クリア！」（大）と撃破の文（小）。成績は「項目（灰）｜数字（金・右揃え）」の表 */
 .sys-res{width:min(620px,100%);padding:42px 54px 28px}
 .sys-res-clear{background:var(--ui-corners),radial-gradient(70% 42% at 50% 0%,rgba(240,200,110,.17),rgba(240,200,110,0) 72%),linear-gradient(180deg,rgba(35,32,31,.985),rgba(10,10,14,.99))}
+/* クリア：見出しの後ろから細い光の筋がゆっくり回る（パネルの上の部分だけ。中身はその上に重ねる） */
+.sys-res>*{position:relative}
+.sys-res>.sys-rays{position:absolute;left:7px;right:7px;top:7px;height:250px;overflow:hidden;pointer-events:none;
+  -webkit-mask:linear-gradient(#000 45%,transparent);mask:linear-gradient(#000 45%,transparent)}
+.sys-rays>i{position:absolute;left:50%;top:84px;width:880px;height:880px;margin:-440px 0 0 -440px;will-change:transform;
+  background:repeating-conic-gradient(rgba(240,200,110,.1) 0deg 2.5deg,rgba(240,200,110,0) 2.5deg 11deg);
+  -webkit-mask:radial-gradient(closest-side,#000,transparent 62%);mask:radial-gradient(closest-side,#000,transparent 62%);animation:sys-rays 90s linear infinite}
 .sys-res .sys-ttl{font-size:40px;letter-spacing:.14em;padding-left:.14em}
 .sys-res-clear .sys-ttl{filter:drop-shadow(0 2px 2px rgba(0,0,0,.85)) drop-shadow(0 0 16px rgba(240,200,110,.35))}
 .sys-sub{margin:2px 0 0;font:600 19px/1.45 var(--f-title);letter-spacing:.14em;color:var(--ui-ink);text-shadow:0 1px 2px #000}
@@ -196,7 +209,10 @@ body .g3-btns .g3-btn:not(.sub){flex-basis:100%}
 .sys-new::after{content:"";position:absolute;top:-2px;bottom:-2px;left:0;width:14px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.85),rgba(255,255,255,0));
   transform:translateX(-30px) skewX(-20deg);animation:sys-shine 3.2s ease-in-out .5s infinite}
 /* 数え上げが終わったとき（ui/sys_result.js が .stamp を付ける）：札を押したように小さく跳ねる */
-.sys-new.stamp{animation:sys-stamp .25s ease-out}
+.sys-new.stamp{transform-origin:100% 50%;animation:sys-stamp .25s ease-out}
+/* 一度もやられずにクリア（NO DEATH）：縁だけの控えめな札（光はすべらせない） */
+.sys-new-q{color:var(--ui-gold-hi);background:rgba(210,173,98,.08);border-color:rgba(230,198,119,.7);box-shadow:0 0 0 1px rgba(0,0,0,.7);text-shadow:0 1px 2px #000}
+.sys-new-q::after{display:none}
 /* ボタン：主は1段まるごと、ほかの次点も1段ずつ、タイトルへ・ハブへ戻るは最後に横並び */
 .sys-btns{display:flex;flex-direction:column;gap:12px;margin-top:26px}
 .sys-btns>.rpg-b-main{min-height:54px;font-size:17px;letter-spacing:.24em}
@@ -212,9 +228,9 @@ body .g3-btns .g3-btn:not(.sub){flex-basis:100%}
 .sys-help-foot .rpg-b{min-width:220px;min-height:48px;font-size:16px;letter-spacing:.24em}
 .sys-help-foot .sys-esc{margin:0}
 
-/* ================= 看板の会話（src/ui/dialog.js。幅は dialog.js が左下・右下の HUD をよけて決める） ================= */
+/* ================= 看板の会話（src/ui/dialog.js。幅は dialog.js が左下・右下の HUD をよけて決める。下端は HUD の下の段と同じ線＝--hud-m） ================= */
 .rpg-modal{position:fixed;z-index:18;font-family:var(--f-ui);color:var(--ui-ink);-webkit-font-smoothing:antialiased}
-.rpg-talk{left:50%;bottom:60px;transform:translateX(-50%);box-sizing:border-box;width:min(900px,calc(100vw - 24px));padding:26px 30px 12px;cursor:pointer;user-select:none;-webkit-user-select:none;
+.rpg-talk{left:50%;bottom:var(--hud-m,40px);transform:translateX(-50%);box-sizing:border-box;width:min(900px,calc(100vw - 24px));padding:26px 30px 12px;cursor:pointer;user-select:none;-webkit-user-select:none;
   border:1px solid rgba(210,173,98,.5);border-radius:2px;
   background:var(--ui-corners),radial-gradient(70% 90% at 50% 0%,rgba(214,178,105,.07),rgba(214,178,105,0) 70%),linear-gradient(180deg,rgba(30,28,28,.96),rgb(12,12,16) 46%,rgb(8,8,12));
   box-shadow:inset 0 1px 0 rgba(255,236,190,.08),inset 0 0 0 1px rgba(0,0,0,.6),0 16px 40px rgba(0,0,0,.6);animation:sys-talk-in .18s ease-out}
@@ -246,7 +262,6 @@ body .g3-btns .g3-btn:not(.sub){flex-basis:100%}
 @media (max-height:520px){
   .rpg-gear,body:not(.rpg-menu-on) .rpg-gear{top:8px;right:calc(12px + env(safe-area-inset-right));width:40px;height:40px}
   .rpg-gear-ico,body:not(.rpg-menu-on) .rpg-gear-ico{width:22px;height:22px}
-  body:not(.rpg-menu-on):not(.sys-modal-on) .rpg-gear{opacity:.75}
   /* 設定：2列（左：音量、右：操作と画面） */
   .rpg-settings{padding:6px}
   .rpg-set-box{width:min(800px,100%);padding:10px 18px 12px}
@@ -289,6 +304,8 @@ body .g3-btns .g3-btn:not(.sub){flex-basis:100%}
   .sys-ask-sub{margin-top:4px;font-size:13px}
   .sys-ask .sys-row{margin-top:10px}
   .sys-res{width:min(680px,100%)}
+  .sys-res>.sys-rays{height:140px}
+  .sys-rays>i{top:46px;width:560px;height:560px;margin:-280px 0 0 -280px}
   .sys-stats{display:grid;grid-template-columns:1fr 1fr;column-gap:22px;margin-top:6px}
   .sys-st{min-height:34px;padding:3px 4px 3px 18px;gap:8px}
   .sys-st::before{left:5px}
