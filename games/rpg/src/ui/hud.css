@@ -187,7 +187,7 @@
 /* エリア名・ボス名の帯：画面の上から 22% の高さ（真ん中に立つ敵の体にかぶらないよう上寄り）。左右へ消える黒い帯を下地に敷き、上下に金の細線。
    出入りの濃さは JS（ゲームの時間）で */
 .rpg-banner{display:none;position:absolute;left:50%;top:22%;transform:translate(-50%,-50%);flex-direction:column;align-items:center;gap:2px;
-  width:min(1040px,86vw,calc(100vw - 2 * (var(--hud-m) + 300px)));padding:10px 0 12px;white-space:nowrap;text-align:center;pointer-events:none;
+  width:min(1040px,86vw,calc(100vw - 2 * (var(--hud-m) + 300px)));padding:10px 0 12px;white-space:nowrap;text-align:center;pointer-events:none;will-change:opacity,transform;
   background:linear-gradient(90deg,rgba(6,6,9,0),rgba(6,6,9,.56) 24%,rgba(6,6,9,.56) 76%,rgba(6,6,9,0))}
 .rpg-banner::before,.rpg-banner::after{content:"";position:absolute;left:14%;right:14%;height:1px;background:linear-gradient(90deg,transparent,var(--ui-line) 22%,var(--ui-gold-hi) 50%,var(--ui-line) 78%,transparent)}
 .rpg-banner::before{top:0}.rpg-banner::after{bottom:0}
@@ -212,7 +212,7 @@
 .rpg-ultwarn-box small{display:flex;align-items:center;gap:9px;font:700 20px/1.2 var(--f-ui);letter-spacing:.08em;color:#fff;text-shadow:0 1px 2px #000,0 0 8px rgba(0,0,0,.8)}
 .rpg-ultwarn-box small::before{content:"";width:8px;height:8px;background:var(--ui-gold-hi);transform:rotate(45deg);box-shadow:0 0 0 1px #000}
 .hud-uw-time{position:absolute;left:50%;bottom:5px;width:46%;height:3px;margin-left:-23%;background:rgba(0,0,0,.55);box-shadow:0 0 0 1px rgba(0,0,0,.6)}
-.hud-uw-time i{position:absolute;inset:0;transform-origin:50% 50%;background:linear-gradient(90deg,#ff6a4a,#fff4ec 50%,#ff6a4a)}
+.hud-uw-time i{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform;background:linear-gradient(90deg,#ff6a4a,#fff4ec 50%,#ff6a4a)}
 /* 調べるの案内（style.display は block / none） */
 .rpg-prompt{display:none;position:absolute;left:50%;bottom:calc(var(--hud-m) + 168px);transform:translateX(-50%);padding:9px 34px 10px;white-space:nowrap;font:600 16px/24px var(--f-ui);letter-spacing:.08em;
   background:linear-gradient(90deg,rgba(8,8,11,0),rgba(8,8,11,.88) 16%,rgba(8,8,11,.88) 84%,rgba(8,8,11,0))}
