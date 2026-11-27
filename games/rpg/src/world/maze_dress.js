@@ -251,8 +251,8 @@ export function buildGatePosts(ctx, ex, ez, H, style) {
     const x = (p.minX + p.maxX) / 2;
     const g = style === 'hedge' ? clumpGeo(70 + i, { detail: 2, jag: 0.12 }) : rockGeo(70 + i, { detail: 1, jag: 0.3, squash: 0.85 });
     const m = new THREE.Mesh(g, ctx.mat(ctx.def.wallTop, null, style === 'hedge' ? 'wallTop' : 'rock'));
-    m.position.set(x, top + (style === 'hedge' ? 0.55 : 0.2), ez);
-    m.scale.setScalar(style === 'hedge' ? 0.68 : 0.62);
+    m.position.set(x, top + (style === 'hedge' ? 0.32 : 0.15), ez);
+    m.scale.setScalar(style === 'hedge' ? 0.42 : 0.45);
     m.castShadow = true;
     ctx.group.add(m);
   }

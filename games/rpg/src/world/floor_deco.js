@@ -14,7 +14,7 @@ const FLOOR = {
   ],
   dusk: [
     { kind: 'stone', per: 1 / 25, size: [0.25, 0.8], color: 0x7d6e60, y: 0.012, role: 'rock' },
-    { kind: 'scorch', per: 1 / 70, size: [0.7, 1.7], color: 0x2e2219, y: 0.011, role: 'scorch' },
+    { kind: 'scorch', per: 1 / 110, size: [0.6, 1.3], color: 0x5a4433, y: 0.011, role: 'scorch' },
   ],
   frost: [
     { kind: 'ice', per: 1 / 60, size: [0.8, 2.2], color: 0xbfe3f5, y: 0.012, role: 'ice', opts: { roughness: 0.25 } },

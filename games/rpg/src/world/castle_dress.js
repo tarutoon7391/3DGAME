@@ -4,7 +4,7 @@
 //   外壁（画質 high）：屋内は壁を奥へ下げて柱型・上の帯・アーチ・旗・胸壁。屋外は胸壁や笠石（エリアの飾り方は THEME）
 //   扉の枠（画質 high）：扉の両脇の柱と上の横石・要石
 import * as THREE from 'three';
-import { makeRng, instances, qualityGroup, tint } from './kit.js';
+import { makeRng, instances, qualityGroup, tint, merge } from './kit.js';
 import { rockGeo, grassTuftGeo } from './shapes_nature.js';
 import { archGeo, merlonGeo, bannerGeo } from './shapes_ruins.js';
 
@@ -57,7 +57,7 @@ export function patchGeo(seed, n = 18) {
  * 床。屋内：4m の市松の1枚を 2m の石4枚に割る（色の並びは前と同じ市松）。石の上は y=0.02 まで。
  * 屋外：囲いの中に tileA・tileB の色のまだら（不規則な形）をちらす（下は W2 の地面の色）
  */
-export function buildCastleFloor(ctx, b, C, outdoor) {
+export function buildCastleFloor(ctx, b, C, outdoor, roles = ['tileA', 'tileB']) {
   const R = makeRng(77);
   const A = [];
   const B = [];
@@ -71,8 +71,8 @@ export function buildCastleFloor(ctx, b, C, outdoor) {
       }
     }
     const slab = slabGeo();
-    instances(ctx.group, slab, ctx.mat(C.tileA, null, 'tileA'), A, { receive: true });
-    instances(ctx.group, slab.clone(), ctx.mat(C.tileB, null, 'tileB'), B, { receive: true });
+    instances(ctx.group, slab, ctx.mat(C.tileA, null, roles[0]), A, { receive: true });
+    instances(ctx.group, slab.clone(), ctx.mat(C.tileB, null, roles[1]), B, { receive: true });
     return;
   }
   // 屋外：4m ごとに1つ、大きさと形と向きをばらばらにしたまだら。2色は高さを変えて重なりのちらつきを防ぐ
@@ -93,6 +93,7 @@ export const THEME = {
   sea: { inner: true, banner: 0x0d4f5c, emblem: 0x80deea, merlon: false, rubble: 0x2a4f5a },
   machine: { inner: true, banner: 0x263238, emblem: 0xffab00, merlon: false, rubble: 0x37474f },
   hell: { inner: true, banner: 0x2a0a12, emblem: 0x76ff03, merlon: true, rubble: 0x2a1418 },
+  dungeon: { inner: true, banner: 0x3e2a4a, emblem: 0xa08a5a, merlon: false, rubble: 0x3a3540 },
   wilds: { inner: false, merlon: true, broken: 0.3, tuft: 0x6f9a3a, rubble: 0x8a8a7c },
   dusk: { inner: false, merlon: true, broken: 0.45, tuft: 0x8a7a45, rubble: 0x6d5a48 },
   frost: { inner: false, merlon: true, broken: 0.2, tuft: 0x9fb4c8, rubble: 0x9aa8b8, snow: 0xf2f6fb },
@@ -118,9 +119,8 @@ function faceRuns(b, solids, doors) {
     add(s.maxX, s.minZ, s.maxX, s.maxZ, 1, 0);
     add(s.minX, s.minZ, s.maxX, s.minZ, 0, -1);
   }
-  // 仕切り壁（扉の枠の柱より外から）。入口の仕切り（0 番）は岩盤の面が受け持つ
-  doors.forEach((dv, i) => {
-    if (i === 0) return;
+  // 仕切り壁（扉の枠の柱より外から）。城系の入口の仕切り（0 番）は岩盤の面が受け持つので、呼ぶ側が渡さない
+  doors.forEach((dv) => {
     for (const sd of [-1, 1]) {
       add(sd * (dv.gap + 1), dv.z - 0.5, sd * b.maxX, dv.z - 0.5, 0, -1, false);
       add(sd * (dv.gap + 1), dv.z + 0.5, sd * b.maxX, dv.z + 0.5, 0, 1, false);
@@ -133,12 +133,12 @@ function faceRuns(b, solids, doors) {
  * 外壁の飾り（画質 high）。屋内（THEME.inner）：柱型・上の帯・柱型の間のアーチ・旗・柱の根元の瓦礫・胸壁。
  * 屋外：胸壁（ところどころ欠ける）・笠石・壁ぎわの草。どれも囲いの線より内側には 0.15m までしか出さない
  */
-export function dressOuterWalls(ctx, b, H, C, themeKey) {
+export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.doors || []).slice(1)) {
   const T = THEME[themeKey] || THEME.keep;
   const hq = qualityGroup(ctx, 'high');
   const R = makeRng(303);
   const solids = ctx.def.solids || [];
-  const runs = faceRuns(b, solids, ctx.def.doors || []);
+  const runs = faceRuns(b, solids, dividers);
   const piers = [];
   const arches = [];
   const banners = [];
@@ -270,6 +270,28 @@ function pile(R, x, z, n) {
     out.push({ x: x + R.range(-0.45, 0.45), y: 0.05, z: z + R.range(-0.45, 0.45), s: R.range(0.14, 0.32), sy: R.range(0.6, 1.1), ry: R.range(0, 6), c: tint(R, 0.12, 0.03) });
   }
   return out;
+}
+
+/** 炎の形（しずく形：下が丸く上がとがる）。原点は炎の根元。エリアごとに1つ作って使い回す */
+export function flameGeo() {
+  const ball = new THREE.IcosahedronGeometry(0.17, 1);
+  ball.translate(0, 0.15, 0);
+  const tip = new THREE.ConeGeometry(0.16, 0.5, 7, 1, true);
+  tip.translate(0, 0.43, 0);
+  return merge([ball, tip]);
+}
+
+/**
+ * 松明の台（見た目だけ。当たり判定なし）：細い柱・根元の台・上の皿。炎は呼ぶ側が y=2.28 に置く
+ * 光の位置（lighting/torch.js の add）と並ぶ順番は呼ぶ側のまま変えない
+ */
+export function torchStand(ctx, x, z, color) {
+  ctx.box(x, 0, z, 0.5, 0.12, 0.5, color, { role: 'torchPost' });
+  ctx.box(x, 0.12, z, 0.16, 1.95, 0.16, color, { role: 'torchPost' });
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.11, 0.24, 8), ctx.mat(color, null, 'torchPost'));
+  cup.position.set(x, 2.18, z);
+  cup.castShadow = true;
+  ctx.group.add(cup);
 }
 
 /**

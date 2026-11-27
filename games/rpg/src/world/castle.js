@@ -4,10 +4,11 @@
 import * as THREE from 'three';
 import { CASTLE_SURFACE } from '../materials/palettes.js';
 import { createTorchLights } from '../lighting/torch.js';
-import { buildCastleFloor, dressOuterWalls, dressDoors } from './castle_dress.js';
+import { buildCastleFloor, dressOuterWalls, dressDoors, flameGeo, torchStand } from './castle_dress.js';
 import { buildLavaExtras } from './lava_deco.js';
 import { buildFieldDeco } from './field_deco.js';
 import { buildFloorDetails } from './floor_deco.js';
+import { buildRealmDeco } from './realm_deco.js';
 import { qualityGroup } from './kit.js';
 
 export function buildCastle(ctx) {
@@ -54,6 +55,7 @@ export function buildCastle(ctx) {
   } else if (def.deco === 'space') buildSpaceDeco(ctx, b);
   else if (def.deco === 'sky') buildSkyDeco(ctx, b);
   else if (def.outdoor) buildOutdoorDeco(ctx, b);
+  buildRealmDeco(ctx, b, def.theme); // 蒼海・宇宙・天空・機械・冥界の目印の飾り（画質 high。world/realm_deco.js）
 
   // ボスの魔法陣（ボスごとの色）
   const circles = [];
@@ -112,10 +114,11 @@ export function buildCastle(ctx) {
   const flameMat = ctx.mat(C.flame, { emissive: C.flameGlow, emissiveIntensity: 2 }, 'flame');
   const torchLights = createTorchLights(ctx, 'castle');
   const flames = [];
+  const fGeo = flameGeo();
   for (const [x, z] of def.torches) {
-    ctx.box(x, 0, z, 0.25, 2.2, 0.25, C.torchPost, { role: 'torchPost' });
-    const f = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), flameMat);
-    f.position.set(x, 2.45, z);
+    torchStand(ctx, x, z, C.torchPost); // 台・柱・皿（world/castle_dress.js）
+    const f = new THREE.Mesh(fGeo, flameMat);
+    f.position.set(x, 2.28, z);
     group.add(f);
     flames.push({ f, p: torchLights.add(x, 2.8, z) }); // 光を足して、同じ揺らぎの位相で炎も揺らす
     ctx.extra.glows.push({ kind: 'torch', x, y: 2.45, z, color: C.flameGlow, w: 0, d: 0, r: 0.22 });
