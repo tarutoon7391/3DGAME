@@ -2,7 +2,7 @@
 //
 // shared/engine.js（凍結）がレンダラーを作り、毎フレーム renderer.render(scene, camera) を1回だけ呼ぶ。
 // 画質 high では installPipeline がその renderer.render を差し替えて、EffectComposer で
-//   シーン（HDR・MSAA）→ 光のにじみ（UnrealBloomPass）→ 仕上げ（lighting/grade.js：トーンマッピング・sRGB・色調補正・周辺減光）
+//   シーン（HDR・MSAA）→ 光のにじみ（UnrealBloomPass。足し戻しは仕上げで）→ 仕上げ（lighting/grade.js：にじみ・トーンマッピング・sRGB・色調補正・周辺減光）
 // の順に描く。RenderPass が中で renderer.render を呼ぶので、差し替えた render は再入したら素の render を呼ぶ。
 // 画質 low では素の render のまま（トーンマッピングは材質ごとに描くときにかかる。重さは今と同じ）。
 //
@@ -10,7 +10,7 @@
 // - 画質 high では画面全体を最後にトーンマッピングするので、材質の toneMapped: false は効かない。光のにじみも画面の明るさで決まる
 // - renderer.info は autoReset を止め、ゲームの本番の描画のときだけ一時的に戻す。three はその描画で影の地図を描いた後に
 //   reset するので、1フレームに1回だけ reset され、数え方は before と同じ「本番の描画（影の分は除く）」になる。
-//   画質 high はその後のポストの描画（光のにじみ 13 回・仕上げ 1 回）が足される（fps.mjs の draw 数・三角形の数）
+//   画質 high はその後のポストの描画（光のにじみ 12 回・仕上げ 1 回）が足される（fps.mjs の draw 数・三角形の数）
 // - 露出・光のにじみ・色調はエリアごと（lighting/area_light.js の exposure・bloom・grade）。lights.js の apply から area(def) が呼ばれる
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -41,6 +41,25 @@ void main() {
   float k = max(soft, br - luminosityThreshold) / max(br, 1e-4);
   gl_FragColor = vec4(texel.rgb * k, 1.0);
 }`;
+
+/**
+ * UnrealBloomPass から最後の「元の絵へ加算で足し戻す」描画だけを飛ばしたもの。にじみは仕上げのパス（grade.js）が
+ * renderTargetsHorizontal[0]（合成済みのにじみ）を読んで足す。MSAA の描画先への全画面の書き込みと2回目の解決を省ける
+ */
+class BloomPass extends UnrealBloomPass {
+  render(renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
+    const quad = this.fsQuad;
+    const draw = quad.render;
+    quad.render = (r) => {
+      if (quad.material !== this.blendMaterial) draw.call(quad, r);
+    };
+    try {
+      super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+    } finally {
+      delete quad.render; // プロトタイプの render に戻す
+    }
+  }
+}
 
 /**
  * レンダラーを作るときのオプション（game.js が createApp に渡す）。antialias はここでしか決められない。
@@ -78,11 +97,13 @@ export function installPipeline(game) {
     composer.setPixelRatio(pr);
     composer.setSize(size.x, size.y);
     composer.addPass(new RenderPass(scene, camera));
-    bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), BLOOM[0], BLOOM[1], BLOOM[2]);
+    bloom = new BloomPass(new THREE.Vector2(size.x, size.y), BLOOM[0], BLOOM[1], BLOOM[2]);
     bloom.materialHighPassFilter.fragmentShader = HIGH_PASS;
     bloom.materialHighPassFilter.needsUpdate = true;
     composer.addPass(bloom);
     grade = new GradePass();
+    grade.uniforms.tBloom.value = bloom.renderTargetsHorizontal[0].texture; // setSize しても同じテクスチャ
+    grade.uniforms.uBloomOn.value = 1;
     composer.addPass(grade);
     setLook();
   }

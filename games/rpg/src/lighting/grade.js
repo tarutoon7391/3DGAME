@@ -1,4 +1,5 @@
-// 仕上げのパス（W1 ライティング担当）：トーンマッピング → sRGB → 色調補正（暗部・明部の色、彩度、コントラスト）→ 周辺減光 → ディザ
+// 仕上げのパス（W1 ライティング担当）：光のにじみを足す → トーンマッピング → sRGB → 色調補正（暗部・明部の色、彩度、コントラスト）→ 周辺減光 → ディザ
+// にじみは UnrealBloomPass が元の絵（MSAA の描画先）へ足し戻す代わりにここで足す（全画面の書き込みと MSAA の解決を1回ずつ省く。lighting/pipeline.js）
 // three の OutputPass（トーンマッピングと sRGB 変換）に色調補正を足したもの。画質 high のポストプロセスの最後（lighting/pipeline.js）
 // 全体の色調は CSS の filter ではなくここで変える（filter はデッドアイ・時間停止の演出が使う。docs/visual-plan.md §4）
 import * as THREE from 'three';
@@ -19,6 +20,8 @@ void main() {
 const FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D tDiffuse;
+uniform sampler2D tBloom;
+uniform float uBloomOn;
 uniform vec3 uLift;
 uniform vec3 uGain;
 uniform float uSat;
@@ -32,6 +35,9 @@ varying vec2 vUv;
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 void main() {
   vec4 c = texture2D(tDiffuse, vUv);
+  // にじみ：UnrealBloomPass の足し戻し（加算・SRC_ALPHA, ONE）と同じ式
+  vec4 b = texture2D(tBloom, vUv);
+  c.rgb += b.rgb * b.a * uBloomOn;
   #if defined(ACES_FILMIC_TONE_MAPPING)
   c.rgb = ACESFilmicToneMapping(c.rgb);
   #elif defined(AGX_TONE_MAPPING)
@@ -68,6 +74,8 @@ export class GradePass extends Pass {
     super();
     this.uniforms = {
       tDiffuse: { value: null },
+      tBloom: { value: null },
+      uBloomOn: { value: 0 },
       toneMappingExposure: { value: 1 },
       uLift: { value: new THREE.Vector3() },
       uGain: { value: new THREE.Vector3(1, 1, 1) },
