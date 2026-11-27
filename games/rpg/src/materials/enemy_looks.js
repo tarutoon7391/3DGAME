@@ -5,11 +5,12 @@
 import * as THREE from 'three';
 import { mat, part, rbox, box, sphere, cone, cyl, geo, humanoid } from '../models.js';
 import { isHigh } from '../quality.js';
+import { domeGeometry } from './char_shapes.js';
 
 /** 雑魚ごとの体の材質（ownMat の extra）。色は data/enemies.js の color */
 export const ENEMY_LOOK = {
   slime: { surface: { kind: 'gel' }, roughness: 0.16, flatShading: false },
-  boar: { surface: { kind: 'fur' } },
+  boar: { surface: { kind: 'fur' }, flatShading: false }, // 丸い胴はなめらかな陰影（箱の部品は面ごとの法線なので角は残る）
   golem: { surface: { kind: 'stone', top: [0x5f7f3c, 0.55] } }, // 上を向いた面に苔
   goblin: { surface: { kind: 'skin', tint: 0x4f6b2a, tintAmt: 0.35 } },
   skeleton: { surface: { kind: 'bone', tint: 0xb8a074, tintAmt: 0.45 }, roughness: 0.6 },
@@ -83,8 +84,9 @@ export function boar(bm) {
     }
     return { group, root, legs };
   }
-  // 胴：肩が盛り上がり尻へ細くなる（箱の上下を前後へ向ける）
-  part(rbox(0.95, 1.5, 0.75, 0.14, [1.06, 1.1], [0.84, 0.86]), bm, 0, 0.86, 0, root).rotation.x = Math.PI / 2;
+  // 胴：丸い胴に、肩の盛り上がり（毛皮のなめらかな陰影。箱の角を見せない）
+  part(geo('boar_body', () => domeGeometry(0.48, 0.38, 0.8, 1, 18, 12)), bm, 0, 0.87, -0.04, root);
+  part(geo('boar_hump', () => domeGeometry(0.44, 0.4, 0.42, 1, 16, 10)), bm, 0, 0.98, 0.4, root);
   // 頭：鼻先へ細くなる
   part(rbox(0.68, 0.55, 0.6, 0.1, [0.78, 0.8], [1, 1]), bm, 0, 0.86, 0.95, root).rotation.x = Math.PI / 2;
   const snoutM = mat(0x6d4a3a, { surface: { kind: 'skin' } });
@@ -119,6 +121,7 @@ export function boar(bm) {
   for (const [x, z] of [[-0.3, 0.5], [0.3, 0.5], [-0.3, -0.5], [0.3, -0.5]]) {
     const p = pivot(root, x, 0.5, z);
     part(rbox(0.2, 0.5, 0.2, 0.04, [1.15, 1.1], [0.85, 0.9]), legM, 0, -0.25, 0, p);
+    part(rbox(0.25, 0.3, 0.27, 0.06, [0.9, 0.9], [1, 1]), bm, 0, 0.12, 0, p); // もも（丸い胴の下へつなぐ）
     part(rbox(0.19, 0.1, 0.23, 0.03), hoof, 0, -0.46, 0.02, p);
     legs.push(p);
   }

@@ -1,7 +1,10 @@
 // 衣装スキン その1（魔法使い〜砲術士）。部品は costume_kit.js
 // 各職業：{ body：服の色, cape：マント（なしは省く）, pants：ズボン, skin：肌, make(k) }
 //   bodyLook：服の材質（{ kind, metalness, roughness }。省くと布）、capeLook：マントの留め金・すその色など（costume_kit の makeCape）
+import * as THREE from 'three';
 import { metal, glow, surf } from './costume_kit.js';
+import { mat, geo, part } from './models.js';
+import { hairSheetGeometry } from './materials/char_shapes.js';
 
 const BROWN = 0x5a3a1a;
 const LEATHER = 0x6b4423;
@@ -39,8 +42,9 @@ function lancerHi(k) {
   const tabard = surf(0xf0a088, 'cloth');
   const tabardHem = surf(0x8a4a3a, 'cloth');
   const hair = surf(BROWN, 'hair');
-  k.bx(0.5, 0.2, 0.1, hair, 0, 1.79, -0.245, R, { r: 0.03, top: [1, 1], bot: [0.95, 1] }); // 兜の下の後ろ髪
-  for (const [x, rz] of [[-0.15, 0.12], [0, 0], [0.15, -0.12]]) k.lock(surf(0x452c12, 'hair'), x, 1.72, -0.26, 0.15, 0.13, 0.2, rz, 0.08);
+  // 兜の下の後ろ髪：頭の後ろを包んで、毛先が波打つ（髪の束の溝つき）
+  part(geo('lancer_nape', () => hairSheetGeometry(0.24, [0.305, 0.3, 0], [0.29, 0.26, -0.02], 0.07, 20, 3)), mat(BROWN, { flatShading: false, side: THREE.DoubleSide, surface: { kind: 'hair' } }), 0, 1.92, -0.01, R);
+  for (const [x, rz] of [[-0.14, 0.1], [0.02, -0.02], [0.15, -0.12]]) k.lock(surf(0x452c12, 'hair'), x, 1.72, -0.28, 0.12, 0.12, 0.25, rz, 0.06);
   k.b(0.05, 0.16, 0.12, hair, -0.265, 1.8, 0.06); // もみあげ
   k.b(0.05, 0.16, 0.12, hair, 0.265, 1.8, 0.06);
   // 兜（鉢・つばの帯・鼻当て・羽根飾り）

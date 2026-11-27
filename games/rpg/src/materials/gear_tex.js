@@ -71,7 +71,8 @@ defineSurface('gsteel', {
     const mott = fbm(n, 4, 3, 203); // 大きな曇り
     const scr = scratches(n, 90, 204, { angle: Math.PI / 2, spread: 0.45, minLen: 10, maxLen: 70 }); // 刃に沿った細い傷
     const nick = scratches(n, 26, 205, { minLen: 3, maxLen: 12 }); // 向きのばらばらな小傷
-    const lum = field(n, (x, y, i) => 0.93 + 0.12 * (brush[i] - 0.5) + 0.14 * (sheen[i] - 0.5) + 0.1 * (wave[i] - 0.5) + 0.1 * (mott[i] - 0.5) + 0.06 * scr[i] + 0.03 * nick[i]);
+    // 明るさのむら（金属では映り込みの強さのむら）：研ぎむらの筋が刃に沿って見える程度に
+    const lum = field(n, (x, y, i) => 0.92 + 0.12 * (brush[i] - 0.5) + 0.22 * (sheen[i] - 0.5) + 0.16 * (wave[i] - 0.5) + 0.1 * (mott[i] - 0.5) + 0.06 * scr[i] + 0.03 * nick[i]);
     const rough = field(n, (x, y, i) => 1 + 0.5 * (brush[i] - 0.5) + 0.45 * (sheen[i] - 0.5) + 0.4 * (mott[i] - 0.5) - 0.3 * scr[i]);
     const mask = field(n, (x, y, i) => smoothstep(0.6, 0.88, mott[i]) * 0.8); // 薄い曇り（tint の色）
     const cav = field(n, (x, y, i) => 1 - 0.3 * nick[i]);

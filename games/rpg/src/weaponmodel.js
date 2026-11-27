@@ -12,8 +12,11 @@
 //   数値はそのままの色。G(色) は光る部品（宝石・刃の魔力など）
 //
 // 質感（W2）：色の記号ごとに手続きテクスチャ（materials/gear_tex.js）と粗さ・金属感を選び、makeMat(色, extra) の extra に
-//   surface（{ kind, space: 'object' }）を入れて渡す。刃（'bl'・'bt'）は平らな面と樋（core）と、磨いた刃の縁（edge）の2つの材質で描く。
-//   光る部品（G(色)）は質感なし。形は部品ごとに作ってキャッシュし（dispose しない）、回さない部品は材質ごとに1つにまとめて描く
+//   surface（{ kind, space: 'object' }）を入れて渡す。刃（'bl'・'bt'）は平らな面（blade）・樋（fuller。画質 low は平らな面と同じ）・
+//   磨いた刃の縁（edge）の材質で描く。光る部品（G(色)）は質感なし。
+//   向きのある質感（木目・ヘアライン・巻きの帯）は部品の長い向きに通す（横向きの箱は形を回して作り、メッシュで回し戻す）。
+//   輪・球は向きの無い質感（gwoodn・gpolish・gglove）に替える。
+//   形は部品ごとに作ってキャッシュし（dispose しない）、回さない部品は材質ごとに1つにまとめて描く
 import * as THREE from 'three';
 import { WEAPONS_A } from './data/weapons_a.js';
 import { WEAPONS_B } from './data/weapons_b.js';
@@ -54,7 +57,8 @@ const LOOKS = {
   m: { kind: 'gsteel', metal: 0.82, rough: 0.3, tint: 0x8a96a0, tintAmt: 0.25 },
   s: { kind: 'gsteel', metal: 0.85, rough: 0.28, tint: 0x8a96a0, tintAmt: 0.25 },
   d: { kind: 'giron', metal: 0.7, rough: 0.46, tint: 0x5a3b26, tintAmt: 0.3 },
-  au: { kind: 'ggold', metal: 0.9, rough: 0.42, tint: 0x6b5020, tintAmt: 0.3 }, // 磨きすぎると小さな玉の照り返しが光のにじみで電球のように光る
+  // 金：磨きすぎ・明るすぎると、空を映した面や小さな玉の照り返しが光のにじみで電球のように光るので、少し粗く暗めの古い金にする
+  au: { kind: 'ggold', metal: 0.9, rough: 0.48, darken: 0.8, tint: 0x6b5020, tintAmt: 0.3 },
   g: { kind: 'ggrip', metal: 0, rough: 0.72, tint: 0x8d6e63, tintAmt: 0.3 },
   w: { kind: 'gwood', metal: 0, rough: 0.62, tint: 0x4a2f1c, tintAmt: 0.45 },
   W: { kind: 'gwood', metal: 0, rough: 0.58, tint: 0x2e1c10, tintAmt: 0.45 },
@@ -83,7 +87,7 @@ function lookFor(c, variant) {
   const rough = base.kind === 'gsteel' ? base.rough : 0.34;
   if (variant === 'edge') return { kind: 'gsteel', metal: Math.min(1, metal + 0.12), rough: rough * 0.45, lighten: 0.3 };
   if (variant === 'fuller') return { kind: 'gsteel', metal, rough: Math.min(0.75, rough * 1.9), darken: 0.5, tint: 0x4a4038, tintAmt: 0.35 }; // 樋：くすんだ溝（汚れがたまる）
-  return { kind: 'gsteel', metal, rough: rough * 1.15, darken: 0.68, tint: 0x6f7a84, tintAmt: 0.25 };
+  return { kind: 'gsteel', metal, rough: rough * 1.15, darken: 0.55, tint: 0x6f7a84, tintAmt: 0.25 };
 }
 
 /** 色の記号の画質 high での金属感 */
@@ -93,7 +97,7 @@ const L_METAL = (c, variant) => lookFor(c, variant).metal;
 const geoCache = new Map();
 const WHITE = new THREE.Color(0xffffff);
 
-/** 部品の形（hi：画質 high なら丸みと分割を増やす）。刃は { core, edge } */
+/** 部品の形（hi：画質 high なら丸みと分割を増やす）。刃は { core, edge, fuller } */
 function makeGeo(kind, a, hi) {
   if (kind === 'b') return hi ? roundBox(a[0], a[1], a[2]) : new THREE.BoxGeometry(a[0], a[1], a[2]);
   if (kind === 'c') {
