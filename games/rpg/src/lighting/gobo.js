@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 /** 模様の種類：tile＝模様がくり返す大きさ m、cells＝tile あたりの粗い格子の数、oct＝重ねる段数、sway・drift＝揺れと流れ */
 const KINDS = {
-  leaves: { tile: 24, cells: 10, oct: 4, sway: 0.08, drift: 0 },
+  leaves: { tile: 24, cells: 16, oct: 3, sway: 0.08, drift: 0 },
   clouds: { tile: 220, cells: 4, oct: 4, sway: 0, drift: 0.9 },
 };
 const SIZE = 256; // 模様の解像度
