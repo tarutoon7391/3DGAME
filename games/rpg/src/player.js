@@ -564,7 +564,8 @@ export function createPlayer(game, index = 0, { job = DEFAULT_JOB, remote = fals
     // 被弾後の無敵は点滅させる（回避・突進・跳ぶ技の無敵は点滅させない）。
     // ほかの人の分身は無敵の残り時間が届かない（invuln は 0.1 で固定）ので、時計で点滅させる
     const flick = p.remote ? Math.floor(performance.now() / 50) : Math.floor(p.invuln * 20);
-    const blink = p.invuln > 0 && p.action !== 'dodge' && p.action !== 'dash' && flick % 2 === 0;
+    // とても大きい無敵（撮影ツール scripts/shots の 1e9 など、デバッグ用）では点滅させない（撮る瞬間に体が消えないように）
+    const blink = p.invuln > 0 && p.invuln < 1e6 && p.action !== 'dodge' && p.action !== 'dash' && flick % 2 === 0;
     model.group.visible = !blink && !p.hideBody; // 一人称では自分の体を描かない
     if (guardMesh) {
       guardMesh.visible = !!p.buffs.guard && p.alive;
