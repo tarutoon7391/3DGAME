@@ -1,5 +1,5 @@
 /* 設定（右上の ⚙）・ポーズ・リザルト・看板の会話・エラー表示の見た目（デザインの言葉「黒鉄と古金」）と、重ね物の優先順位
-   作るのは ui/settings.js・ui/dialog.js・ui/sys_overlay.js（ポーズ・リザルトの自前の層）。shared/ui.js は凍結なので body .g3-* の上書きだけ。
+   作るのは ui/settings.js・ui/dialog.js・ui/sys_overlay.js（ポーズ・リザルトの自前の層。リザルトの中身は ui/sys_result.js）。shared/ui.js は凍結なので body .g3-* の上書きだけ。
    共通の色や部品は ui/theme.css。どれも遊んでいる間はふだん出ていない（開いたときだけ）。重い CSS（backdrop-filter など）は使わない
    body の印：.sys-ovl-on＝ポーズ・リザルト、.sys-set-on＝設定、.sys-modal-on＝会話（それぞれの JS が付け外しする） */
 
@@ -7,6 +7,7 @@
 @keyframes sys-talk-in{from{transform:translate(-50%,10px)}}
 @keyframes sys-next{50%{opacity:.35;transform:translateY(3px)}}
 @keyframes sys-shine{0%{transform:translateX(-30px) skewX(-20deg)}40%,100%{transform:translateX(140px) skewX(-20deg)}}
+@keyframes sys-stamp{0%{transform:scale(1.45)}70%{transform:scale(.96)}}
 
 /* ================= 右上：設定の ⚙（top 12px・right 12px・44x44。タイトル・メニューの画面ではこの大きさ） ================= */
 .rpg-gear{position:fixed;top:12px;right:calc(12px + env(safe-area-inset-right));z-index:40;width:44px;height:44px;margin:0;padding:0;box-sizing:border-box;
@@ -149,7 +150,7 @@ body .g3-btns .g3-btn:not(.sub){flex-basis:100%}
 .sys-note{margin:16px 0 0;font-size:15px;line-height:1.6;color:var(--ui-ink2);text-shadow:0 1px 2px #000}
 .sys-row{display:flex;flex-wrap:wrap;gap:12px}
 .sys-row .rpg-b{flex:1 1 0;min-width:140px;min-height:46px;padding:10px 26px;font-size:15px;white-space:nowrap}
-/* ポーズ：エリア名・プレイ時間の1行、縦に並ぶメニュー（つづける＝金／設定・タイトルへ＝黒鉄／ハブへ戻る＝控えめ） */
+/* ポーズ：エリア名・プレイ時間の1行、縦に並ぶメニュー（つづける＝金／設定・操作説明・タイトルへ＝黒鉄／ハブへ戻る＝控えめ） */
 .sys-pz-info{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:6px 14px;margin:18px 0 0;font-size:14px;color:var(--ui-ink2);text-shadow:0 1px 2px #000}
 .sys-pz-area{font:600 16px/1.3 var(--f-title);letter-spacing:.14em;color:var(--ui-ink)}
 .sys-pz-area small{margin-right:10px;font-size:13px;letter-spacing:.16em;color:var(--ui-gold)}
@@ -182,7 +183,7 @@ body .g3-btns .g3-btn:not(.sub){flex-basis:100%}
 .sys-st::before{content:"";position:absolute;left:9px;top:50%;width:5px;height:5px;margin-top:-3px;background:var(--ui-gold);opacity:.7;transform:rotate(45deg)}
 .sys-st dt{flex:none;font-size:15px;letter-spacing:.12em;color:var(--ui-ink2);text-shadow:0 1px 2px #000}
 .sys-st dd{flex:1;min-width:0;margin:0;display:flex;align-items:center;justify-content:flex-end;gap:12px}
-.sys-st-v{font:600 28px/1 var(--f-num);font-variant-numeric:tabular-nums;letter-spacing:.02em;color:var(--ui-gold-hi);text-shadow:0 1px 2px #000}
+.sys-st-v{font:600 28px/1 var(--f-num);font-variant-numeric:tabular-nums;letter-spacing:.02em;text-align:right;color:var(--ui-gold-hi);text-shadow:0 1px 2px #000}
 .sys-st-text dd{font-size:15px;line-height:1.5;color:var(--ui-ink);text-align:right;text-shadow:0 1px 2px #000}
 .sys-best{font-style:normal;font-size:13px;letter-spacing:.08em;color:var(--ui-ink3)}
 .sys-best b{margin-left:6px;font:500 15px/1 var(--f-num);color:var(--ui-ink2)}
@@ -194,12 +195,26 @@ body .g3-btns .g3-btn:not(.sub){flex-basis:100%}
   box-shadow:0 0 0 1px #20160a,0 0 12px rgba(240,200,110,.4)}
 .sys-new::after{content:"";position:absolute;top:-2px;bottom:-2px;left:0;width:14px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.85),rgba(255,255,255,0));
   transform:translateX(-30px) skewX(-20deg);animation:sys-shine 3.2s ease-in-out .5s infinite}
+/* 数え上げが終わったとき（ui/sys_result.js が .stamp を付ける）：札を押したように小さく跳ねる */
+.sys-new.stamp{animation:sys-stamp .25s ease-out}
+/* ボタン：主は1段まるごと、ほかの次点も1段ずつ、タイトルへ・ハブへ戻るは最後に横並び */
 .sys-btns{display:flex;flex-direction:column;gap:12px;margin-top:26px}
 .sys-btns>.rpg-b-main{min-height:54px;font-size:17px;letter-spacing:.24em}
+.sys-btns>.rpg-b-sub{min-height:46px;padding:10px 26px;font-size:15px}
+
+/* 操作説明（ポーズの「操作説明」。表はタイトルの「あそびかた」と同じ＝menu.css の .ttl-help-*。メニューと入れ替わり、パネルを広げる） */
+.sys-help{display:none;margin-top:18px;text-align:left}
+.sys-panel.helping{width:min(980px,100%)}
+.sys-panel.helping .sys-help{display:block}
+.sys-panel.helping :is(.sys-menu,.sys-pz-info,.sys-pz-note,.sys-menu~.sys-esc){display:none}
+.sys-help .ui-key{height:28px;min-width:28px;padding:0 9px;font-size:14px;font-family:var(--f-num),var(--f-ui)}
+.sys-help-foot{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:20px}
+.sys-help-foot .rpg-b{min-width:220px;min-height:48px;font-size:16px;letter-spacing:.24em}
+.sys-help-foot .sys-esc{margin:0}
 
 /* ================= 看板の会話（src/ui/dialog.js。幅は dialog.js が左下・右下の HUD をよけて決める） ================= */
 .rpg-modal{position:fixed;z-index:18;font-family:var(--f-ui);color:var(--ui-ink);-webkit-font-smoothing:antialiased}
-.rpg-talk{left:50%;bottom:40px;transform:translateX(-50%);box-sizing:border-box;width:min(900px,calc(100vw - 24px));padding:26px 30px 12px;cursor:pointer;user-select:none;-webkit-user-select:none;
+.rpg-talk{left:50%;bottom:60px;transform:translateX(-50%);box-sizing:border-box;width:min(900px,calc(100vw - 24px));padding:26px 30px 12px;cursor:pointer;user-select:none;-webkit-user-select:none;
   border:1px solid rgba(210,173,98,.5);border-radius:2px;
   background:var(--ui-corners),radial-gradient(70% 90% at 50% 0%,rgba(214,178,105,.07),rgba(214,178,105,0) 70%),linear-gradient(180deg,rgba(30,28,28,.96),rgb(12,12,16) 46%,rgb(8,8,12));
   box-shadow:inset 0 1px 0 rgba(255,236,190,.08),inset 0 0 0 1px rgba(0,0,0,.6),0 16px 40px rgba(0,0,0,.6);animation:sys-talk-in .18s ease-out}
@@ -231,7 +246,7 @@ body .g3-btns .g3-btn:not(.sub){flex-basis:100%}
 @media (max-height:520px){
   .rpg-gear,body:not(.rpg-menu-on) .rpg-gear{top:8px;right:calc(12px + env(safe-area-inset-right));width:40px;height:40px}
   .rpg-gear-ico,body:not(.rpg-menu-on) .rpg-gear-ico{width:22px;height:22px}
-  body:not(.rpg-menu-on) .rpg-gear{opacity:.75}
+  body:not(.rpg-menu-on):not(.sys-modal-on) .rpg-gear{opacity:.75}
   /* 設定：2列（左：音量、右：操作と画面） */
   .rpg-settings{padding:6px}
   .rpg-set-box{width:min(800px,100%);padding:10px 18px 12px}
@@ -285,6 +300,11 @@ body .g3-btns .g3-btn:not(.sub){flex-basis:100%}
   .sys-new{height:18px;padding:1px 6px 0;font-size:10px;letter-spacing:.1em}
   .sys-btns{gap:8px;margin-top:12px}
   .sys-btns>.rpg-b-main{min-height:42px;font-size:15px}
+  .sys-btns>.rpg-b-sub{min-height:38px;padding:6px 14px;font-size:14px}
+  .sys-help{margin-top:8px}
+  .sys-help .ui-key{height:22px;min-width:22px;padding:0 6px;font-size:12px}
+  .sys-help-foot{margin-top:8px}
+  .sys-help-foot .rpg-b{min-width:160px;min-height:38px;font-size:14px}
   /* 会話 */
   body .rpg-talk{bottom:10px;padding:20px 18px 8px}
   body .rpg-talk-name{left:16px;height:26px;padding:0 14px;font-size:13px}

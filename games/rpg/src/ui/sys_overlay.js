@@ -2,12 +2,15 @@
 // shared/ui.js は凍結なので、その DOM には触らない：shared のパネルは CSS で見えなくし（body.sys-ovl-on）、
 // 同じ中身を自前のパネルで組み直して上に重ねる。自前のボタンは shared のボタンの click() を呼ぶだけなので、
 // 「つづける」「やり直す」「ハブへ戻る」の動きは shared・game.js のまま変わらない
-//   ポーズ：つづける／設定／タイトルへ／ハブへ戻る。タイトルへ・ハブへ戻るは確認をはさむ
+//   ポーズ：つづける／設定／操作説明／タイトルへ／ハブへ戻る。タイトルへ・ハブへ戻るは確認をはさむ
 //     （遊んでいる間は右上の「← タイトルへ」を出さない代わりにここへ置いた。押すと shared のリンク .g3-home を押す＝game.js の title()）
-//   リザルト：見出しを「ステージN クリア！」（大）と撃破の文（小）に分け、成績は「項目｜数字」の表。ベスト更新は NEW RECORD の札
+//     操作説明は、タイトルの「あそびかた」と同じ表（game.js の操作説明の文から ui/title_help.js が作った物）を、
+//     タイトルが出ている間に写しておいて出す（文は game.js の中にしか無いため）。写せていなければボタンを出さない
+//   リザルト：中身は ui/sys_result.js（大見出し＋副題・項目｜数字の表・NEW RECORD の札・数え上げ）
 // 見た目は ui/system.css（.sys-*）。DOM は開いている間だけ。遊んでいる間は body の子の出入りを見るだけで何もしない
 import { isPaused } from '/shared/ui.js';
 import { esc } from '../util.js';
+import { resultHtml, countUp } from './sys_result.js';
 
 const SP = '　'; // game.js が shared に渡す文の項目の区切り（全角の空白）
 /** 確認の文：[問い, 補足, 進むボタン] */
@@ -15,48 +18,6 @@ const ASK = {
   title: ['タイトルへ戻りますか？', 'いまのエリアの途中経過は失われます。', 'タイトルへ戻る'],
   hub: ['ハブへ戻りますか？', 'ゲームを終えて、ゲームの一覧へ戻ります。', 'ハブへ戻る'],
 };
-
-/** 成績の1項目を読む：「プレイ時間 12:34（ベスト更新！）」→ 数字の項目、「仲間：…」→ 文の項目。読めなければ null */
-function parseStat(s) {
-  const m = s.match(/^(\S+?)\s+(\d[\d:.,]*)\s*(.*)$/);
-  if (m) {
-    const rest = m[3].trim();
-    const isNew = /ベスト更新/.test(rest);
-    const best = !isNew && rest.match(/^（ベスト\s*(.+)）$/);
-    return { label: m[1], num: m[2], isNew, best: best ? best[1] : '', note: isNew || best ? '' : rest };
-  }
-  const t = s.match(/^([^：\s]{1,6})：(.+)$/);
-  return t ? { label: t[1], text: t[2] } : null;
-}
-
-/** リザルトの行 → { stats: 表の項目, notes: 説明の文 }。「。」で終わる行（やられた画面の「…からやり直す。」）と読めない行は文のまま */
-function parseLines(lines) {
-  const stats = [];
-  const notes = [];
-  for (const line of lines) {
-    if (!line) continue;
-    const items = /。$/.test(line) ? [] : line.split(SP).map((x) => x.trim()).filter(Boolean);
-    const parsed = items.map(parseStat);
-    if (parsed.length && parsed.every(Boolean)) stats.push(...parsed);
-    else notes.push(line);
-  }
-  return { stats, notes };
-}
-
-/** 「ステージ4 クリア！ 古竜エルドラードを打ち倒した！」→ ['ステージ4 クリア！', '古竜エルドラードを打ち倒した！'] */
-function splitTitle(t) {
-  const m = t.match(/^(.+?[！!])\s+(.+)$/);
-  return m ? [m[1], m[2]] : [t, ''];
-}
-
-function statHtml(st) {
-  if (st.text !== undefined) return `<div class="sys-st sys-st-text"><dt>${esc(st.label)}</dt><dd>${esc(st.text)}</dd></div>`;
-  const tag = st.isNew
-    ? '<em class="sys-new">New Record</em>'
-    : st.best ? `<em class="sys-best">ベスト<b class="ui-num">${esc(st.best)}</b></em>`
-      : st.note ? `<em class="sys-best">${esc(st.note)}</em>` : '';
-  return `<div class="sys-st${st.isNew ? ' is-new' : ''}"><dt>${esc(st.label)}</dt><dd>${tag}<b class="sys-st-v ui-num">${esc(st.num)}</b></dd></div>`;
-}
 
 /** ボタン1つ（shared のボタンの代わり。data-i＝shared のボタンの番号） */
 function proxyHtml(b, i, ask) {
@@ -80,11 +41,12 @@ function pauseInfoHtml(text) {
     ${notes.map((n) => `<p class="sys-pz-note">${esc(n)}</p>`).join('')}`;
 }
 
-function pauseHtml(title, info, btns, { touch, home }) {
-  // 自前の2つ（設定・タイトルへ）は「ハブへ戻る」の前に入れる
+function pauseHtml(title, info, btns, { touch, home, help }) {
+  // 自前のボタン（設定・操作説明・タイトルへ）は「ハブへ戻る」の前に入れる
   const list = btns.map((b, i) => proxyHtml(b, i, true));
   const hubAt = btns.findIndex((b) => /ハブ/.test(b.textContent));
   const extra = ['<button type="button" class="rpg-b rpg-b-sub" data-sys="settings">設定</button>'];
+  if (help) extra.push('<button type="button" class="rpg-b rpg-b-sub" data-sys="help">操作説明</button>');
   if (home) extra.push('<button type="button" class="rpg-b rpg-b-sub" data-sys="title">タイトルへ</button>');
   list.splice(hubAt < 0 ? list.length : hubAt, 0, ...extra);
   return `<div class="sys-panel sys-pause" role="dialog" aria-modal="true" aria-label="${esc(title)}">
@@ -97,22 +59,8 @@ function pauseHtml(title, info, btns, { touch, home }) {
       <p class="sys-ask-q"></p><p class="sys-ask-sub"></p>
       <div class="sys-row"><button type="button" class="rpg-b rpg-b-sub" data-sys="yes"></button><button type="button" class="rpg-b rpg-b-main" data-sys="no">やめる</button></div>
     </div>
-  </div>`;
-}
-
-function resultHtml(title, lines, btns) {
-  const [main, sub] = splitTitle(title);
-  const clear = /クリア/.test(main);
-  const { stats, notes } = parseLines(lines);
-  const mains = btns.map((b, i) => (b.classList.contains('sub') ? '' : proxyHtml(b, i, false))).join('');
-  const subs = btns.map((b, i) => (b.classList.contains('sub') ? proxyHtml(b, i, false) : '')).join('');
-  return `<div class="sys-panel sys-res ${clear ? 'sys-res-clear' : 'sys-res-down'}" role="dialog" aria-modal="true" aria-label="${esc(main)}">
-    <div class="sys-head"><span class="ui-over">${clear ? 'Stage Clear' : /やられ/.test(main) ? 'Defeated' : 'Result'}</span>
-      <h2 class="sys-ttl ui-title">${esc(main)}</h2>${sub ? `<p class="sys-sub">${esc(sub)}</p>` : ''}</div>
-    <div class="ui-rule"></div>
-    ${notes.map((n) => `<p class="sys-note">${esc(n)}</p>`).join('')}
-    ${stats.length ? `<dl class="sys-stats">${stats.map(statHtml).join('')}</dl>` : ''}
-    <div class="sys-btns">${mains}${subs ? `<div class="sys-row">${subs}</div>` : ''}</div>
+    ${help ? `<div class="sys-help">${help}
+      <div class="sys-help-foot"><button type="button" class="rpg-b rpg-b-main" data-sys="back">もどる</button>${touch ? '' : '<span class="sys-esc"><span class="ui-key">Esc</span>でもどる</span>'}</div></div>` : ''}
   </div>`;
 }
 
@@ -125,7 +73,8 @@ export function initSysOverlay({ openSettings, touch = false }) {
   if (started) return;
   started = true;
   const body = document.body;
-  let cur = null; // { src: shared の暗幕, root: 自前の層（扱わない暗幕なら null）, box, asking }
+  let cur = null; // { src: shared の暗幕, root: 自前の層（扱わない暗幕なら null）, mode: null | 'ask' | 'help', back() }
+  let helpHtml = ''; // タイトルの「あそびかた」の表（写し）
 
   function drop() {
     if (!cur) return;
@@ -133,8 +82,10 @@ export function initSysOverlay({ openSettings, touch = false }) {
     cur = null;
     body.classList.remove('sys-ovl-on');
   }
-  /** body の子が出入りしたとき：shared の暗幕が変わっていたら作り直す（自前の層を足したときにも呼ばれるが、同じ暗幕なら何もしない） */
+  /** body の子が出入りしたとき：タイトルの表を写す・shared の暗幕が変わっていたら作り直す（同じ暗幕なら何もしない） */
   function sync() {
+    const list = body.querySelector(':scope > .rpg-title .ttl-help-list');
+    if (list) helpHtml = list.outerHTML + (list.parentElement.querySelector(':scope > .ttl-help-notes')?.outerHTML || '');
     const ov = body.querySelector(':scope > .g3-overlay');
     if (cur && cur.src === ov) return;
     drop();
@@ -142,31 +93,43 @@ export function initSysOverlay({ openSettings, touch = false }) {
   }
 
   function build(ov) {
-    cur = { src: ov, root: null, box: null, asking: null };
+    cur = { src: ov, root: null, mode: null, back: null };
     const panel = ov.querySelector(':scope > .g3-panel');
     const h = panel?.querySelector(':scope > h2');
     if (!h) return; // タイトル（h1）など、ポーズ・リザルト以外は shared の見た目のまま
     const btns = [...panel.querySelectorAll(':scope > .g3-btns > .g3-btn')];
     const lines = [...panel.querySelectorAll(':scope > p')].map((p) => p.textContent.trim());
+    const paused = isPaused();
     const home = !!document.querySelector('.g3-home');
     const root = document.createElement('div');
     root.className = 'sys-ovl';
-    root.innerHTML = isPaused() ? pauseHtml(h.textContent.trim(), lines[0], btns, { touch, home }) : resultHtml(h.textContent.trim(), lines, btns);
+    root.innerHTML = paused
+      ? pauseHtml(h.textContent.trim(), lines[0], btns, { touch, home, help: helpHtml })
+      : resultHtml(h.textContent.trim(), lines, btns, (b, i) => proxyHtml(b, i, false));
     const box = root.firstElementChild;
+    const over = box.querySelector('.sys-head .ui-over');
+    const ttl = box.querySelector('.sys-ttl');
+    const head = [over.textContent, ttl.textContent];
+    /** 確認・操作説明に切り替える（from：戻ったときにフォーカスを返すボタン） */
+    const enter = (mode, from, focus) => {
+      cur.mode = mode;
+      box.classList.add(mode === 'ask' ? 'asking' : 'helping');
+      cur.back = () => {
+        cur.mode = null;
+        box.classList.remove('asking', 'helping');
+        over.textContent = head[0];
+        ttl.textContent = head[1];
+        from?.focus({ preventScroll: true });
+      };
+      box.querySelector(focus)?.focus({ preventScroll: true });
+    };
     const ask = (kind, fn, from) => {
       const [q, sub, yes] = ASK[kind];
       box.querySelector('.sys-ask-q').textContent = q;
       box.querySelector('.sys-ask-sub').textContent = sub;
       box.querySelector('[data-sys="yes"]').textContent = yes;
-      cur.asking = { fn, from };
-      box.classList.add('asking');
-      box.querySelector('[data-sys="no"]').focus({ preventScroll: true });
-    };
-    cur.unask = () => {
-      const from = cur?.asking?.from;
-      if (cur) cur.asking = null;
-      box.classList.remove('asking');
-      from?.focus({ preventScroll: true });
+      cur.yes = fn;
+      enter('ask', from, '[data-sys="no"]');
     };
     root.addEventListener('click', (e) => {
       const b = e.target.closest?.('button');
@@ -178,22 +141,26 @@ export function initSysOverlay({ openSettings, touch = false }) {
         if (b.dataset.ask) ask(b.dataset.ask, () => src.click(), b);
         else src.click(); // shared のボタン（閉じると暗幕が消えて、この層も sync で消える）
       } else if (act === 'settings') openSettings?.();
-      else if (act === 'title') ask('title', () => document.querySelector('.g3-home')?.click(), b); // game.js が拾って title()
-      else if (act === 'yes') cur?.asking?.fn();
-      else if (act === 'no') cur?.unask();
+      else if (act === 'help') {
+        over.textContent = 'How to Play';
+        ttl.textContent = '操作説明';
+        enter('help', b, '[data-sys="back"]');
+      } else if (act === 'title') ask('title', () => document.querySelector('.g3-home')?.click(), b); // game.js が拾って title()
+      else if (act === 'yes') cur?.yes?.();
+      else if (act === 'no' || act === 'back') cur?.back?.();
     });
     cur.root = root;
-    cur.box = box;
     body.appendChild(root);
     body.classList.add('sys-ovl-on');
     root.querySelector('[data-i]')?.focus({ preventScroll: true }); // shared と同じく、最初のボタンにフォーカス
+    if (!paused) countUp(box);
   }
 
-  // 確認の途中の Esc は確認だけを閉じる（ゲームの Esc＝ポーズを閉じるより先に受け取る）
+  // 確認・操作説明の途中の Esc は、それだけを閉じてメニューへ戻る（ゲームの Esc＝ポーズを閉じるより先に受け取る）
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'Escape' || !cur?.asking) return;
+    if (e.code !== 'Escape' || !cur?.mode) return;
     e.stopImmediatePropagation();
-    cur.unask();
+    cur.back?.();
   }, true);
   new MutationObserver(sync).observe(body, { childList: true });
   sync();
