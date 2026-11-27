@@ -35,8 +35,8 @@ export function createModalHost(game) {
   return host;
 }
 
-/** 会話の札がよける HUD（左下のスキル欄・右下の地図） */
-const AVOID = ['.rpg-skills', '.rpg-map'];
+/** 会話の札がよける HUD（左下のスキル欄・右下の地図。HUD 担当の新しいクラス名も見る。同じ要素を2回測っても結果は同じ） */
+const AVOID = ['.rpg-skills', '.rpg-map', '.hud-skills', '.hud-map'];
 const TALK_MAX = 900; // 札のいちばん広い幅
 const TALK_MIN = 520; // これより狭くなるなら、横に避けずに HUD の上へ持ち上げる
 

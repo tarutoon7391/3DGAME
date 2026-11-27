@@ -39,7 +39,7 @@ body.rpg-menu-on .g3-home{display:none}
 .rpg-settings *{box-sizing:border-box}
 /* パネル：黒鉄の地＋金の細い縁＋四隅の鉤（theme の .ui-plate と同じ作り）。内側にもう1本、弱い金の線 */
 .rpg-set-box,body .g3-panel{position:relative;border:1px solid rgba(210,173,98,.42);border-radius:2px;
-  background:var(--ui-corners),linear-gradient(180deg,rgba(35,32,31,.96),rgba(10,10,14,.97));
+  background:var(--ui-corners),radial-gradient(90% 55% at 50% 0%,rgba(214,178,105,.075),rgba(214,178,105,0) 70%),linear-gradient(180deg,rgba(35,32,31,.985),rgba(10,10,14,.99));
   box-shadow:inset 0 1px 0 rgba(255,236,190,.08),inset 0 0 0 1px rgba(0,0,0,.55),0 24px 60px rgba(0,0,0,.65);animation:sys-rise .2s ease-out}
 .rpg-set-box::before,body .g3-panel::before{content:"";position:absolute;inset:6px;border:1px solid rgba(210,173,98,.12);pointer-events:none}
 .rpg-set-box{width:min(560px,100%);max-height:100%;overflow:auto;padding:20px 30px 22px}
@@ -159,7 +159,7 @@ body:not(.rpg-touch-on) .g3-panel:not(:has(> p + p)) .g3-btns::after{content:"Es
 .rpg-modal{position:fixed;z-index:18;font-family:var(--f-ui);color:var(--ui-ink);-webkit-font-smoothing:antialiased}
 .rpg-talk{left:50%;bottom:28px;transform:translateX(-50%);box-sizing:border-box;width:min(900px,calc(100vw - 24px));padding:26px 30px 12px;cursor:pointer;user-select:none;-webkit-user-select:none;
   border:1px solid rgba(210,173,98,.5);border-radius:2px;
-  background:var(--ui-corners),linear-gradient(180deg,rgba(30,28,28,.96),rgb(12,12,16) 46%,rgb(8,8,12));
+  background:var(--ui-corners),radial-gradient(70% 90% at 50% 0%,rgba(214,178,105,.07),rgba(214,178,105,0) 70%),linear-gradient(180deg,rgba(30,28,28,.96),rgb(12,12,16) 46%,rgb(8,8,12));
   box-shadow:inset 0 1px 0 rgba(255,236,190,.08),inset 0 0 0 1px rgba(0,0,0,.6),0 16px 40px rgba(0,0,0,.6);animation:sys-talk-in .18s ease-out}
 .rpg-talk::before{content:"";position:absolute;inset:5px;border:1px solid rgba(210,173,98,.12);pointer-events:none}
 /* 名前の札（金）：上の縁にかかる */
@@ -177,8 +177,8 @@ body:not(.rpg-touch-on) .g3-panel:not(:has(> p + p)) .g3-btns::after{content:"Es
 .rpg-talk-how{letter-spacing:.06em}
 .rpg-talk-next i{width:0;height:0;margin-left:2px;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid var(--ui-gold-hi);animation:sys-next 1s ease-in-out infinite}
 
-/* ================= 保険のエラー表示（src/guard.js）：控えめに、左下のスキル欄より上 ================= */
-.rpg-errnote{position:fixed;left:12px;bottom:96px;z-index:45;max-width:min(560px,60vw);padding:7px 12px 7px 12px;box-sizing:border-box;
+/* ================= 保険のエラー表示（src/guard.js）：控えめに、左下のスキル欄（キーの札を含めて高さ約 120px）より上 ================= */
+.rpg-errnote{position:fixed;left:12px;bottom:184px;z-index:45;max-width:min(560px,60vw);padding:7px 12px 7px 12px;box-sizing:border-box;
   font:500 13px/1.45 var(--f-ui);color:var(--ui-ink);text-shadow:0 1px 2px #000;pointer-events:none;
   border:1px solid rgba(216,57,46,.4);border-left:3px solid var(--ui-red);border-radius:2px;
   background:linear-gradient(180deg,rgba(38,20,19,.92),rgba(14,10,12,.93));box-shadow:0 6px 16px rgba(0,0,0,.45)}
