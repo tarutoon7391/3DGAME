@@ -85,7 +85,7 @@
   transition:filter .12s,transform .06s,box-shadow .15s;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .rpg-b:hover,body .g3-btn:hover{filter:brightness(1.08);box-shadow:0 0 0 1px #20160a,inset 0 1px 0 rgba(255,252,236,.9),inset 0 -3px 8px rgba(96,60,16,.35),0 8px 22px rgba(0,0,0,.5),0 0 22px rgba(240,200,110,.38)}
 .rpg-b:active,body .g3-btn:active{transform:translateY(1px)}
-.rpg-b:focus-visible,body .g3-btn:focus-visible{outline:2px solid var(--ui-gold-hi);outline-offset:3px}
+.rpg-b:focus-visible,body .g3-btn:focus-visible{outline:1px solid rgba(244,223,162,.7);outline-offset:3px}
 .rpg-b[disabled],body .g3-btn[disabled]{filter:saturate(.15) brightness(.62);cursor:not-allowed;box-shadow:0 0 0 1px #000}
 .rpg-b small{font-size:12px;font-weight:500;letter-spacing:.06em;opacity:.85}
 .rpg-b-main::before,.rpg-b-main::after,.rpg-b-sub::before,.rpg-b-sub::after{content:"";position:absolute;top:50%;width:6px;height:6px;margin-top:-3px;background:currentColor;opacity:.6;transform:rotate(45deg);pointer-events:none}
