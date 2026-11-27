@@ -1,10 +1,12 @@
 // 設定（右上の ⚙ ボタン。タイトル・メニュー・遊んでいる間ずっと出ている）
 // 音量（全体・BGM・効果音）とミュート、視点の感度（マウス／タッチ）、画質（きれい／軽い）をまとめて変えられる。セーブの settings.opts に残す
-// 見た目は ui/system.css（黒鉄と古金。共通の部品は ui/theme.css）
+// 見た目は ui/system.css（黒鉄と古金。共通の部品は ui/theme.css）。開いている間は body.sys-set-on（帯・トーストを隠す）
+// ポーズ・リザルトの自前の表示（ui/sys_overlay.js）もここで1回だけ始める（ポーズの「設定」からこの画面を開く）
 import { initUI } from '/shared/ui.js';
 import { VIEW } from '../data/view.js';
 import { QUALITY, setQuality } from '../quality.js';
 import { guard } from '../guard.js';
+import { initSysOverlay } from './sys_overlay.js';
 
 // 画質（opts.quality）はここに入れない：「初期値に戻す」で画質は変えないため（Object.assign で上書きされず、そのまま残る）
 export const DEFAULT_OPTS = { master: 0.8, bgm: 0.7, se: 0.8, mute: false, sens: 1, touchSens: 1 };
@@ -104,9 +106,9 @@ export function createSettings({ settings, save, sound, touch, onOpen }) {
       <div class="rpg-set-body">
         <section class="rpg-set-grp">
           <h3 class="rpg-set-sec">音量</h3>
-          <label class="rpg-set-row rpg-set-mute"><span class="rpg-set-lbl">ミュート</span>
-            <span class="rpg-set-ctl"><button type="button" class="rpg-switch${opts.mute ? ' on' : ''}" data-act="mute" role="switch" aria-checked="${opts.mute}" aria-label="ミュート"><i></i></button>
-              <em>${opts.mute ? '消音中' : '鳴らす'}</em>${touch ? '' : `<span class="rpg-set-keyhint">${keyCap('M')}で切り替え</span>`}</span></label>
+          <label class="rpg-set-row rpg-set-mute"><span class="rpg-set-lbl">音を鳴らす</span>
+            <span class="rpg-set-ctl"><button type="button" class="rpg-switch${opts.mute ? '' : ' on'}" data-act="mute" role="switch" aria-checked="${!opts.mute}" aria-label="音を鳴らす"><i></i></button>
+              ${opts.mute ? '<em>消音中</em>' : ''}${touch ? '' : `<span class="rpg-set-keyhint">${keyCap('M')}で切り替え</span>`}</span></label>
           ${vol('master', '全体')}
           ${vol('bgm', 'BGM')}
           ${vol('se', '効果音')}
@@ -130,6 +132,7 @@ export function createSettings({ settings, save, sound, touch, onOpen }) {
     open = true;
     render();
     panel.hidden = false;
+    document.body.classList.add('sys-set-on');
     onOpen?.();
   }
   function hide() {
@@ -143,6 +146,7 @@ export function createSettings({ settings, save, sound, touch, onOpen }) {
     }
     open = false;
     panel.hidden = true;
+    document.body.classList.remove('sys-set-on');
   }
 
   gear.addEventListener('click', (e) => {
@@ -213,6 +217,7 @@ export function createSettings({ settings, save, sound, touch, onOpen }) {
   }, true);
 
   apply();
+  initSysOverlay({ openSettings: show, touch });
   return {
     isOpen: () => open,
     show,

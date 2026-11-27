@@ -1,5 +1,6 @@
 // 会話ウィンドウ（看板の文。自前の DOM モーダル）。開いている間はゲームが止まる
 // 見た目は ui/system.css（.rpg-talk）。画面下の真ん中に出し、左下のスキル欄・右下の地図とは重ならない幅にする
+// 開いている間は body.sys-modal-on（HUD を暗くし、帯・トースト・視点操作の案内を隠して、目を会話へ集める）
 import { esc } from '../util.js';
 
 /** モーダルの土台：開閉とキー入力の付け外し */
@@ -14,6 +15,7 @@ export function createModalHost(game) {
       el.className = 'rpg-modal ' + className;
       el.innerHTML = html;
       document.body.appendChild(el);
+      document.body.classList.add('sys-modal-on');
       keyFn = (e) => {
         if (e.repeat) return;
         onKey?.(e);
@@ -26,6 +28,7 @@ export function createModalHost(game) {
       if (!el) return;
       el.remove();
       el = null;
+      document.body.classList.remove('sys-modal-on');
       window.removeEventListener('keydown', keyFn);
       keyFn = null;
       if (!silent) game.onModalClose();
@@ -48,7 +51,7 @@ function fitTalk(el) {
   const W = window.innerWidth;
   const H = window.innerHeight;
   const cx = W / 2;
-  const gap = 18;
+  const gap = 32; // 左右の HUD との間（詰まって見えないように）
   let half = Math.min(TALK_MAX / 2, cx - 12);
   let lift = 0;
   for (const sel of AVOID) {
@@ -70,7 +73,8 @@ export function createDialog(game, host) {
       game.sound.se('talk');
       const last = i >= lines.length - 1;
       const tap = document.body.classList.contains('rpg-touch-on');
-      const how = tap ? '<span class="rpg-talk-how">タップで</span>' : '<span class="ui-key">F</span><span class="ui-key">Space</span>';
+      // キーの札は「F / Space」と区切る（並べるだけだと同時に押すように読める）
+      const how = tap ? '<span class="rpg-talk-how">タップで</span>' : '<span class="ui-key">F</span><span class="rpg-talk-or">/</span><span class="ui-key">Space</span>';
       const el = host.show('rpg-talk', `
         <div class="rpg-talk-name">${esc(name)}</div>
         <div class="rpg-talk-text">${esc(lines[i])}</div>
