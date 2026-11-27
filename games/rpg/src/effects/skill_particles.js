@@ -130,7 +130,7 @@ void main() {
     float fade = smoothstep(0.0, vC2.a, vK) * (1.0 - smoothstep(0.45, 1.0, vK));
     float d = smoothstep(0.05 + vK * 0.25, 0.75, t.g);
     a = d * fade * vA * ground;
-    smk = mix(vC2.rgb, vC1.rgb, pow(1.0 - vK, 5.0) * vC0.a);
+    smk = mix(vC2.rgb, vC1.rgb, pow(max(1.0 - vK, 0.0), 5.0) * vC0.a); // 底が負だと NaN
   } else if (vKind < 2.5) {
     // 火の粉：芯は熱い色、まわりはまん中の色。最後に消える
     float fade = 1.0 - smoothstep(0.55, 1.0, vK);

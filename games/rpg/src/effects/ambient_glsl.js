@@ -123,7 +123,7 @@ void main() {
     fade *= mix(1.0, mix(uBeamGain.x, uBeamGain.y, ambBeamLit(wp)), aYR.w);
   #endif
   float tw = 0.5 + 0.5 * sin(t * (1.1 + aLook.y * 2.3) + ph * 5.0);
-  fade *= 1.0 - aLook.z * (1.0 - (aLook.w > 5.5 && aLook.w < 6.5 ? pow(tw, 7.0) : tw * tw)); // きらめきは短く光る
+  fade *= 1.0 - aLook.z * (1.0 - (aLook.w > 5.5 && aLook.w < 6.5 ? pow(max(tw, 0.0), 7.0) : tw * tw)); // きらめきは短く光る（pow の底が誤差で負になると NaN なので 0 以上に）
   vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   // 近い粒は少し大きく柔らかく（ぼけ）、遠い粒は小さく（1.6px より小さくしないで薄くする）

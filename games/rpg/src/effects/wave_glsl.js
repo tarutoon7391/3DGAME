@@ -149,7 +149,7 @@ void main() {
   band *= mix(1.0, 0.35 + 0.9 * smoothstep(0.25, 0.75, nA.g * 0.7 + nB.r * 0.5), uStyle.x);
   // 残り火：内側に尾を引き、内側の端で 0 になる
   float tk = clamp(1.0 - behind / max(0.1, uAfter), 0.0, 1.0);
-  float tail = tk * tk * smoothstep(w * 0.8, -w * 0.3, d);
+  float tail = tk * tk * (1.0 - smoothstep(-w * 0.3, w * 0.8, d)); // 逆向きの smoothstep は仕様上未定義なので 1-smoothstep で書く
   float burn = smoothstep(0.3, 0.8, nA.r * 0.62 + nB.g * 0.55 - (1.0 - tk) * 0.22);
   // 放射の筋：周に約 48 本。外へ流れる（衝撃の勢い）
   float streak = texture2D(uNoise, vec2(vU * 12.0, vRad * 0.06 - uTime * 0.6)).r;
@@ -227,7 +227,8 @@ void main() {
   float l0 = floor(lv);
   float fr = lv - l0;
   float n0 = exp2(l0);
-  float y = vUv.y;
+  // 補間で 1 をわずかに超えると pow(負, n) が NaN になり、光のにじみ（W1）で四角く広がるので 0..1 に抑える
+  float y = clamp(vUv.y, 0.0, 1.0);
   float v = y * uLook.w;
   float t = uTime * uLook.y;
   vec3 col;

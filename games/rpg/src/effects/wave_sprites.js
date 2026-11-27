@@ -66,7 +66,7 @@ varying float vSeed;
 ${FOG_F}
 ${RAMP_F}
 void main() {
-  float y = vUv.y;
+  float y = clamp(vUv.y, 0.0, 1.0); // 補間で範囲を超えると pow が NaN になるので抑える
   float t = uTime * 1.5 + vSeed * 13.0;
   float n = texture2D(uNoise, vec2(vUv.x * 0.5 + vSeed * 3.7, y * 0.5 - t)).r * 0.6
           + texture2D(uNoise, vec2(vUv.x * 0.95 - vSeed * 2.1, y * 1.05 - t * 1.75)).g * 0.4;

@@ -38,7 +38,7 @@ void main() {
   float post = exp(-dg * 0.9);
   vec3 col;
   if (vW.w < 0.5) {
-    float y = vW.y;
+    float y = clamp(vW.y, 0.0, 1.0); // 補間で範囲を超えると pow(負, n) が NaN になるので抑える
     float u = x / 2.4 + vW.z * 7.3;
     float t = uTime * 1.15 + vW.z * 3.0;
     if (uFlame > 0.5) {
