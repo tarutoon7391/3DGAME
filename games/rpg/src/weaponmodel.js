@@ -32,7 +32,7 @@ import { gearMetal, trackMetal } from './materials/gear_tex.js';
 export const WEAPONS = { ...WEAPONS_A, ...WEAPONS_B, ...WEAPONS_C, ...WEAPONS_D, ...WEAPONS_E };
 
 const NAMED = {
-  g: 0x4e342e, w: 0x8d6e63, W: 0x6d4c41, d: 0x37474f, s: 0xb0bec5, au: 0xffc107,
+  g: 0x4e342e, w: 0x8d6e63, W: 0x6d4c41, d: 0x37474f, s: 0xb0bec5, au: 0xd4af37, // 金は少し落ち着いた真鍮寄りの色（鮮やかな山吹色は松明の照り返しで電球のように光る）
   wh: 0xeceff1, k: 0x212121, red: 0xc62828,
 };
 
@@ -58,7 +58,7 @@ const LOOKS = {
   s: { kind: 'gsteel', metal: 0.85, rough: 0.28, tint: 0x8a96a0, tintAmt: 0.25 },
   d: { kind: 'giron', metal: 0.7, rough: 0.46, tint: 0x5a3b26, tintAmt: 0.3 },
   // 金：磨きすぎ・明るすぎると、空を映した面や小さな玉の照り返しが光のにじみで電球のように光るので、少し粗く暗めの古い金にする
-  au: { kind: 'ggold', metal: 0.9, rough: 0.48, darken: 0.8, tint: 0x6b5020, tintAmt: 0.3 },
+  au: { kind: 'ggold', metal: 0.9, rough: 0.5, darken: 0.85, tint: 0x6b5020, tintAmt: 0.3 },
   g: { kind: 'ggrip', metal: 0, rough: 0.72, tint: 0x8d6e63, tintAmt: 0.3 },
   w: { kind: 'gwood', metal: 0, rough: 0.62, tint: 0x4a2f1c, tintAmt: 0.45 },
   W: { kind: 'gwood', metal: 0, rough: 0.58, tint: 0x2e1c10, tintAmt: 0.45 },
@@ -86,8 +86,9 @@ function lookFor(c, variant) {
   const metal = Math.max(0.7, base.metal);
   const rough = base.kind === 'gsteel' ? base.rough : 0.34;
   if (variant === 'edge') return { kind: 'gsteel', metal: Math.min(1, metal + 0.12), rough: rough * 0.45, lighten: 0.3 };
-  if (variant === 'fuller') return { kind: 'gsteel', metal, rough: Math.min(0.75, rough * 1.9), darken: 0.5, tint: 0x4a4038, tintAmt: 0.35 }; // 樋：くすんだ溝（汚れがたまる）
-  return { kind: 'gsteel', metal, rough: rough * 1.15, darken: 0.55, tint: 0x6f7a84, tintAmt: 0.25 };
+  if (variant === 'fuller') return { kind: 'gsteel', metal, rough: Math.min(0.75, rough * 1.9), darken: 0.58, tint: 0x4a4038, tintAmt: 0.35 }; // 樋：くすんだ溝（汚れがたまる）
+  // 平らな面：鋼の反射率（明るさ 0.7 くらい）より暗くしすぎない（環境マップの映り込みで明るさが決まる）
+  return { kind: 'gsteel', metal, rough: rough * 1.2, darken: 0.72, tint: 0x6f7a84, tintAmt: 0.25 };
 }
 
 /** 色の記号の画質 high での金属感 */

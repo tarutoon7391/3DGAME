@@ -110,8 +110,9 @@ function forearmGeo(kit) {
       tail.translate(...around(r + 0.003, 0.55, (y0 + y1) / 2));
       parts.strap.push(tail);
     }
-    // 袖（腕当ての後ろから、ひじの方へ）
-    parts.cloth.push(lathe([[0.058, 0.29, 0.066, 0.32, 0.0705, 0.38, 0.068, 0.44, 0.073, 0.5, 0.071, 0.56, 0.075, 0.64]], S(18), SX, 1));
+    // 袖（腕当ての後ろから、ひじの方へ）。肩（腕を振る中心）のあたりで、ひじのように丸く閉じる
+    // （長いと、振ったときに袖の端がカメラの前へ回りこんで大きく写る）
+    parts.cloth.push(lathe([[0.058, 0.29, 0.066, 0.32, 0.0705, 0.38, 0.068, 0.44, 0.066, 0.47, 0.058, 0.495, 0.04, 0.512, 0.0001, 0.52]], S(18), SX, 1));
   } else if (kit === 'leather') {
     // 革の腕当て（ひじ側の縁を折り返す）＋ベルト3本と鋲
     parts.plate.push(lathe([[0.0475, 0.02, 0.0505, 0.03, 0.0535, 0.15, 0.0568, 0.262]], S(20), SX, 1));
@@ -122,10 +123,10 @@ function forearmGeo(kit) {
     }
     // 内側の縫い目（鋲を細かく並べる）
     if (LOD) for (let y = 0.04; y < 0.25; y += 0.022) parts.trim.push(blob(0.0016, ...around(0.051 + y * 0.022, 0.12, y), 1, 1, 0.6, 6));
-    parts.cloth.push(lathe([[0.055, 0.27, 0.064, 0.3, 0.069, 0.36, 0.066, 0.42, 0.072, 0.5, 0.07, 0.56, 0.074, 0.64]], S(18), SX, 1));
+    parts.cloth.push(lathe([[0.055, 0.27, 0.064, 0.3, 0.069, 0.36, 0.066, 0.42, 0.065, 0.46, 0.057, 0.49, 0.039, 0.507, 0.0001, 0.515]], S(18), SX, 1));
   } else {
     // 布の袖（手首で絞り、ひじへ向かって広がる。しわの段）と金の縁取り
-    parts.cloth.push(lathe([[0.0475, 0.045, 0.058, 0.058, 0.066, 0.1, 0.0635, 0.15, 0.071, 0.21, 0.0685, 0.27, 0.0765, 0.36, 0.074, 0.45, 0.082, 0.64]], S(20), SX, 1));
+    parts.cloth.push(lathe([[0.0475, 0.045, 0.058, 0.058, 0.066, 0.1, 0.0635, 0.15, 0.071, 0.21, 0.0685, 0.27, 0.0765, 0.36, 0.0755, 0.44, 0.072, 0.475, 0.061, 0.5, 0.041, 0.517, 0.0001, 0.525]], S(20), SX, 1));
     parts.trim.push(band(0.0478, 0.0032, 0.042, 0.06));
     parts.trim.push(ring(0.0585, 0.0026, 0, Math.PI * 2, 0.06, S(8), S(28)).scale(SX, 1, 1));
   }
@@ -238,8 +239,11 @@ export function fitArm(A) {
   _w.set(d.fist.userData.gr + WRIST.x * HS, WRIST.y * HS, WRIST.z * HS).applyQuaternion(d.fist.quaternion).add(g.pos).applyQuaternion(_q).add(_p).add(A.hand.position);
   // 腕：手首から、ひじへ +Y、内側へ +X、上へ +Z。ひじの目安と「手首をまっすぐ伸ばした向き」を混ぜる
   // （ひじの目安だけだと腕がカメラの方へまっすぐ伸び、手の甲を隠す。まっすぐの向きへ寄せると腕が右下へ斜めに抜ける）
+  // 手首まっすぐの向きがひじの目安と大きく違う持ち方（槍を前へ構えたときなど）は寄せない（腕がカメラの方へ立ち上がるため）
   _h.set(0, 0, 1).applyQuaternion(d.fist.quaternion).applyQuaternion(_q);
-  _y.subVectors(ELBOW, _w).normalize().lerp(_h, WRIST_K).normalize();
+  _y.subVectors(ELBOW, _w).normalize();
+  const agree = Math.max(0, Math.min(1, (_h.dot(_y) - 0.55) / 0.3));
+  _y.lerp(_h, WRIST_K * agree * agree * (3 - 2 * agree)).normalize();
   _x.copy(IN).addScaledVector(_y, -IN.dot(_y)).normalize();
   _z.crossVectors(_x, _y);
   _m.makeBasis(_x, _y, _z);
