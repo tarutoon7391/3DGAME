@@ -1,9 +1,11 @@
-// 職業の選び直し（全滅したとき）。準備画面と同じロールごとのタブ（ui/jobgrid.js）で選ぶ
+// 職業の選び直し（全滅したとき）。ゲームの上に出る札で、準備画面と同じロールごとのタブ（ui/jobgrid.js）と 3D 表示（ui/preview.js）で選ぶ
 // 協力プレイでは準備画面と同じ職業の制限（data/partyrules.js）をかける
 // 協力プレイ（ready を渡す）：選んだら「準備OK」。全員そろうとホストが「再開」を押せる。時間制限はない
+// 見た目は ui/lobby.css（ボタンは shared の .g3-btn。theme.css で金のボタンになる）
 import { JOBS } from '../data/jobs.js';
-import { jobGridHtml, tabOf } from './jobgrid.js';
+import { jobGridParts, tabOf } from './jobgrid.js';
 import { pickBlock, partyProblem } from '../data/partyrules.js';
+import { createPreview } from './preview.js';
 import { esc } from '../util.js';
 
 /**
@@ -20,14 +22,17 @@ export function openJobPicker({ current, title = '職業を選び直す', second
   const el = document.createElement('div');
   el.className = 'rpg-lobby rpg-jobpick';
   document.body.appendChild(el);
+  const preview = createPreview({ shift: 0.2 });
 
   /** 協力プレイ：みんなの準備状態（準備OK の人は緑のチェック） */
   function readyHtml() {
     const list = ready.members();
     const n = list.filter((m) => m.ready).length;
-    return `<div class="rpg-room"><span class="rpg-small">準備OK ${n}/${list.length}</span>
-      <div class="rpg-members">${list.map((m) => `<span class="rpg-mem ${m.ready ? 'ready' : ''}"><b>${esc(m.name || '仲間')}</b>${m.me ? '（あなた）' : ''}
-        <span style="color:${JOBS[m.job]?.color || '#9fb1c2'}">${esc(JOBS[m.job]?.name || '')}</span>${m.ready ? '<i class="rpg-check">✔</i>' : ''}</span>`).join('')}</div></div>`;
+    return `<div class="rpg-room"><span class="rpg-small">準備OK <b class="ui-num">${n}/${list.length}</b></span>
+      <div class="rpg-members">${list.map((m) => `<div class="rpg-mem ${m.ready ? 'ready' : ''} ${m.me ? 'me' : ''}" style="--c:${JOBS[m.job]?.color || '#7f7667'}">
+        <span class="rpg-mem-name"><b>${esc(m.name || '仲間')}</b>${m.me ? '<em>あなた</em>' : ''}</span>
+        <span class="rpg-mem-job">${esc(JOBS[m.job]?.name || '')}</span>
+        ${m.ready ? '<i class="rpg-check" title="準備OK">✓</i>' : '<i class="rpg-wait" title="選択中"></i>'}</div>`).join('')}</div></div>`;
   }
   /** 協力プレイ：ほかの人の職業 */
   const others = () => (ready ? ready.members().filter((m) => !m.me).map((m) => m.job).filter(Boolean) : null);
@@ -49,15 +54,31 @@ export function openJobPicker({ current, title = '職業を選び直す', second
   function render() {
     const panel = el.querySelector('.rpg-lobby-panel');
     const keep = panel ? panel.scrollTop : 0;
-    el.innerHTML = `<div class="rpg-lobby-panel">
-      <h2>${esc(title)}</h2>
-      <p class="rpg-small">いまの職業：<b style="color:${JOBS[picked].color}">${esc(JOBS[picked].name)}</b>
-      ${seconds ? `　あと <b class="rpg-pick-left">${Math.ceil(left)}</b> 秒でやり直し（選ばなければ今の職業のまま）` : ''}</p>
+    const wrap = el.querySelector('.rpg-jobgrid-wrap');
+    const keepGrid = wrap ? wrap.scrollTop : 0;
+    const J = JOBS[picked];
+    const parts = jobGridParts(picked, tab, others());
+    el.innerHTML = `<div class="rpg-lobby-panel ui-plate">
+      <header class="rpg-jp-head">
+        <span class="ui-over">Choose Again</span>
+        <h2 class="ui-title">${esc(title)}</h2>
+        <p class="rpg-jp-now">いまの職業<b style="color:${J.color}">${esc(J.name)}</b>
+        ${seconds ? `<br>あと<b class="rpg-pick-left">${Math.ceil(left)}</b>秒でやり直し（選ばなければ今の職業のまま）` : ''}</p>
+      </header>
       ${ready ? readyHtml() : ''}
-      ${jobGridHtml(picked, tab, others())}
-      ${ready ? readyBtns() : seconds ? '' : '<div class="rpg-lobby-btns"><button type="button" class="g3-btn" data-act="ok">この職業でやり直す</button><button type="button" class="g3-btn sub" data-act="cancel">やめる</button></div>'}
+      <div class="rpg-jp-body">
+        <div class="rpg-jp-left">${parts.tabs}<div class="rpg-jobgrid-wrap">${parts.grid}</div>${parts.note}</div>
+        <div class="rpg-jp-right" style="--c:${J.color}">
+          <div class="rpg-pv-stage"><div class="rpg-pv-deco" aria-hidden="true"><i></i><i></i></div><div class="rpg-pv-slot"></div>${parts.head}</div>
+          <div class="rpg-jobsel-skills">${parts.skills}</div>
+        </div>
+      </div>
+      ${ready ? readyBtns() : seconds ? '' : '<div class="rpg-lobby-btns"><button type="button" class="g3-btn sub" data-act="cancel">やめる</button><button type="button" class="g3-btn" data-act="ok">この職業でやり直す</button></div>'}
     </div>`;
+    preview.setJob(picked);
+    preview.attach(el.querySelector('.rpg-pv-slot'));
     el.querySelector('.rpg-lobby-panel').scrollTop = keep;
+    el.querySelector('.rpg-jobgrid-wrap').scrollTop = keepGrid;
   }
 
   el.addEventListener('click', (e) => {
@@ -108,6 +129,7 @@ export function openJobPicker({ current, title = '職業を選び直す', second
     if (closed) return;
     closed = true;
     if (timer) clearInterval(timer);
+    preview.destroy();
     el.remove();
     onClose?.();
   }

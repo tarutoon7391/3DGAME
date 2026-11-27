@@ -1,209 +1,365 @@
-/* 職業選択（準備画面）・全滅時の職業の選び直し・チャットの見た目
-   作るのは ui/lobby.js・ui/jobgrid.js・ui/jobpick.js・ui/chat.js。共通の色や部品は ui/theme.css */
+/* =====================================================================
+   職業選択（準備画面）・全滅時の職業の選び直し・チャットの見た目
+   作るのは ui/lobby.js（＋lobby_side.js）・ui/jobgrid.js・ui/jobpick.js・ui/chat.js・ui/preview.js。共通の色や部品は ui/theme.css
+   デザインの言葉は「黒鉄と古金」（theme.css の先頭）。ここは遊んでいる間には出ない（チャットの欄を除く）
+   ===================================================================== */
 
-/* ---- レイドの準備画面（全滅時の選び直しの土台） ---- */
-.rpg-lobby{position:fixed;inset:0;z-index:20;background:#05070bcc;display:flex;align-items:center;justify-content:center;font-family:system-ui,"Segoe UI","Hiragino Sans","Yu Gothic UI",sans-serif;color:#f0f4f8;overflow:auto;padding:16px;box-sizing:border-box}
-.rpg-lobby-panel{background:#0d1424f2;border:1px solid #30363d;border-radius:14px;padding:12px 18px;width:min(1040px,100%);max-height:100%;overflow:auto;box-sizing:border-box}
-.rpg-lobby h2{margin:0 0 6px;color:#ffd54f;font-size:20px}
-.rpg-small{font-size:12px;color:#9fb1c2;line-height:1.6}
-.rpg-lobby-msg{color:#ffcc80}
-.rpg-lobby-row{margin:8px 0}
-.rpg-lobby input{background:#000a;border:1px solid #58a6ff88;color:#fff;border-radius:6px;padding:6px 8px;font-size:14px}
-.rpg-jobs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin:10px 0}
-.rpg-job{text-align:left;background:#0b0f16;border:2px solid #30363d;border-radius:10px;color:#dfe7ef;padding:8px 10px;cursor:pointer;display:flex;flex-direction:column;gap:3px;font-size:12px;line-height:1.45;font-family:inherit}
-.rpg-job b{font-size:16px;color:var(--c)}
-.rpg-job .role{color:#9fb1c2}
-.rpg-job em{font-style:normal;background:#ffd54f;color:#000;border-radius:3px;padding:0 4px;margin-right:4px;font-weight:bold}
-.rpg-job .trait{color:#ffe082}
-.rpg-job.sel{border-color:var(--c);box-shadow:0 0 12px var(--c);background:#141c2e}
-.rpg-lobby-btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.rpg-join{display:inline-flex;gap:6px;align-items:center}
-.rpg-room{background:#0b0f16;border:1px solid #30363d;border-radius:10px;padding:8px 12px;margin:8px 0}
-.rpg-room-code{font-size:26px;letter-spacing:.2em;color:#ffd54f}
-.rpg-members{margin:6px 0;padding-left:18px;line-height:1.8}
-/* ---- 全滅時の職業の選び直し（小さめのカード） ---- */
-.rpg-jobpick{z-index:25}
-/* ---- 職業のタブと小さなカード（スクロールしなくても収まる） ---- */
-.rpg-tabs{display:flex;gap:6px;margin:8px 0 6px}
-.rpg-tab{background:#0b0f16;border:1px solid #30363d;border-radius:8px;color:#9fb1c2;padding:5px 12px;cursor:pointer;font:inherit;font-size:12px}
-.rpg-tab b{color:#ffd54f;font-size:14px;margin-right:4px}
-.rpg-tab.on{border-color:#ffd54f;color:#fff;background:#1a2233}
-.rpg-jobgrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
-.rpg-jobc{background:#0b0f16;border:2px solid #30363d;border-radius:8px;color:#dfe7ef;padding:4px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;font:inherit;font-size:11px;line-height:1.3;min-width:0}
-.rpg-jobc b{color:var(--c);font-size:14px;white-space:nowrap}
-.rpg-jobc span{color:#9fb1c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.rpg-jobc.sel{border-color:var(--c);box-shadow:0 0 10px var(--c);background:#141c2e}
-.rpg-jobinfo{margin:6px 0;background:#0b0f16;border:1px solid var(--c);border-radius:10px;padding:6px 10px;font-size:12px;line-height:1.55}
-.rpg-jobinfo b{color:var(--c);font-size:15px}
-.rpg-jobinfo em{font-style:normal;background:#ffd54f;color:#000;border-radius:3px;padding:0 4px;margin-right:4px;font-weight:bold}
-.rpg-jobinfo .trait{color:#ffe082}
-@media (max-width:900px){.rpg-jobgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-/* ---- ルームの参加者（横並びの札）と準備完了のチェック ---- */
-.rpg-room .rpg-members{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0;padding:0;line-height:1.4}
-.rpg-mem{background:#141c2e;border:1px solid #30363d;border-radius:8px;padding:3px 8px;font-size:12px;display:inline-flex;gap:5px;align-items:center}
-.rpg-mem.ready{border-color:#69f0ae}
-.rpg-check{font-style:normal;color:#00e676;font-weight:bold;font-size:15px;text-shadow:0 0 6px #00e67688}
-.rpg-jobs-small{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
-.rpg-jobs-small .rpg-job{padding:6px 8px;font-size:11px}
-.rpg-jobs-small .rpg-job b{font-size:14px}
-@media (max-height:520px){
-  body .rpg-lobby{padding:6px}
-  body .rpg-lobby-panel{padding:8px 12px}
-  body .rpg-lobby h2{font-size:16px}
-  body .rpg-jobgrid{grid-template-columns:repeat(8,minmax(0,1fr))}
-  body .rpg-jobc{font-size:10px;padding:3px 4px}
-  body .rpg-jobc b{font-size:12px}
-  body .rpg-jobinfo{font-size:11px;line-height:1.4}
-  body .rpg-tab{padding:3px 8px;font-size:11px}
-  body .rpg-tab b{font-size:12px}
-  body .rpg-lobby .rpg-small{font-size:11px;line-height:1.4}
-}
+/* ================= 準備画面の骨組み：左に一覧・真ん中に 3D と説明・右に挑み方（1920x1080 でスクロールなし） ================= */
+.rpg-jobsel-view{position:relative;z-index:1;flex:1;min-height:0;display:flex;flex-direction:column}
+.rpg-jobsel-body{flex:1;min-height:0;width:100%;max-width:1880px;margin:0 auto;display:grid;
+  grid-template-columns:minmax(0,640px) minmax(0,1fr) minmax(300px,392px);gap:22px;padding:2px 30px 26px}
+.rpg-jobsel-rest{display:contents}
+.rpg-jobsel-left,.rpg-jobsel-mid,.rpg-jobsel-right{min-width:0;min-height:0}
+.rpg-small{font-size:13px;line-height:1.5;color:var(--ui-ink2)}
 
-/* ================= 職業選択 ================= */
-.rpg-jobsel-body{flex:1;min-height:0;display:grid;align-items:start;align-content:center;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:20px;padding:20px max(20px,calc((100vw - 1240px)/2))}
-.rpg-jobsel-left{display:flex;flex-direction:column;min-height:0;max-height:100%;background:var(--paper);box-shadow:0 0 0 3px var(--line),inset 0 0 0 3px var(--paper2),6px 6px 0 #0006;padding:12px 14px}
-.rpg-jobsel-right{display:flex;flex-direction:column;gap:16px;min-height:0;max-height:100%;overflow:auto;padding:3px 9px 9px 3px}
-.rpg-sec-title{font-weight:bold;font-size:15px;margin-bottom:8px}
-.rpg-jobgrid-wrap{flex:1;min-height:0;overflow:auto;padding:4px}
-.rpg-side-act{display:flex;flex-direction:column;gap:12px}
-.rpg-field{display:flex;align-items:center;gap:10px;font-weight:bold;font-size:14px}
-.rpg-scr input{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:#fffaf0;border:0;border-radius:0;padding:8px 10px;box-shadow:0 0 0 2px var(--line),inset 2px 2px 0 #d8c08c}
-.rpg-or{text-align:center;font-size:12px;color:#7a5a3a;margin-top:2px}
-.rpg-join{display:flex;gap:10px;align-items:stretch;min-width:0}
-.rpg-join input{width:0}
-.rpg-join .rpg-b{flex:none;padding:8px 18px}
-.rpg-lobby-msg{margin:0;background:#fff3c4;color:#7a3b00;font-weight:bold;padding:8px 12px;box-shadow:0 0 0 3px var(--line)}
-.rpg-room-head{font-weight:bold;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.rpg-scr .rpg-copy{font-size:13px;padding:4px 10px;min-height:32px;letter-spacing:0}
-.rpg-scr .rpg-room-code{font-size:26px;letter-spacing:.2em;color:#9a3b12}
-.rpg-scr .rpg-members{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0}
-.rpg-scr .rpg-small{color:#6b4a2a;font-size:12px;line-height:1.5}
+/* ---- 左：職業の一覧 ---- */
+.rpg-jobsel-left{display:flex;flex-direction:column;gap:12px;padding:16px 18px}
+.rpg-jobsel-lhead{display:grid;grid-template-columns:1fr auto;align-items:end;padding:0 2px}
+.rpg-jobsel-lhead .ui-over{grid-column:1;padding-left:0}
+.rpg-jobsel-lhead h3{grid-column:1;margin:2px 0 0;font:800 21px/1.25 var(--f-title);letter-spacing:.18em;color:var(--ui-ink);text-shadow:0 2px 3px #000}
+.rpg-count{grid-column:2;grid-row:1/3;font-size:13px;color:var(--ui-ink2);letter-spacing:.06em}
+.rpg-count b{font-size:20px;font-weight:600;color:var(--ui-gold-hi);margin:0 3px}
+.rpg-jobgrid-wrap{flex:1;min-height:0;overflow:auto;margin:-6px;padding:6px}
 
-/* 職業のタブ・カード・説明（職業選択と、遊んでいる途中の選び直しで共通） */
-.rpg-tabs{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
-.rpg-tab{flex:1 1 auto;justify-content:center;font:inherit;font-size:12px;cursor:pointer;border:0;border-radius:0;padding:6px 10px;color:var(--ink);background:var(--paper2);box-shadow:0 0 0 2px var(--line);display:flex;align-items:center;gap:6px}
-.rpg-tab b{font-size:15px;color:var(--brick-lo);margin:0}
-.rpg-tab.on{background:var(--brick);color:var(--cream);box-shadow:0 0 0 2px var(--line),inset 0 -3px 0 var(--brick-lo)}
-.rpg-tab.on b{color:var(--gold)}
-/* ロールのタブ：PC は名前、スマホは短い名前。色の帯はロールの色。協力プレイでは人数（満員は赤） */
-.rpg-tab{box-shadow:0 0 0 2px var(--line),inset 0 3px 0 var(--rc,transparent)}
-.rpg-tab.on{box-shadow:0 0 0 2px var(--line),inset 0 3px 0 var(--rc,transparent),inset 0 -3px 0 var(--brick-lo)}
+/* ロールのタブ：上にロールの色の細い帯。選択中は明るい地と金の下線。協力プレイでは人数（満員は赤） */
+.rpg-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.rpg-tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;height:54px;padding:7px 2px 6px;cursor:pointer;
+  font:700 14px/1.15 var(--f-ui);letter-spacing:.02em;color:var(--ui-ink2);text-shadow:0 1px 2px #000;white-space:nowrap;
+  border:1px solid rgba(210,173,98,.2);border-radius:2px;background:linear-gradient(180deg,rgba(36,33,34,.94),rgba(13,12,15,.94));
+  box-shadow:inset 0 1px 0 rgba(255,236,190,.05);transition:color .12s,border-color .12s,background .12s}
+.rpg-tab::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--rc,transparent);opacity:.8}
 .rpg-tab b{display:none}
-.rpg-tabs{flex-wrap:nowrap;gap:4px}
-.rpg-tab{flex:1 1 0;min-width:0;padding:6px 2px;gap:4px;font-size:11px;white-space:nowrap}
-.rpg-tab-n{font-size:11px;font-weight:700;padding:0 4px;background:rgba(0,0,0,.18)}
-.rpg-tab-n.full{background:#b71c1c;color:#fff}
-.rpg-jobc.off{opacity:.42;filter:grayscale(.8);cursor:not-allowed}
-.rpg-jobc.off span{color:#ffab91}
-.rpg-rule{margin-top:6px}
-body .rpg-jobgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-body .rpg-jobgrid .rpg-jobc{min-height:64px;justify-content:center}
-body .rpg-jobgrid .rpg-jobc b{font-size:15px}
-body .rpg-jobgrid .rpg-jobc span{font-size:12px}
-.rpg-jobc{font:inherit;cursor:pointer;border:0;border-radius:0;min-width:0;text-align:left;padding:7px 9px;display:flex;flex-direction:column;gap:2px;line-height:1.3;
-  background:var(--wood);color:var(--cream);box-shadow:0 0 0 2px var(--line),inset 3px 0 0 var(--c),inset 0 -3px 0 #0005}
-.rpg-jobc b{color:var(--cream);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rpg-jobc span{color:#d9c69b;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rpg-jobc:hover{background:var(--wood2)}
-.rpg-jobc.sel{background:var(--wood2);box-shadow:0 0 0 2px var(--line),0 0 0 4px var(--gold),inset 6px 0 0 var(--c)}
-.rpg-jobc.sel b{color:var(--gold)}
-.rpg-jobinfo{margin:0;background:var(--wood);color:var(--cream);box-shadow:0 0 0 3px var(--line),inset 0 4px 0 var(--c),6px 6px 0 #0006;padding:12px 14px;font-size:13px;line-height:1.6;display:flex;flex-direction:column;gap:3px}
-.rpg-jobinfo-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:4px}
-.rpg-jobinfo b{color:var(--c);font-size:20px;text-shadow:1px 1px 0 #000}
-.rpg-jobinfo .rpg-small{color:#d9c69b}
-.rpg-jobinfo em{font-style:normal;background:var(--gold);color:var(--line);padding:0 5px;margin-right:6px;font-weight:bold}
-.rpg-jobinfo .trait{color:#ffe08a;margin-top:2px}
-.rpg-mem{background:var(--paper2);color:var(--ink);box-shadow:0 0 0 2px var(--line);border:0;border-radius:0;padding:3px 8px;font-size:12px;display:inline-flex;gap:5px;align-items:center}
-.rpg-mem.ready{background:#d7f0b8}
-.rpg-mem span{text-shadow:1px 1px 0 var(--line)}
+.rpg-tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.rpg-tab-k{font:500 12px/1 var(--f-num);color:var(--ui-ink3);letter-spacing:.04em}
+.rpg-tab-n{font:700 12px/1 var(--f-num);color:var(--ui-ink);padding:2px 6px;background:rgba(0,0,0,.45);border:1px solid rgba(210,173,98,.25)}
+.rpg-tab-n.full{color:#fff;background:var(--ui-red);border-color:var(--ui-red-hi)}
+.rpg-tab:hover{color:var(--ui-ink);border-color:rgba(210,173,98,.48)}
+.rpg-tab.on{color:var(--ui-gold-hi);border-color:rgba(244,223,162,.62);
+  background:linear-gradient(180deg,rgba(92,78,56,.96),rgba(40,34,28,.96));box-shadow:inset 0 1px 0 rgba(255,236,190,.16),0 4px 12px rgba(0,0,0,.4)}
+.rpg-tab.on::before{opacity:1}
+.rpg-tab.on::after{content:"";position:absolute;left:8%;right:8%;bottom:-1px;height:3px;background:linear-gradient(90deg,transparent,var(--ui-gold-hi) 25%,var(--ui-gold-hi) 75%,transparent);box-shadow:0 0 8px rgba(244,223,162,.6)}
+.rpg-tab.on .rpg-tab-k{color:var(--ui-gold)}
 
-/* 遊んでいる途中の職業の選び直し（ui/jobpick.js） */
-.rpg-lobby.rpg-jobpick{background:#1a0e06b3;font-family:var(--ui-font)}
-.rpg-jobpick .rpg-lobby-panel{background:var(--paper);color:var(--ink);border:0;border-radius:0;box-shadow:0 0 0 3px var(--line),inset 0 0 0 3px var(--paper2),8px 8px 0 #0007;padding:14px 18px}
-.rpg-jobpick h2{color:var(--ink)}
-.rpg-jobpick .rpg-small{color:#6b4a2a}
-.rpg-jobpick .rpg-jobinfo{margin-top:10px}
-.rpg-jobpick .rpg-lobby-btns{margin-top:12px}
+/* 職業の札：黒鉄の地、左に職業の色の帯。選択中は金の縁と光・少し明るい地。選べない職業は暗くして理由を出す */
+.rpg-jobgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:68px;gap:8px;align-content:start}
+.rpg-jobsel .rpg-jobgrid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:74px}
+.rpg-jobc{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;min-width:0;padding:8px 12px 8px 17px;cursor:pointer;text-align:left;
+  font:inherit;color:var(--ui-ink);border:1px solid rgba(210,173,98,.17);border-radius:2px;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--c) 15%,transparent),transparent 46%),linear-gradient(180deg,rgba(33,31,33,.95),rgba(12,12,15,.95));
+  box-shadow:inset 0 1px 0 rgba(255,236,190,.05),0 3px 8px rgba(0,0,0,.35);transition:border-color .12s,background .12s,box-shadow .12s}
+.rpg-jobc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c);box-shadow:0 0 10px color-mix(in srgb,var(--c) 55%,transparent)}
+.rpg-jobc b{max-width:100%;font-size:17px;font-weight:700;letter-spacing:.05em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #000}
+.rpg-jobc span{max-width:100%;font-size:13px;line-height:1.35;color:var(--ui-ink2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.rpg-jobc:hover{border-color:rgba(210,173,98,.52);background:linear-gradient(90deg,color-mix(in srgb,var(--c) 22%,transparent),transparent 55%),linear-gradient(180deg,rgba(46,42,42,.96),rgba(18,17,20,.96))}
+.rpg-jobc:focus-visible{outline:2px solid var(--ui-gold-hi);outline-offset:2px}
+.rpg-jobc.sel{border-color:var(--ui-gold-hi);
+  background:linear-gradient(90deg,color-mix(in srgb,var(--c) 28%,transparent),transparent 62%),linear-gradient(180deg,rgba(78,67,50,.97),rgba(36,31,26,.97));
+  box-shadow:0 0 0 1px rgba(0,0,0,.85),0 0 18px rgba(244,223,162,.42),inset 0 0 22px rgba(244,223,162,.12),inset 0 1px 0 rgba(255,246,220,.25)}
+.rpg-jobc.sel b{color:var(--ui-gold-hi)}
+.rpg-jobc.sel span{color:var(--ui-ink)}
+.rpg-jobc.sel::after{content:"";position:absolute;right:9px;top:9px;width:7px;height:7px;background:var(--ui-gold-hi);transform:rotate(45deg);box-shadow:0 0 8px var(--ui-gold)}
+.rpg-jobc.off{cursor:not-allowed;filter:grayscale(.85) brightness(.62);border-color:rgba(216,57,46,.3)}
+.rpg-jobc.off span{color:var(--ui-red-hi);font-weight:600}
+.rpg-jobc-x{display:inline-block;width:9px;height:9px;margin-right:5px;vertical-align:-1px;
+  background:linear-gradient(45deg,transparent 42%,currentColor 42%,currentColor 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,currentColor 42%,currentColor 58%,transparent 58%)}
 
-/* ================= スマホ（横持ち・高さが低い）の職業選択 ================= */
+/* ロールの一言と協力プレイの制限 */
+.rpg-rolenote{display:flex;align-items:baseline;gap:14px;padding:10px 14px;font-size:14px;line-height:1.5;color:var(--ui-ink2);
+  border-left:3px solid var(--rc);background:linear-gradient(90deg,color-mix(in srgb,var(--rc) 12%,transparent),rgba(0,0,0,.2) 60%,transparent)}
+.rpg-rolenote b{flex:none;color:var(--ui-ink);letter-spacing:.1em}
+.rpg-rule{font-size:13px;line-height:1.5;color:var(--ui-ink3);padding:0 2px}
+
+/* ---- 真ん中：3D の舞台と説明 ---- */
+.rpg-jobsel-mid{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.rpg-jobsel-mid::after,.rpg-jp-right::after{content:"";position:absolute;inset:0;z-index:4;background:var(--ui-corners);pointer-events:none}
+.rpg-pv-stage{position:relative;flex:none;height:min(600px,56vh);overflow:hidden;border-bottom:1px solid var(--ui-line-weak);
+  background:radial-gradient(30% 50% at 70% 42%,color-mix(in srgb,var(--c) 24%,transparent),transparent 75%),
+    radial-gradient(60% 30% at 70% 100%,rgba(0,0,0,.6),transparent 75%),
+    linear-gradient(180deg,rgba(26,22,30,.55),rgba(6,6,9,.7) 70%,rgba(4,4,6,.85))}
+.rpg-pv-stage::before{content:"";position:absolute;left:0;right:0;top:0;height:42%;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,236,190,.05),transparent)}
+.rpg-pv-deco{position:absolute;inset:0;z-index:0;pointer-events:none}
+.rpg-pv-deco i{position:absolute;left:70%;top:46%;width:340px;height:340px;margin:-170px 0 0 -170px;transform:rotate(45deg);
+  border:1px solid rgba(210,173,98,.2);box-shadow:inset 0 0 40px rgba(210,173,98,.05)}
+.rpg-pv-deco i+i{width:250px;height:250px;margin:-125px 0 0 -125px;border-color:color-mix(in srgb,var(--c) 34%,transparent)}
+.rpg-pv{position:absolute;inset:0;z-index:1;cursor:grab;touch-action:pan-y}
+.rpg-pv:active{cursor:grabbing}
+.rpg-pv.off{display:none}
+.rpg-pv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+/* 舞台に重ねる職業名・ロール・ステータス（左） */
+.rpg-jh{position:absolute;z-index:2;left:30px;top:24px;bottom:26px;width:min(280px,38%);display:flex;flex-direction:column;align-items:flex-start;pointer-events:none}
+.rpg-jh-no{padding-left:0}
+.rpg-jh-name{margin:8px 0 10px;font-size:50px;font-weight:900;letter-spacing:.12em;line-height:1.12;white-space:nowrap}
+.rpg-jh-role{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:15px;color:var(--ui-ink);text-shadow:0 1px 3px #000}
+.rpg-rolechip{font-style:normal;font-size:13px;font-weight:700;letter-spacing:.1em;padding:3px 10px 3px 9px;color:#fff;text-shadow:0 1px 2px #000;
+  border-left:3px solid var(--rc);background:linear-gradient(90deg,color-mix(in srgb,var(--rc) 42%,transparent),color-mix(in srgb,var(--rc) 8%,transparent))}
+.rpg-jh-trait{display:none;margin:16px 0 0;padding:2px 0 2px 12px;font-size:14px;line-height:1.65;color:#f1dda6;text-shadow:0 1px 3px #000;border-left:2px solid var(--ui-gold)}
+.rpg-jh-trait span{display:block;margin-bottom:2px;font-size:12px;font-weight:700;letter-spacing:.2em;color:var(--ui-gold)}
+.rpg-jobsel .rpg-jh-trait{display:block}
+.rpg-jobsel .rpg-trait{display:none}
+.rpg-stats{margin:auto 0 0;width:100%;display:flex;flex-direction:column;gap:9px;padding:14px 0 0;border-top:1px solid var(--ui-line-weak)}
+.rpg-stats>div{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center}
+.rpg-stats dt{font-size:13px;color:var(--ui-ink2);letter-spacing:.08em;text-shadow:0 1px 2px #000}
+.rpg-stats dd{margin:0;display:flex;align-items:center;gap:10px}
+.rpg-stats b{min-width:38px;font-size:19px;font-weight:600;color:var(--ui-ink);text-shadow:0 1px 2px #000}
+.rpg-bar{position:relative;flex:1;max-width:160px;height:7px;background:rgba(0,0,0,.65);box-shadow:0 0 0 1px rgba(210,173,98,.28)}
+.rpg-bar>i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--ui-hp-lo),var(--ui-hp) 70%,var(--ui-hp-hi))}
+.rpg-bar.sp>i{background:linear-gradient(90deg,var(--ui-gold-lo),var(--ui-gold) 70%,var(--ui-gold-hi))}
+.rpg-atype{font-size:13px;font-weight:700;letter-spacing:.1em;padding:2px 10px;color:var(--ui-gold-hi);border:1px solid var(--ui-line);background:rgba(0,0,0,.45)}
+.rpg-atype.shot{color:var(--ui-sh-hi);border-color:rgba(108,191,238,.5)}
+
+/* 技と特性 */
+.rpg-jobsel-skills{flex:1;min-height:0;overflow:auto;padding:18px 26px 20px}
+.rpg-sklist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:11px}
+.rpg-sk{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;align-items:start}
+.rpg-sk .ui-key{width:30px;height:30px;font-size:15px}
+.rpg-sk b{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;letter-spacing:.05em;color:var(--ui-ink);line-height:1.35}
+.rpg-sk p{margin:2px 0 0;font-size:14px;line-height:1.55;color:var(--ui-ink2);text-wrap:pretty}
+.rpg-sk em{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.12em;padding:1px 6px;color:#2a1d02;background:linear-gradient(180deg,#fff0a0,#e7b53e)}
+.rpg-sk.ult .ui-key{background:linear-gradient(180deg,#fff6bf,#f0c040);box-shadow:0 2px 0 #7a5410,0 0 0 1px #1b140a,0 0 12px rgba(255,224,102,.55)}
+.rpg-sk.ult b{color:var(--ui-buff)}
+.rpg-trait{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;margin-top:14px;padding-top:13px;border-top:1px solid var(--ui-line-weak)}
+.rpg-trait span{font-size:12px;font-weight:700;letter-spacing:.14em;padding:3px 8px;color:var(--ui-gold-hi);border:1px solid var(--ui-line);background:rgba(210,173,98,.08)}
+.rpg-trait p{margin:0;font-size:14px;line-height:1.6;color:#f1dda6}
+
+/* ---- 右：挑むステージと挑み方／ルームの中 ---- */
+.rpg-jobsel-right{display:flex;flex-direction:column;gap:14px;overflow:auto}
+.rpg-side-act{display:flex;flex-direction:column;gap:12px}
+.rpg-jobsel-body:not(.in-room) .rpg-side-act{flex:1;min-height:0}
+.rpg-dest{position:relative;flex:1;min-height:150px;margin:0 0 4px;overflow:hidden;border:1px solid rgba(210,173,98,.42);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.6),0 6px 18px rgba(0,0,0,.45)}
+.rpg-dest-art{position:absolute;inset:0}
+.rpg-dest-art canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.rpg-dest::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 40px rgba(0,0,0,.6);
+  background:linear-gradient(180deg,rgba(0,0,0,.35),transparent 24%)}
+.rpg-dest figcaption{position:absolute;left:0;right:0;bottom:0;z-index:1;display:flex;flex-direction:column;gap:3px;padding:48px 18px 16px;
+  background:linear-gradient(180deg,transparent,rgba(5,5,8,.76) 34%,rgba(5,5,8,.94))}
+.rpg-dest .ui-over{padding-left:0;font-size:11px}
+.rpg-dest-label{margin-top:4px;font-size:13px;font-weight:700;letter-spacing:.24em;color:var(--ui-gold)}
+.rpg-dest-name{font:800 28px/1.25 var(--f-title);letter-spacing:.16em;color:var(--ui-ink);text-shadow:0 2px 4px #000}
+.rpg-dest-desc{margin-top:4px;font-size:14px;line-height:1.6;color:var(--ui-ink2);text-wrap:balance}
+.rpg-dest-tag{position:absolute;right:12px;top:12px;z-index:1;font-style:normal;font-size:13px;font-weight:700;letter-spacing:.08em;line-height:1;
+  padding:7px 10px;color:var(--ui-gold-hi);background:rgba(5,5,8,.75);border:1px solid var(--ui-line)}
+.rpg-field{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+.rpg-field>span{font-size:14px;font-weight:700;letter-spacing:.14em;color:var(--ui-ink2)}
+.rpg-scr .rpg-field input,.rpg-scr .rpg-join input{width:100%;min-width:0}
+.rpg-b.rpg-go-solo{min-height:60px;font-size:19px;letter-spacing:.2em}
+.rpg-or{display:flex;align-items:center;gap:12px;margin:2px 0;font-size:13px;letter-spacing:.08em;color:var(--ui-ink2)}
+.rpg-or::before,.rpg-or::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--ui-line))}
+.rpg-or::after{background:linear-gradient(90deg,var(--ui-line),transparent)}
+.rpg-join{display:flex;gap:8px;align-items:stretch;min-width:0}
+.rpg-join .rpg-b{flex:none;min-height:44px;padding:8px 22px}
+.rpg-lobby-msg{margin:0;padding:10px 14px 10px 16px;font-size:14px;line-height:1.5;color:#ffe3b4;text-shadow:0 1px 2px #000;
+  border:1px solid rgba(231,181,62,.5);border-left:3px solid var(--ui-st);background:linear-gradient(90deg,rgba(116,70,20,.62),rgba(36,24,12,.78))}
+
+/* ルームの中：合言葉・人数・参加者・ボタン */
+.rpg-roomp{flex:none}
+.rpg-room-head{display:flex;flex-direction:column;gap:2px}
+.rpg-room-head .ui-over{padding-left:0}
+.rpg-room-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.rpg-room-code{font:700 44px/1.1 var(--f-num);letter-spacing:.24em;color:var(--ui-gold-hi);text-shadow:0 0 18px rgba(244,223,162,.35),0 2px 2px #000;user-select:all;-webkit-user-select:all}
+.rpg-b.rpg-copy{flex-direction:row;gap:7px;flex:none;min-height:36px;padding:5px 12px;font-size:13px;letter-spacing:.06em}
+.rpg-copy svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5}
+.rpg-copy.done{color:var(--ui-hp-hi);border-color:rgba(69,193,126,.6)}
+.rpg-room-hint{font-size:13px;color:var(--ui-ink3)}
+.rpg-room-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.rpg-room-stats>span{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 4px 8px;background:rgba(0,0,0,.4);border:1px solid var(--ui-line-weak)}
+.rpg-room-stats i{font-style:normal;font-size:12px;letter-spacing:.06em;color:var(--ui-ink2)}
+.rpg-room-stats b{font-size:23px;font-weight:600;line-height:1;color:var(--ui-ink)}
+.rpg-room-stats small{font-size:14px;color:var(--ui-ink3);margin:0 1px}
+.rpg-room-stats .all b{color:var(--ui-hp-hi)}
+.rpg-members{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.rpg-mem{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:8px;row-gap:1px;align-items:center;min-height:50px;padding:6px 9px 6px 14px;
+  border:1px solid rgba(210,173,98,.2);background:linear-gradient(90deg,color-mix(in srgb,var(--c) 15%,transparent),transparent 62%),rgba(10,10,13,.78)}
+.rpg-mem::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
+.rpg-mem.me{border-color:rgba(210,173,98,.5)}
+.rpg-mem.ready{border-color:rgba(69,193,126,.62)}
+.rpg-mem-name{grid-column:1;display:flex;align-items:center;gap:5px;min-width:0;font-size:14px;color:var(--ui-ink);text-shadow:0 1px 2px #000}
+.rpg-mem-name b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpg-mem-name em{flex:none;font-style:normal;font-size:11px;font-weight:700;padding:1px 5px;color:#1e1608;background:var(--ui-gold);text-shadow:none}
+.rpg-mem-job{grid-column:1;font-size:13px;font-weight:700;color:var(--c);text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpg-host{flex:none;display:inline-flex;width:17px;height:12px}
+.rpg-host svg{width:100%;height:100%;fill:var(--ui-gold-hi);stroke:#5a3f12;stroke-width:.8}
+.rpg-check,.rpg-wait{grid-column:2;grid-row:1/3;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-style:normal}
+.rpg-check{font-size:14px;font-weight:900;color:#06200f;background:radial-gradient(circle at 40% 35%,var(--ui-hp-hi),var(--ui-hp) 60%,var(--ui-hp-lo));box-shadow:0 0 8px rgba(69,193,126,.6)}
+.rpg-wait{border:1px dashed rgba(185,173,151,.55)}
+.rpg-room-btns{display:flex;flex-direction:column;gap:10px}
+.rpg-room-wait{padding:10px;font-size:14px;line-height:1.5;text-align:center;color:var(--ui-ink2);border:1px dashed var(--ui-line-weak)}
+
+/* ================= チャット（ui/chat.js）：準備画面の欄と、遊んでいる間の左の発言・入力欄 ================= */
+.rpg-chat-line{font-size:14px;line-height:1.5;word-break:break-all;color:var(--ui-ink)}
+.rpg-chat-line b{margin-right:8px;text-shadow:0 1px 2px #000}
+.rpg-chat-quick{display:flex;flex-wrap:wrap;gap:5px}
+.rpg-chat-quick button{font:500 13px/1.2 var(--f-ui);cursor:pointer;padding:5px 9px;color:var(--ui-ink2);border:1px solid rgba(210,173,98,.28);border-radius:2px;
+  background:linear-gradient(180deg,rgba(38,35,36,.92),rgba(16,15,18,.92));text-shadow:0 1px 2px #000;touch-action:manipulation}
+.rpg-chat-quick button:hover{color:var(--ui-gold-hi);border-color:rgba(210,173,98,.6)}
+.rpg-chat-quick button:active{transform:translateY(1px)}
+/* 準備画面 */
+.rpg-chat-lobby{display:flex;flex-direction:column;gap:10px;flex:1;min-height:250px}
+.rpg-chat-head{display:flex;align-items:baseline;gap:10px}
+.rpg-chat-head .ui-over{padding-left:0}
+.rpg-chat-head b{font:800 17px/1.2 var(--f-title);letter-spacing:.18em;color:var(--ui-ink);text-shadow:0 2px 3px #000}
+.rpg-chat-lobby .rpg-chat-log{flex:1;min-height:70px;overflow:auto;padding:8px 12px;background:rgba(0,0,0,.45);border:1px solid var(--ui-line-weak);box-shadow:inset 0 2px 10px rgba(0,0,0,.6)}
+.rpg-chat-lobby .rpg-chat-line.mine{color:var(--ui-gold-hi)}
+.rpg-chat-empty{font-size:13px;color:var(--ui-ink3)}
+.rpg-chat-form{display:flex;gap:8px}
+.rpg-chat-form input{flex:1;min-width:0}
+.rpg-chat-form .rpg-b{flex:none;min-height:42px;padding:6px 18px}
+/* 遊んでいる間（重い CSS は使わない：backdrop-filter・大きな filter なし） */
+.rpg-chat-game{position:fixed;left:12px;bottom:200px;z-index:25;width:min(400px,46vw);font-family:var(--f-ui);color:var(--ui-ink);pointer-events:none}
+.rpg-chat-game .rpg-chat-log{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.rpg-chat-game .rpg-chat-line{max-width:100%;padding:4px 12px 4px 9px;text-shadow:0 1px 2px #000;
+  border-left:2px solid var(--ui-gold);background:linear-gradient(90deg,rgba(8,8,11,.84),rgba(8,8,11,.6))}
+.rpg-chat-game .rpg-chat-line.mine{border-left-color:var(--ui-gold-hi);color:#fff3d2}
+.rpg-chat-game.open .rpg-chat-log{max-height:40vh;overflow:auto;pointer-events:auto}
+.rpg-chat-bar{pointer-events:auto;margin-top:8px;display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid rgba(210,173,98,.42);border-radius:2px;
+  background:var(--ui-corners),linear-gradient(180deg,rgba(32,29,29,.94),rgba(10,10,14,.95));box-shadow:0 8px 22px rgba(0,0,0,.5)}
+.rpg-chat-bar[hidden]{display:none}
+.rpg-chat-row{display:flex;gap:6px}
+.rpg-chat-row input{flex:1;min-width:0}
+.rpg-chat-row .rpg-b{flex:none;min-height:40px;padding:6px 16px;font-size:14px}
+.rpg-chat-row .rpg-chat-x{padding:6px 12px}
+.rpg-chat-hint{display:none}
+.rpg-chat-btn{position:fixed;top:64px;right:12px;z-index:26;width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;
+  color:var(--ui-gold-hi);border:1px solid rgba(210,173,98,.55);border-radius:2px;background:linear-gradient(180deg,rgba(38,35,36,.9),rgba(12,12,15,.9));box-shadow:0 0 0 1px rgba(0,0,0,.7),0 4px 12px rgba(0,0,0,.45);
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.rpg-chat-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.rpg-chat-btn[hidden]{display:none}
+
+/* ================= 全滅時の職業の選び直し（ui/jobpick.js）：ゲームの上に出る札 ================= */
+.rpg-lobby{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;box-sizing:border-box;
+  font-family:var(--f-ui);color:var(--ui-ink);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;
+  background:radial-gradient(120% 90% at 50% 45%,rgba(6,6,9,.6),rgba(2,2,4,.9))}
+.rpg-lobby *{box-sizing:border-box}
+.rpg-jobpick{z-index:25}
+.rpg-lobby-panel{width:min(1480px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:20px 26px 22px}
+.rpg-jp-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:4px 20px;padding-bottom:12px;position:relative}
+.rpg-jp-head::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,var(--ui-line),var(--ui-gold-hi) 30%,var(--ui-line) 70%,transparent)}
+.rpg-jp-head .ui-over{grid-column:1;padding-left:0}
+.rpg-jp-head h2{grid-column:1;margin:0;font-size:30px}
+.rpg-jp-now{grid-column:2;grid-row:1/3;margin:0;font-size:14px;color:var(--ui-ink2);text-align:right}
+.rpg-jp-now b{font-size:17px;margin-left:4px;text-shadow:0 1px 2px #000}
+.rpg-jp-now .rpg-pick-left{font:600 20px/1 var(--f-num);color:var(--ui-gold-hi);margin:0 3px}
+.rpg-jp-body{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:18px;min-height:0}
+.rpg-jp-left{display:flex;flex-direction:column;gap:12px;min-width:0}
+.rpg-jp-right{position:relative;display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid rgba(210,173,98,.3);background:linear-gradient(180deg,rgba(20,18,22,.7),rgba(8,8,11,.8))}
+.rpg-jp-right .rpg-pv-stage{height:330px}
+.rpg-jp-right .rpg-jh{left:24px;top:18px;bottom:18px}
+.rpg-jp-right .rpg-jh-name{font-size:40px;margin:4px 0 8px}
+.rpg-jp-right .rpg-stats{gap:7px;padding-top:10px}
+.rpg-jp-right .rpg-jobsel-skills{padding:14px 20px 16px}
+.rpg-jobpick .rpg-room{display:flex;align-items:center;gap:14px;padding:10px 14px;border:1px solid var(--ui-line-weak);background:rgba(0,0,0,.35)}
+.rpg-jobpick .rpg-room .rpg-members{flex:1;display:flex;flex-wrap:wrap;gap:6px}
+.rpg-jobpick .rpg-room .rpg-mem{min-width:170px}
+.rpg-lobby-btns{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
+.rpg-lobby-btns .rpg-small{margin-right:auto}
+.rpg-lobby-btns .g3-btn{min-width:220px}
+
+/* ================= スマホ（横持ち・高さが低い）：左に一覧、右に説明とボタン（3D 表示は出さない） ================= */
 @media (max-height:520px){
-  /* 職業：左に職業の一覧、右に説明とボタン */
-  .rpg-jobsel-body{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;padding:10px 12px;align-items:stretch;align-content:stretch}
-  .rpg-jobsel-left{padding:8px 10px}
-  .rpg-sec-title{display:none}
-  .rpg-tabs{gap:4px;margin-bottom:6px;flex-wrap:nowrap}
-  .rpg-tab{padding:4px 0}
+  .rpg-jobsel-body{grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:10px;padding:2px 10px 8px}
+  .rpg-jobsel-rest{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;overflow:hidden}
+  .rpg-jobsel-body.in-room .rpg-jobsel-rest{overflow:auto}
+  .rpg-jobsel-left{padding:7px 8px;gap:6px}
+  .rpg-jobsel-lhead,.rpg-rolenote,.rpg-rule{display:none}
+  .rpg-jobgrid-wrap{margin:-3px;padding:3px}
+  .rpg-tabs{gap:3px}
+  .rpg-tab{height:36px;padding:5px 1px 3px;gap:2px;font-size:12px}
   .rpg-tab span{display:none}
-  .rpg-tab b{display:inline;font-size:12px}
-  .rpg-tab{flex-direction:column;gap:1px;line-height:1.1;padding:3px 0}
-  .rpg-tab-n{font-size:9px;padding:0 2px}
-  .rpg-rule{display:none}
-  body .rpg-scr .rpg-jobgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-  body .rpg-scr .rpg-jobgrid .rpg-jobc{min-height:44px;padding:3px 6px}
-  body .rpg-scr .rpg-jobc b{font-size:12px}
-  body .rpg-scr .rpg-jobc span{font-size:9px}
-  /* 右：説明はスクロール、ボタンはいつも見える所に */
-  .rpg-jobsel-right{gap:10px;overflow:hidden;padding:3px 6px 6px 3px}
-  .rpg-jobinfo{flex:1;min-height:0;overflow:auto;font-size:11px;line-height:1.45;padding:8px 10px}
-  .rpg-jobinfo b{font-size:15px}
-  .rpg-side-act{flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+  .rpg-tab b{display:block}
+  .rpg-tab-k{font-size:10px}
+  .rpg-tab-n{font-size:10px;padding:1px 3px}
+  .rpg-jobgrid,.rpg-jobsel .rpg-jobgrid{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:46px;gap:5px}
+  .rpg-jobc{gap:1px;padding:4px 6px 4px 10px}
+  .rpg-jobc::before{width:3px}
+  .rpg-jobc b{font-size:13px;letter-spacing:.02em}
+  .rpg-jobc span{font-size:11px;line-height:1.25;-webkit-line-clamp:1}
+  .rpg-jobc.sel::after{right:5px;top:5px;width:5px;height:5px}
+  /* 右：職業の説明（スクロール）＋ボタン */
+  .rpg-jobsel-mid{flex:1;min-height:0}
+  .rpg-jobsel-body.in-room .rpg-jobsel-mid{flex:none}
+  .rpg-pv-stage{flex:none;height:auto;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 14%,transparent),transparent);border-bottom:1px solid var(--ui-line-weak)}
+  .rpg-pv-stage::before,.rpg-pv,.rpg-pv-deco{display:none}
+  .rpg-jh{position:static;width:auto;padding:7px 10px 8px}
+  .rpg-jh-no{display:none}
+  .rpg-jh-name{margin:0 0 4px;font-size:22px;letter-spacing:.08em}
+  .rpg-jh-role{font-size:12px;gap:4px 8px}
+  .rpg-rolechip{font-size:11px;padding:1px 6px}
+  .rpg-stats{flex-direction:row;flex-wrap:wrap;gap:3px 12px;margin-top:6px;padding-top:6px}
+  .rpg-stats>div{display:flex;gap:6px}
+  .rpg-stats dt{font-size:11px}
+  .rpg-stats b{min-width:0;font-size:14px}
+  .rpg-bar{display:none}
+  .rpg-atype{font-size:11px;padding:0 6px}
+  .rpg-jobsel-skills{padding:7px 10px 8px}
+  .rpg-jobsel .rpg-jh-trait{display:none}
+  .rpg-jobsel .rpg-trait{display:grid}
+  .rpg-jobsel-body.in-room .rpg-jobsel-skills{overflow:visible}
+  .rpg-sklist{gap:6px}
+  .rpg-sk{grid-template-columns:22px minmax(0,1fr);gap:7px}
+  .rpg-sk .ui-key{width:22px;height:22px;font-size:12px;min-width:22px}
+  .rpg-sk b{font-size:12px}
+  .rpg-sk p{font-size:12px;line-height:1.4}
+  .rpg-sk em{font-size:10px;padding:0 4px}
+  .rpg-trait{margin-top:7px;padding-top:7px;gap:7px}
+  .rpg-trait span{font-size:10px;padding:1px 5px}
+  .rpg-trait p{font-size:12px;line-height:1.45}
+  .rpg-jobsel-right{flex:none;overflow:visible;gap:8px}
+  .rpg-dest{display:none}
+  .rpg-side-act{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:8px}
   .rpg-side-act>*{grid-column:span 2}
   .rpg-side-act .rpg-or{display:none}
   .rpg-side-act [data-act="create"]{grid-column:span 1}
-  .rpg-side-act .rpg-join{grid-column:span 1;gap:6px}
-  .rpg-join .rpg-b{padding:4px 10px}
-  .rpg-field{font-size:12px}
+  .rpg-side-act .rpg-join{grid-column:span 1;gap:4px}
+  .rpg-field{gap:8px}
+  .rpg-field>span{font-size:12px}
   .rpg-scr input{font-size:16px;padding:4px 8px}
-  .rpg-scr .rpg-room-code{font-size:20px}
-}
-/* PC でも幅が狭いとき */
-@media (max-width:760px) and (min-height:521px){
-  .rpg-jobsel-body{grid-template-columns:1fr;overflow:auto}
-}
-
-/* ================= チャット（ui/chat.js） ================= */
-.rpg-chat-line{font-size:13px;line-height:1.45;word-break:break-all}
-.rpg-chat-line b{margin-right:6px;text-shadow:1px 1px 0 #0008}
-.rpg-chat-quick{display:flex;flex-wrap:wrap;gap:5px}
-.rpg-chat-quick button{font:inherit;font-size:12px;cursor:pointer;border:0;border-radius:0;padding:4px 8px;background:var(--paper2);color:var(--ink);box-shadow:0 0 0 2px var(--line)}
-.rpg-chat-quick button:active{transform:translateY(1px)}
-/* 準備画面 */
-.rpg-chat-lobby{display:flex;flex-direction:column;gap:8px}
-.rpg-chat-head{font-weight:bold;font-size:14px}
-.rpg-chat-lobby .rpg-chat-log{height:120px;overflow:auto;background:var(--wood);color:var(--cream);padding:6px 8px;box-shadow:inset 0 0 0 2px var(--line)}
-.rpg-chat-lobby .rpg-chat-line.mine{color:#fff3c4}
-.rpg-chat-empty{color:#bfae8a;font-size:12px}
-.rpg-chat-form{display:flex;gap:8px}
-.rpg-chat-form .rpg-b{flex:none;min-height:36px;padding:4px 14px}
-/* 遊んでいる間 */
-.rpg-chat-game{position:fixed;left:12px;bottom:200px;z-index:25;width:min(380px,46vw);font-family:var(--ui-font);pointer-events:none}
-.rpg-chat-game .rpg-chat-log{display:flex;flex-direction:column;gap:3px}
-.rpg-chat-game .rpg-chat-line{color:#fff;background:#1a0e06a6;padding:3px 8px;width:fit-content;max-width:100%;text-shadow:1px 1px 0 #000}
-.rpg-chat-game.open .rpg-chat-log{max-height:40vh;overflow:auto}
-.rpg-chat-bar{pointer-events:auto;margin-top:8px;display:flex;flex-direction:column;gap:6px;background:#1a0e06d9;padding:8px;box-shadow:0 0 0 2px var(--line)}
-.rpg-chat-bar[hidden]{display:none}
-.rpg-chat-row{display:flex;gap:6px}
-.rpg-chat-row input{flex:1;min-width:0;font:inherit;font-size:16px;padding:6px 8px;border:0;border-radius:0;background:#fffaf0;color:var(--ink)}
-.rpg-chat-row button{font:inherit;font-weight:bold;border:0;border-radius:0;padding:6px 12px;background:var(--grass);color:var(--cream);box-shadow:inset 0 -3px 0 var(--grass-lo);cursor:pointer}
-.rpg-chat-row .rpg-chat-x{background:var(--brick);box-shadow:inset 0 -3px 0 var(--brick-lo)}
-.rpg-chat-btn[hidden]{display:none}
-.rpg-chat-hint{margin-top:4px;font-size:11px;color:#fff;opacity:.55;text-shadow:1px 1px 0 #000}
-.rpg-chat-game.open .rpg-chat-row .rpg-chat-x{background:var(--brick);box-shadow:inset 0 -3px 0 var(--brick-lo)}
-.rpg-chat-btn[hidden]{display:none}
-.rpg-chat-hint{display:none}
-.rpg-chat-btn{z-index:26;font-family:var(--ui-font);pointer-events:auto;position:fixed;top:60px;right:12px;width:44px;height:44px;font-size:22px;border:0;border-radius:0;background:#1a0e06b3;box-shadow:0 0 0 2px var(--line);cursor:pointer}
-@media (max-height:520px){
-  /* スマホ：発言は下の真ん中（スティックとボタンの間）、入力は上の真ん中 */
+  .rpg-b.rpg-go-solo{min-height:40px;font-size:15px}
+  .rpg-join .rpg-b{min-height:36px;padding:4px 10px}
+  .rpg-side-act [data-act="create"]{min-height:36px;padding:4px 10px}
+  .rpg-lobby-msg{font-size:12px;padding:6px 10px}
+  .rpg-room-code{font-size:26px}
+  .rpg-room-hint{display:none}
+  .rpg-room-stats b{font-size:17px}
+  .rpg-mem{min-height:40px;padding:4px 6px 4px 10px}
+  .rpg-mem-name,.rpg-mem-job{font-size:12px}
+  .rpg-room-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .rpg-room-btns>*:last-child{grid-column:span 2}
+  .rpg-room-btns .rpg-b{min-height:38px;font-size:13px;padding:4px 10px}
+  .rpg-chat-lobby{min-height:0;flex:none;padding:8px}
+  .rpg-chat-lobby .rpg-chat-log{flex:none;height:72px}
+  .rpg-chat-quick button{font-size:12px;padding:3px 6px}
+  .rpg-chat-line{font-size:12px}
+  /* 遊んでいる間のチャット：発言は下の真ん中（スティックとボタンの間）、入力は上の真ん中 */
   .rpg-chat-game{bottom:10px;left:50%;transform:translateX(-50%);width:min(300px,34vw)}
   .rpg-chat-game .rpg-chat-log{align-items:center}
   .rpg-chat-game.open{bottom:auto;top:8px;width:min(480px,56vw)}
   .rpg-chat-game.open .rpg-chat-log{align-items:flex-start;max-height:22vh}
-  .rpg-chat-line{font-size:11px}
-  .rpg-chat-btn{top:8px;right:auto;left:calc(50% - 160px);width:40px;height:40px;font-size:20px}
-  /* 準備画面：チャットがあるときは右の欄ごとスクロール */
-  .rpg-jobsel-right:has(.rpg-chat-lobby){overflow:auto}
-  .rpg-jobsel-right:has(.rpg-chat-lobby) .rpg-jobinfo{flex:none;overflow:visible}
-  .rpg-chat-lobby .rpg-chat-log{height:64px}
-  .rpg-chat-lobby .rpg-chat-quick button{font-size:11px;padding:3px 6px}
+  .rpg-chat-btn{top:8px;right:auto;left:calc(50% - 160px);width:40px;height:40px}
+  .rpg-chat-row .rpg-b{min-height:36px}
+  /* 全滅時の選び直し */
+  .rpg-lobby{padding:6px}
+  .rpg-lobby-panel{padding:8px 12px;gap:8px}
+  .rpg-jp-head{padding-bottom:6px}
+  .rpg-jp-head .ui-over{display:none}
+  .rpg-jp-head h2{font-size:18px}
+  .rpg-jp-now{font-size:12px}
+  .rpg-jp-body{grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:8px}
+  .rpg-jp-right .rpg-pv-stage{height:auto}
+  .rpg-jp-right .rpg-jh{padding:7px 10px 8px}
+  .rpg-jp-right .rpg-jh-name{font-size:20px;margin:0 0 4px}
+  .rpg-jp-right .rpg-jobsel-skills{padding:7px 10px 8px}
+  .rpg-lobby-btns .g3-btn{min-width:0}
 }
-@media (min-height:521px){.rpg-chat-btn{top:64px}}
+/* PC でも幅が狭いとき：一覧の札は3列、説明と右の欄は下へ */
+@media (max-width:1500px) and (min-height:521px){
+  .rpg-jobsel-body{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) minmax(280px,.62fr);gap:16px;padding:2px 18px 18px}
+  .rpg-jobsel .rpg-jobgrid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:70px}
+  .rpg-jh-name{font-size:40px}
+}
+@media (max-width:900px) and (min-height:521px){
+  .rpg-jobsel-body{grid-template-columns:1fr;overflow:auto}
+  .rpg-jobsel-rest{display:flex;flex-direction:column;gap:16px}
+  .rpg-jp-body{grid-template-columns:1fr}
+}

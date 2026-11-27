@@ -1,8 +1,9 @@
 // 協力プレイのチャット（ルームの準備画面と、遊んでいる間の両方で使う）
 // ・同じルーム（net）の間は同じチャット。発言の記録もそのまま引き継ぐ
 // ・準備画面：右の欄に記録・入力欄・定型文を置く（mountLobby）
-// ・遊んでいる間：左に最近の発言が出て、しばらくすると薄くなる。PC は Enter、スマホは 💬 で入力（mountGame）
+// ・遊んでいる間：左に最近の発言が出て、しばらくすると薄くなる。PC は Enter、スマホは吹き出しのボタンで入力（mountGame）
 // メッセージは net の 'chat'（{ name, text, color }）。自分の発言は自分の画面にもすぐ出す
+// 見た目は ui/lobby.css（黒鉄と古金。遊んでいる間の欄は軽い CSS だけ）
 import { esc } from '../util.js';
 
 const MAX_LEN = 60; // 1回の発言の長さ
@@ -71,6 +72,9 @@ function createChat(net, who) {
   return c;
 }
 
+/** 吹き出しの形（スマホのチャットのボタン） */
+const BUBBLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9l-4.5 3.5v-3.5H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><path d="M7.5 10.5h9M7.5 13h6"/></svg>';
+
 const line = (m) => `<div class="rpg-chat-line${m.mine ? ' mine' : ''}"><b style="color:${m.color}">${esc(m.name)}</b>${esc(m.text)}</div>`;
 
 /** 定型文のボタン */
@@ -83,9 +87,9 @@ const quickHtml = () => `<div class="rpg-chat-quick">${QUICK.map((q) => `<button
 export function mountLobby(chat) {
   const el = document.createElement('div');
   el.className = 'rpg-chat-lobby rpg-sheet';
-  el.innerHTML = `<div class="rpg-chat-head">チャット</div>
+  el.innerHTML = `<div class="rpg-chat-head"><span class="ui-over">Chat</span><b>チャット</b></div>
     <div class="rpg-chat-log"></div>
-    <form class="rpg-chat-form"><input class="rpg-chat-in" maxlength="${MAX_LEN}" placeholder="メッセージ（Enter で送信）" enterkeyhint="send"><button type="submit" class="rpg-b rpg-b-sub">送信</button></form>
+    <form class="rpg-chat-form"><input class="rpg-chat-in" maxlength="${MAX_LEN}" placeholder="メッセージ（Enter で送信）" enterkeyhint="send" autocomplete="off"><button type="submit" class="rpg-b rpg-b-sub no-orn">送信</button></form>
     ${quickHtml()}`;
   const logEl = el.querySelector('.rpg-chat-log');
   const input = el.querySelector('.rpg-chat-in');
@@ -128,16 +132,16 @@ export function mountGame(chat, { touch, onOpen, onClose }) {
   const root = document.createElement('div');
   root.className = 'rpg-chat-game';
   root.innerHTML = `<div class="rpg-chat-log"></div>
-    <form class="rpg-chat-bar" hidden>${quickHtml()}<div class="rpg-chat-row"><input class="rpg-chat-in" maxlength="${MAX_LEN}" placeholder="メッセージ（Enter で送信・Esc でやめる）" enterkeyhint="send"><button type="submit">送信</button>${touch ? '<button type="button" class="rpg-chat-x" data-x>✕</button>' : ''}</div></form>
+    <form class="rpg-chat-bar" hidden>${quickHtml()}<div class="rpg-chat-row"><input class="rpg-chat-in ui-input" maxlength="${MAX_LEN}" placeholder="メッセージ（Enter で送信・Esc でやめる）" enterkeyhint="send" autocomplete="off"><button type="submit" class="rpg-b rpg-b-sub no-orn">送信</button>${touch ? '<button type="button" class="rpg-b rpg-b-plain no-orn rpg-chat-x" data-x aria-label="閉じる">✕</button>' : ''}</div></form>
     ${touch ? '' : '<div class="rpg-chat-hint">Enter：チャット</div>'}`;
   document.body.appendChild(root);
-  // スマホの 💬（root は位置をずらしているので、ボタンは body に直接置く）
+  // スマホの吹き出しのボタン（root は位置をずらしているので、ボタンは body に直接置く。絵文字ではなく SVG で描く）
   const btn = touch ? document.createElement('button') : null;
   if (btn) {
     btn.type = 'button';
     btn.className = 'rpg-chat-btn';
     btn.setAttribute('aria-label', 'チャット');
-    btn.textContent = '💬';
+    btn.innerHTML = BUBBLE;
     btn.addEventListener('click', () => (opened ? close() : open()));
     document.body.appendChild(btn);
   }
@@ -145,11 +149,15 @@ export function mountGame(chat, { touch, onOpen, onClose }) {
   const bar = root.querySelector('.rpg-chat-bar');
   const input = root.querySelector('.rpg-chat-in');
   let opened = false;
+  let shown = ''; // いま出している HTML（同じなら DOM を触らない）
   const draw = () => {
     const now = performance.now();
     // 入力中は最近の8件を全部、そうでなければ新しい発言だけ
     const list = opened ? chat.log.slice(-8) : chat.log.filter((m) => now - m.at < SHOW_SEC * 1000).slice(-5);
-    logEl.innerHTML = list.map((m) => line(m).replace('class="rpg-chat-line', `style="opacity:${opened ? 1 : Math.min(1, (SHOW_SEC * 1000 - (now - m.at)) / 1500).toFixed(2)}" class="rpg-chat-line`)).join('');
+    const html = list.map((m) => line(m).replace('class="rpg-chat-line', `style="opacity:${opened ? 1 : Math.min(1, (SHOW_SEC * 1000 - (now - m.at)) / 1500).toFixed(2)}" class="rpg-chat-line`)).join('');
+    if (html === shown) return;
+    shown = html;
+    logEl.innerHTML = html;
   };
   const unwatch = chat.watch(draw);
   function open() {

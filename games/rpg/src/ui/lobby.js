@@ -1,13 +1,17 @@
-// 職業選択（タイトル → ステージ選択 → ここ）：左に職業の一覧、右に説明と「ひとりで挑む」／ルームを作る・合言葉で参加
-// ルームの中では参加者・職業・準備完了の一覧を見せ、全員が「準備完了」を押すとホストが「出発！」できる
+// 職業選択（タイトル → ステージ選択 → ここ）：左に職業の一覧、真ん中に選んだ職業の 3D 表示と説明、
+// 右に挑むステージ・なまえ・「ひとりで挑む」／ルームを作る・合言葉で参加
+// ルームの中では右に合言葉・参加者・準備完了の一覧とチャットを出す。全員が「準備完了」を押すとホストが「出発！」できる
 // 職業はロールごとのタブに分けて（ui/jobgrid.js）並べる。ルームでは職業の制限（data/partyrules.js）をかける。ステージ1 はひとり用（multi=false）なのでルームは出さない
+// 見た目は ui/lobby.css。背景の絵は ui/art.js、3D 表示は ui/preview.js、右の欄の HTML は ui/lobby_side.js
 import { createNet } from '/shared/net.js';
-import { JOBS, MAX_RAID_PLAYERS, RAID_SCALE } from '../data/jobs.js';
+import { JOBS, MAX_RAID_PLAYERS } from '../data/jobs.js';
+import { courseOf } from '../data/areas.js';
 import { jobGridParts, tabOf } from './jobgrid.js';
 import { pickBlock, partyProblem } from '../data/partyrules.js';
-import { fillPixelText } from './menu.js';
 import { headerHtml } from './common.js';
-import { installTextures } from './pixelart.js';
+import { backdropEl, sceneCanvas, copyCanvas, themeOfArea, THEMES } from './art.js';
+import { createPreview } from './preview.js';
+import { soloSideHtml, roomSideHtml } from './lobby_side.js';
 import { esc } from '../util.js';
 import { getChat, mountLobby } from './chat.js';
 
@@ -33,12 +37,17 @@ export function openLobby({ settings, save, onSolo, onStart, onBack, area = 'cas
   let msg = '';
   let chat = null; // ルームのチャット（ui/chat.js）
   let chatView = null;
+  let bgTheme = null; // いま敷いている背景の絵
+  let destArt = null; // 右の欄のステージの絵（描き直しのたびに入れ直す）
 
-  installTextures();
   const el = document.createElement('div');
   el.className = 'rpg-scr rpg-jobsel';
+  const view = document.createElement('div'); // 描き直す中身（背景の絵は描き直さない）
+  view.className = 'rpg-jobsel-view';
+  el.appendChild(view);
   document.body.appendChild(el);
   document.body.classList.add('rpg-menu-on');
+  const preview = createPreview({ shift: 0.2 }); // 3D のキャラ（左に名前とステータスを重ねるので右へずらす）
 
   const allReady = () => !!net?.room && net.players.every((p) => info.get(p.id)?.ready);
   /** ルームのほかの人の職業（まだ届いていない人は数えない） */
@@ -60,62 +69,60 @@ export function openLobby({ settings, save, onSolo, onStart, onBack, area = 'cas
     msg = `このルームは「${heading}」です。ステージをホストに合わせました`;
   }
 
+  /** 背景の絵（画面の最初の子）。ステージが変わったら差し替える */
+  function syncBackdrop() {
+    const th = themeOfArea(area);
+    if (th === bgTheme) return;
+    bgTheme = th;
+    destArt = null;
+    const bg = backdropEl(th);
+    if (el.firstChild?.classList?.contains('rpg-bg')) el.firstChild.replaceWith(bg);
+    else el.prepend(bg);
+  }
+
   function render() {
     if (closed) return;
     const inRoom = net?.room;
-    // 職業欄・説明・右の欄はスクロール位置を残して描き直す
-    const keep = [...el.querySelectorAll('[data-keep]')].map((n) => n.scrollTop);
+    syncBackdrop();
+    // 職業欄・説明・右の欄はスクロール位置を残して描き直す。合言葉の入力も残す
+    const keep = [...view.querySelectorAll('[data-keep]')].map((n) => n.scrollTop);
+    const code = view.querySelector('.rpg-code')?.value || '';
     const parts = jobGridParts(job, tab, othersJobs());
-    let side;
-    if (!inRoom) {
-      side = `<div class="rpg-sheet rpg-side-act">
-          <label class="rpg-field">なまえ<input class="rpg-name" maxlength="12" value="${esc(name)}"></label>
-          <button type="button" class="rpg-b rpg-b-main" data-act="solo">ひとりで挑む</button>
-          ${multi ? `<div class="rpg-or">— みんなで挑む（最大${MAX_PLAYERS}人） —</div>
-          <button type="button" class="rpg-b rpg-b-sub" data-act="create">ルームを作る</button>
-          <div class="rpg-join"><input class="rpg-code" maxlength="12" placeholder="合言葉"><button type="button" class="rpg-b rpg-b-sub" data-act="join">参加</button></div>` : ''}
-        </div>`;
-    } else {
-      // 参加者は小さな札で並べる（8人でも高さを取らない）。準備完了の人には緑のチェック
-      const members = net.players.map((p) => {
-        const i = info.get(p.id) || {};
-        const J = JOBS[i.job] || null;
-        return `<span class="rpg-mem ${i.ready ? 'ready' : ''}">${p.id === net.room.hostId ? '👑' : ''}<b>${esc(i.name || p.name)}</b>${p.id === net.myId ? '（あなた）' : ''}
-          <span style="color:${J?.color || '#9fb1c2'}">${J ? esc(J.name) : '選択中…'}</span>${i.ready ? '<i class="rpg-check">✔</i>' : ''}</span>`;
-      }).join('');
-      const nReady = net.players.filter((p) => info.get(p.id)?.ready).length;
-      const mine = myBlock();
-      const prob = roomProblem();
-      const canGo = allReady() && !prob;
-      side = `<div class="rpg-sheet rpg-side-act">
-          <div class="rpg-room-head">合言葉 <b class="rpg-room-code">${esc(net.room.code)}</b><button type="button" class="rpg-b rpg-b-plain rpg-copy" data-copy="${esc(net.room.code)}" title="合言葉をコピー">📋 コピー</button></div>
-          <div class="rpg-small">${net.players.length}/${MAX_PLAYERS} 人・ボス HP ×${RAID_SCALE(net.players.length).toFixed(2)}・準備完了 ${nReady}/${net.players.length}</div>
-          <div class="rpg-members">${members}</div>
-          ${mine ? `<div class="rpg-lobby-msg">いまの職業は選べません（${esc(mine)}）。別の職業にしてください</div>` : ''}
-          <button type="button" class="rpg-b ${ready ? 'rpg-b-sub' : 'rpg-b-main'}" data-act="ready" ${mine && !ready ? 'disabled' : ''}>${ready ? '準備完了を取り消す' : '準備完了'}</button>
-          ${net.isHost
-            ? `<button type="button" class="rpg-b rpg-b-main" data-act="go" ${canGo ? '' : 'disabled'}>${canGo ? '出発！' : prob ? `職業の制限：${esc(prob)}` : '全員の準備完了を待っています'}</button>`
-            : `<div class="rpg-small">${allReady() ? 'ホストの「出発！」を待っています…' : '全員が準備完了するとホストが出発できます'}</div>`}
-          <button type="button" class="rpg-b rpg-b-plain" data-act="leave">ルームを出る</button>
-        </div>`;
-    }
-    el.innerHTML = `${headerHtml(heading, inRoom ? 'ルームを出る' : backLabel)}
-      <main class="rpg-jobsel-body">
-        <section class="rpg-jobsel-left">
-          <div class="rpg-sec-title">職業をえらぶ <span class="rpg-small">（全${JOBS_COUNT}職）</span></div>
+    const side = inRoom
+      ? roomSideHtml({ net, info, ready, max: MAX_PLAYERS, mine: myBlock(), prob: roomProblem(), allReady: allReady() })
+      : soloSideHtml({ name, multi, max: MAX_PLAYERS, course: courseOf(area), theme: THEMES[bgTheme] || THEMES.title });
+    view.innerHTML = `${headerHtml(heading, inRoom ? 'ルームを出る' : backLabel, { over: 'SELECT CLASS' })}
+      <main class="rpg-jobsel-body ${inRoom ? 'in-room' : ''}">
+        <section class="rpg-jobsel-left ui-plate">
+          <div class="rpg-jobsel-lhead"><span class="ui-over">Class</span><h3>職業をえらぶ</h3><span class="rpg-count">全<b class="ui-num">${JOBS_COUNT}</b>職</span></div>
           ${parts.tabs}
           <div class="rpg-jobgrid-wrap" data-keep>${parts.grid}</div>
+          ${parts.note}
         </section>
-        <section class="rpg-jobsel-right" data-keep>
-          ${msg ? `<p class="rpg-lobby-msg">${esc(msg)}</p>` : ''}
-          ${inRoom ? '<div class="rpg-chat-slot"></div>' : ''}
-          ${parts.info}
-          ${side}
-        </section>
+        <div class="rpg-jobsel-rest" data-keep>
+          <section class="rpg-jobsel-mid ui-plate" style="--c:${JOBS[job].color}">
+            <div class="rpg-pv-stage"><div class="rpg-pv-deco" aria-hidden="true"><i></i><i></i></div><div class="rpg-pv-slot"></div>${parts.head}</div>
+            <div class="rpg-jobsel-skills" data-keep>${parts.skills}</div>
+          </section>
+          <section class="rpg-jobsel-right" data-keep>
+            ${msg ? `<p class="rpg-lobby-msg">${esc(msg)}</p>` : ''}
+            ${side}
+            ${inRoom ? '<div class="rpg-chat-slot"></div>' : ''}
+          </section>
+        </div>
       </main>`;
-    fillPixelText(el);
-    if (inRoom) chatView?.attach(el.querySelector('.rpg-chat-slot'));
-    el.querySelectorAll('[data-keep]').forEach((n, i) => { n.scrollTop = keep[i] || 0; });
+    // 描き直しで消える物（3D 表示・チャット・ステージの絵）は同じ要素を入れ直す
+    preview.setJob(job);
+    preview.attach(view.querySelector('.rpg-pv-slot'));
+    if (inRoom) chatView?.attach(view.querySelector('.rpg-chat-slot'));
+    const art = view.querySelector('.rpg-dest-art');
+    if (art) {
+      destArt ||= copyCanvas(sceneCanvas(bgTheme, 400, 600));
+      art.appendChild(destArt);
+    }
+    const codeIn = view.querySelector('.rpg-code');
+    if (codeIn) codeIn.value = code;
+    view.querySelectorAll('[data-keep]').forEach((n, i) => { n.scrollTop = keep[i] || 0; });
   }
 
   el.addEventListener('input', (e) => {
@@ -150,9 +157,14 @@ export function openLobby({ settings, save, onSolo, onStart, onBack, area = 'cas
     const cp = e.target.closest('[data-copy]');
     if (cp) {
       const ok = await copyText(cp.dataset.copy);
-      cp.textContent = ok ? '✔ コピーした' : 'コピーできませんでした';
+      const label = cp.querySelector('span') || cp;
+      label.textContent = ok ? 'コピーした' : 'コピーできませんでした';
+      cp.classList.toggle('done', ok);
       clearTimeout(cp._t);
-      cp._t = setTimeout(() => { cp.textContent = '📋 コピー'; }, 1500);
+      cp._t = setTimeout(() => {
+        label.textContent = 'コピー';
+        cp.classList.remove('done');
+      }, 1500);
       return;
     }
     const act = e.target.closest('[data-act]')?.dataset.act;
@@ -268,6 +280,7 @@ export function openLobby({ settings, save, onSolo, onStart, onBack, area = 'cas
     if (leaveRoom) dropChat();
     else chatView?.destroy(); // 出発するときはチャットを遊んでいる間へ引き継ぐ
     if (leaveRoom && net) net.leaveRoom();
+    preview.destroy();
     el.remove();
     document.body.classList.remove('rpg-menu-on');
   }
