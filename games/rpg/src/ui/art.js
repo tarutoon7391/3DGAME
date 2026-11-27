@@ -15,6 +15,8 @@ import { bloom, vignette, grain } from './art_fx.js';
 import { paintTitle } from './art_title.js';
 import { FOREST } from './art_forest.js';
 import { LAND } from './art_land.js';
+import { COLD } from './art_cold.js';
+import { FIRE } from './art_fire.js';
 import { DARK } from './art_dark.js';
 import { FAR } from './art_far.js';
 
@@ -45,7 +47,7 @@ export function themeOfArea(area) {
 }
 
 /** テーマごとの描き方。戻り値は仕上げの指定 { bloom, vignette, grain } */
-const PAINTERS = { title: paintTitle, ...FOREST, ...LAND, ...DARK, ...FAR };
+const PAINTERS = { title: paintTitle, ...FOREST, ...LAND, ...COLD, ...FIRE, ...DARK, ...FAR };
 
 const cache = new Map();
 
