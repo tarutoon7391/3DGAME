@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CASTLE_SURFACE } from '../materials/palettes.js';
 import { createTorchLights } from '../lighting/torch.js';
-import { buildCastleFloor, dressOuterWalls, dressDoors, flameGeo, torchStand } from './castle_dress.js';
+import { buildCastleFloor, dressOuterWalls, dressDoors, flameGeo, torchStands } from './castle_dress.js';
 import { buildLavaExtras } from './lava_deco.js';
 import { buildFieldDeco } from './field_deco.js';
 import { buildFloorDetails } from './floor_deco.js';
@@ -115,8 +115,8 @@ export function buildCastle(ctx) {
   const torchLights = createTorchLights(ctx, 'castle');
   const flames = [];
   const fGeo = flameGeo();
+  torchStands(ctx, def.torches, C.torchPost); // 台・柱・皿（world/castle_dress.js。全部の松明を1回で描く）
   for (const [x, z] of def.torches) {
-    torchStand(ctx, x, z, C.torchPost); // 台・柱・皿（world/castle_dress.js）
     const f = new THREE.Mesh(fGeo, flameMat);
     f.position.set(x, 2.28, z);
     group.add(f);

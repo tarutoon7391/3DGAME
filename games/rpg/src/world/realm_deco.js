@@ -66,20 +66,20 @@ function kelpGeo(seed, { n = 4, h = 4 } = {}) {
 
 function sea(ctx, hq, b, R) {
   const foot = wallFoot(b, ctx.def.solids || [], 2.2, R);
-  bandedInstances(hq, kelpGeo(5, { h: 4.5 }), ctx.mat(0x2e7d5b, { side: THREE.DoubleSide }, 'leaf'), foot.filter((_, i) => i % 2 === 0).map((p) => ({ x: p.x, y: 0, z: p.z, s: R.range(0.8, 1.3), ry: R.range(0, 6), c: tint(R, 0.15, 0.06) })), { cast: false, band: 60 });
+  bandedInstances(hq, kelpGeo(5, { h: 4.5 }), ctx.mat(0x2e7d5b, { side: THREE.DoubleSide }, 'leaf'), foot.filter((_, i) => i % 2 === 0).map((p) => ({ x: p.x, y: 0, z: p.z, s: R.range(0.8, 1.3), ry: R.range(0, 6), c: tint(R, 0.15, 0.06) })), { cast: false, band: 160 });
   const coralColors = [[1, 0.55, 0.5], [1, 0.75, 0.45], [0.75, 0.55, 1], [0.5, 0.95, 0.9]];
-  bandedInstances(hq, crystalClusterGeo(9, { n: 7, h: 1.2 }), ctx.mat(0xffffff, { roughness: 0.7 }, 'coral'), foot.filter((_, i) => i % 2 === 1).map((p) => ({ x: p.x, y: 0, z: p.z, s: R.range(0.6, 1.1), ry: R.range(0, 6), c: R.pick(coralColors) })), { cast: true, band: 60 });
+  bandedInstances(hq, crystalClusterGeo(9, { n: 7, h: 1.2 }), ctx.mat(0xffffff, { roughness: 0.7 }, 'coral'), foot.filter((_, i) => i % 2 === 1).map((p) => ({ x: p.x, y: 0, z: p.z, s: R.range(0.6, 1.1), ry: R.range(0, 6), c: R.pick(coralColors) })), { cast: true, band: 160 });
   // 囲いの外の岩の柱（7m の壁の上に見える高さ）
   const rect = { minX: b.minX - 1, maxX: b.maxX + 1, minZ: b.minZ - 1, maxZ: b.maxZ + 1 };
   const cols = rectBand(R, rect, 6, 40, 12).map((p) => ({ x: p.x, z: p.z, s: R.range(0.9, 1.5), sy: R.range(0.8, 1.6), ry: R.range(0, 6), c: tint(R, 0.1, 0.04) }));
-  bandedInstances(hq, spireGeo(17, { h: 14, r: 3, top: 0.5, lean: 1.2 }), ctx.mat(0x1d4a55, null, 'rock'), cols, { cast: false, band: 100 });
+  bandedInstances(hq, spireGeo(17, { h: 14, r: 3, top: 0.5, lean: 1.2 }), ctx.mat(0x1d4a55, null, 'rock'), cols, { cast: false, band: 160 });
 }
 
 function space(ctx, hq, b, R) {
   // 浮かぶ小惑星（囲いの外。高さもばらばら）
   const rect = { minX: b.minX - 1, maxX: b.maxX + 1, minZ: b.minZ - 1, maxZ: b.maxZ + 1 };
   const rocks = rectBand(R, rect, 10, 90, 9).map((p) => ({ x: p.x, y: R.range(4, 40), z: p.z, s: R.range(0.6, 3.5), sy: R.range(0.6, 1.2), rx: R.range(0, 6), ry: R.range(0, 6), c: tint(R, 0.12, 0.05) }));
-  for (let v = 0; v < 2; v++) bandedInstances(hq, rockGeo(61 + v, { detail: 1, jag: 0.45, squash: 1 }), ctx.mat(0x4a4458, null, 'rock'), rocks.filter((_, i) => i % 2 === v), { cast: false, band: 120 });
+  for (let v = 0; v < 2; v++) bandedInstances(hq, rockGeo(61 + v, { detail: 1, jag: 0.45, squash: 1 }), ctx.mat(0x4a4458, null, 'rock'), rocks.filter((_, i) => i % 2 === v), { cast: false, band: 160 });
   // 惑星の輪（castle.js の惑星と同じ位置）と小さな月
   const ring = new THREE.Mesh(new THREE.RingGeometry(52, 78, 64), ctx.mat(0xb39ddb, { side: THREE.DoubleSide, fog: false, emissive: 0x2a1b4a, emissiveIntensity: 0.4 }, 'planet'));
   ring.position.set(-120, 70, b.minZ - 120);
@@ -95,14 +95,14 @@ function sky(ctx, hq, b, R) {
   const rect = { minX: b.minX - 1, maxX: b.maxX + 1, minZ: b.minZ - 1, maxZ: b.maxZ + 1 };
   // 地面（白い雲の床）は囲いの外 40m まであるので、雲はその上に半分うまるように置く（壁 3.2m の上に頭が出る）
   const sea = rectBand(R, rect, 4, 110, 10).map((p) => ({ x: p.x, y: R.range(-1.5, 0.5), z: p.z, s: R.range(5, 10), sy: R.range(0.35, 0.6), ry: R.range(0, 6), c: tint(R, 0.05, 0.02) }));
-  bandedInstances(hq, clumpGeo(13, { detail: 1, jag: 0.25 }), ctx.mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.18 }, 'cloud'), sea, { cast: false, band: 120 });
+  bandedInstances(hq, clumpGeo(13, { detail: 1, jag: 0.25 }), ctx.mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.18 }, 'cloud'), sea, { cast: false, band: 160 });
   // 木の生えた浮き島（castle.js の浮き島と別に、手前の中くらいの島）
   const isles = rectBand(R, rect, 25, 70, 30).map((p) => ({ x: p.x, y: R.range(6, 22), z: p.z, s: R.range(4, 7), ry: R.range(0, 6) }));
   const isleGeo = new THREE.ConeGeometry(1, 1.8, 9, 2);
   isleGeo.rotateX(Math.PI);
   isleGeo.translate(0, -0.9, 0);
-  bandedInstances(hq, isleGeo, ctx.mat(0x8d6e63, null, 'isleRock'), isles, { cast: false, band: 120 });
-  bandedInstances(hq, new THREE.CylinderGeometry(1, 1, 0.3, 9), ctx.mat(0x7cb342, null, 'isleTop'), isles.map((p) => ({ ...p, sy: 1 / p.s })), { cast: false, band: 120 });
+  bandedInstances(hq, isleGeo, ctx.mat(0x8d6e63, null, 'isleRock'), isles, { cast: false, band: 160 });
+  bandedInstances(hq, new THREE.CylinderGeometry(1, 1, 0.3, 9), ctx.mat(0x7cb342, null, 'isleTop'), isles.map((p) => ({ ...p, sy: 1 / p.s })), { cast: false, band: 160 });
   const trees = isles.flatMap((p) => [0, 1, 2].map((k) => ({ x: p.x + Math.cos(k * 2.1 + p.ry) * p.s * 0.45, y: p.y + 0.15, z: p.z + Math.sin(k * 2.1 + p.ry) * p.s * 0.45, s: R.range(0.8, 1.3), ry: R.range(0, 6) })));
   plantTrees(ctx, hq, 'broadleaf', trees, { trunk: 0x6d5038, leaf: 0x5e9e3a }, { seed: 41, cast: false });
 }
@@ -135,11 +135,11 @@ function machine(ctx, hq, b, R) {
 
 function hell(ctx, hq, b, R) {
   const foot = wallFoot(b, ctx.def.solids || [], 4, R);
-  bandedInstances(hq, bonePileGeo(3), ctx.mat(0xd7ccb8, null, 'bone'), foot.map((p) => ({ x: p.x + p.nx * 0.2, y: 0, z: p.z + p.nz * 0.2, s: R.range(0.9, 1.4), ry: R.range(0, 6), c: tint(R, 0.1, 0.04) })), { cast: true, band: 60 });
+  bandedInstances(hq, bonePileGeo(3), ctx.mat(0x9e927c, null, 'bone'), foot.map((p) => ({ x: p.x + p.nx * 0.15, y: 0, z: p.z + p.nz * 0.15, s: R.range(0.7, 1.0), ry: R.range(0, 6), c: tint(R, 0.1, 0.04) })), { cast: true, band: 160 });
   // 囲いの外の黒い尖った岩（9m の壁の上に見える高さ）
   const rect = { minX: b.minX - 1, maxX: b.maxX + 1, minZ: b.minZ - 1, maxZ: b.maxZ + 1 };
   const spikes = rectBand(R, rect, 3, 45, 7).map((p) => ({ x: p.x, z: p.z, s: R.range(0.8, 1.6), sy: R.range(0.8, 1.8), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) }));
-  for (let v = 0; v < 2; v++) bandedInstances(hq, spireGeo(88 + v, { h: 12 + v * 5, r: 2, top: 0.12, lean: 0.8, jag: 0.4 }), ctx.mat(0x1a0d12, null, 'rock'), spikes.filter((_, i) => i % 2 === v), { cast: false, band: 100 });
+  for (let v = 0; v < 2; v++) bandedInstances(hq, spireGeo(88 + v, { h: 12 + v * 5, r: 2, top: 0.12, lean: 0.8, jag: 0.4 }), ctx.mat(0x1a0d12, null, 'rock'), spikes.filter((_, i) => i % 2 === v), { cast: false, band: 160 });
 }
 
 /** エリアごとの目印の飾り（castle.js から。theme が無ければ何もしない） */

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { DUNGEON_SURFACE as D } from '../materials/palettes.js';
 import { createTorchLights } from '../lighting/torch.js';
-import { buildCastleFloor, dressOuterWalls, dressDoors, flameGeo, torchStand } from './castle_dress.js';
+import { buildCastleFloor, dressOuterWalls, dressDoors, flameGeo, torchStands } from './castle_dress.js';
 
 const WALL = D.wall;
 const WALL_H = 6;
@@ -34,7 +34,7 @@ export function buildDungeon(ctx) {
   group.add(circle);
   ctx.extra.glows.push({ kind: 'circle', x: def.bosses[0].x, y: 0.02, z: def.bosses[0].z, color: D.circle, w: 0, d: 0, r: 9.6 });
   // 床：4m の目地を 2m の面取りした石に割った石畳（色は1色。world/castle_dress.js）。高さ 0.02 以下
-  buildCastleFloor(ctx, b, { tileA: D.tile, tileB: D.tile }, false, ['tile', 'tile']);
+  buildCastleFloor(ctx, b, { tileA: D.tile, tileB: D.tile }, false, ['tile', 'tile'], 3.8);
   // 壁の飾り（画質 high：柱型・アーチ・旗・瓦礫）と扉の枠。当たり判定なし
   dressOuterWalls(ctx, b, WALL_H, { wall: WALL, pillar: D.pillar, trim: D.trim, rock: D.rock }, 'dungeon', [def.divider]);
   dressDoors(ctx, [def.divider], WALL_H, { pillar: D.pillar, trim: D.trim });
@@ -68,8 +68,8 @@ export function buildDungeon(ctx) {
   const torchLights = createTorchLights(ctx, 'dungeon');
   const flames = [];
   const fGeo = flameGeo();
+  torchStands(ctx, def.torches, D.torchPost); // 台・柱・皿（world/castle_dress.js。全部の松明を1回で描く）
   for (const [x, z] of def.torches) {
-    torchStand(ctx, x, z, D.torchPost); // 台・柱・皿（world/castle_dress.js）
     const f = new THREE.Mesh(fGeo, flameMat);
     f.position.set(x, 2.28, z);
     group.add(f);

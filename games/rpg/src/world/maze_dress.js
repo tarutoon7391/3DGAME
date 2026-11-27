@@ -6,7 +6,8 @@
 //   入口の門柱・結界の模様
 import * as THREE from 'three';
 import { makeRng, fbm3, noise3, displace, merge, instances, qualityGroup, tint } from './kit.js';
-import { clumpGeo, rockGeo, grassTuftGeo, fernGeo, bushGeo } from './shapes_nature.js';
+import { clumpGeo, rockGeo, grassTuftGeo, fernGeo } from './shapes_nature.js';
+import { isHigh } from '../quality.js';
 
 const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 const sstep = (a, b, x) => {
@@ -92,12 +93,13 @@ function skinGeometry(walls, H, style, { lift = 0, extra = 0, step = 0.6 } = {})
  * 壁の箱は縦横 0.6m ごとに割って、生け垣／岩壁のでこぼこを付ける（画質に関係なく同じ形。三角形はおよそ 4 万）
  */
 export function buildMazeWalls(ctx, walls, H, style) {
-  const wallGeo = skinGeometry(walls, H, style);
+  // 画質 low は面を粗く割る（三角形を 1/3 ほどに）。画質はエリアを読み込んだ時の値で決める
+  const wallGeo = skinGeometry(walls, H, style, { step: isHigh() ? 0.6 : 1.1 });
   const wall = new THREE.Mesh(wallGeo, ctx.mat(ctx.def.wall, null, 'wall'));
   wall.castShadow = wall.receiveShadow = true;
   // 笠石：生け垣なら上の明るい葉の層、岩壁なら上に載った平たい石の層
   const capH = style === 'hedge' ? 0.42 : 0.3;
-  const capGeo = skinGeometry(walls, capH, style, { lift: H - (style === 'hedge' ? 0.12 : 0.02), extra: style === 'hedge' ? 0.22 : 0.3, step: 0.7 });
+  const capGeo = skinGeometry(walls, capH, style, { lift: H - (style === 'hedge' ? 0.12 : 0.02), extra: style === 'hedge' ? 0.22 : 0.3, step: isHigh() ? 0.7 : 1.3 });
   const cap = new THREE.Mesh(capGeo, ctx.mat(ctx.def.wallTop, null, 'wallTop'));
   cap.castShadow = true;
   cap.receiveShadow = true;
@@ -148,24 +150,24 @@ export function dressMazeWalls(ctx, walls, H, style) {
       tops.push({ x, y: H + (style === 'hedge' ? R.range(0.12, 0.3) : 0.2), z, s, sy: style === 'hedge' ? R.range(0.7, 0.95) : R.range(0.5, 0.9), ry: R.range(0, 6), c: tint(R, 0.14, 0.05) });
     }
   }
-  if (style === 'hedge') instances(hq, clumpGeo(5, { detail: 1, jag: 0.32 }), ctx.mat(ctx.def.wallTop, null, 'wallTop'), tops, { cast: true });
+  if (style === 'hedge') instances(hq, clumpGeo(5, { detail: 1, jag: 0.32 }), ctx.mat(ctx.def.wallTop, null, 'wallTop'), tops, { cast: false });
   else instances(hq, rockGeo(11, { detail: 0, jag: 0.35 }), ctx.mat(ctx.def.wallTop, null, 'rock'), tops, { cast: true });
 
   // 壁ぎわ：草の株（たくさん）・シダ（生け垣）／小石（岩壁）
   const tufts = [];
   const ferns = [];
   const pebbles = [];
-  alongWalls(walls, 0.9, R, (x, z, nx, nz, i) => {
+  alongWalls(walls, 1.15, R, (x, z, nx, nz, i) => {
     const o = 0.04 + R.range(0, 0.22);
     tufts.push({ x: x + nx * o + nz * R.range(-0.3, 0.3), y: 0, z: z + nz * o + nx * R.range(-0.3, 0.3), s: R.range(0.6, 1.1), ry: R.range(0, 6), c: tint(R, 0.16, 0.06) });
-    if (i % 4 === 1 && R.chance(0.8)) {
+    if (i % 5 === 1 && R.chance(0.75)) {
       if (style === 'hedge') ferns.push({ x: x + nx * 0.08, y: 0, z: z + nz * 0.08, s: R.range(0.55, 0.75), ry: R.range(0, 6), c: tint(R, 0.12, 0.05) });
       else pebbles.push({ x: x + nx * 0.25, y: 0.05, z: z + nz * 0.25, s: R.range(0.15, 0.32), sy: R.range(0.6, 1), ry: R.range(0, 6), c: tint(R, 0.12, 0.03) });
     }
   });
   const side = { side: THREE.DoubleSide };
   instances(hq, grassTuftGeo(3, { n: 7, h: style === 'hedge' ? 0.5 : 0.38 }), ctx.mat(C.tuft, side, 'grass'), tufts, { cast: false });
-  if (ferns.length) instances(hq, fernGeo(7, { n: 8, len: 0.9 }), ctx.mat(C.fern, side, 'leaf'), ferns, { cast: true });
+  if (ferns.length) instances(hq, fernGeo(7, { n: 7, len: 0.9 }), ctx.mat(C.fern, side, 'leaf'), ferns, { cast: false });
   if (pebbles.length) instances(hq, rockGeo(23, { detail: 0, jag: 0.3 }), ctx.mat(C.pebble, null, 'rock'), pebbles, { cast: true });
 }
 

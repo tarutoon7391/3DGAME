@@ -140,7 +140,7 @@ export function instances(parent, geometry, material, items, { cast = false, rec
  * 並べる物を z の帯ごとに分けて置く（長いステージでカメラの後ろの帯を描かずに済むように）。band は帯の長さ
  * geometry は帯の数だけ使い回す（dispose はワールド破棄時に1回）
  */
-export function bandedInstances(parent, geometry, material, items, { band = 60, cast = false, receive = false } = {}) {
+export function bandedInstances(parent, geometry, material, items, { band = 160, cast = false, receive = false } = {}) {
   const groups = new Map();
   for (const it of items) {
     const k = Math.floor(it.z / band);

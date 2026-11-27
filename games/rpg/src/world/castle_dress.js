@@ -54,13 +54,26 @@ export function patchGeo(seed, n = 18) {
 }
 
 /**
- * 床。屋内：4m の市松の1枚を 2m の石4枚に割る（色の並びは前と同じ市松）。石の上は y=0.02 まで。
+ * 床。画質 low は前と同じ 4m の市松の板（軽さを変えない）。画質 high は次のとおり：
+ * 屋内：4m の市松の1枚を 2m の石4枚に割る（色の並びは前と同じ市松）。石の上は y=0.02 まで。
  * 屋外：囲いの中に tileA・tileB の色のまだら（不規則な形）をちらす（下は W2 の地面の色）
  */
-export function buildCastleFloor(ctx, b, C, outdoor, roles = ['tileA', 'tileB']) {
+export function buildCastleFloor(ctx, b, C, outdoor, roles = ['tileA', 'tileB'], plainSize = 3.9) {
+  const lo = qualityGroup(ctx, 'low');
+  const hq = qualityGroup(ctx, 'high');
   const R = makeRng(77);
   const A = [];
   const B = [];
+  const pA = [];
+  const pB = [];
+  const same = C.tileA === C.tileB && roles[0] === roles[1]; // 1色の床（魔窟）は前と同じく1回で描く
+  for (let x = b.minX + 2, i = 0; x < b.maxX; x += 4, i++) {
+    for (let z = b.minZ + 2, j = 0; z < b.maxZ; z += 4, j++) ((i + j) % 2 || same ? pA : pB).push({ x, y: 0.004, z });
+  }
+  const plain = new THREE.PlaneGeometry(plainSize, plainSize);
+  plain.rotateX(-Math.PI / 2);
+  instances(lo, plain, ctx.mat(C.tileA, null, roles[0]), pA, { receive: true });
+  instances(lo, plain.clone(), ctx.mat(C.tileB, null, roles[1]), pB, { receive: true });
   if (!outdoor) {
     for (let x = b.minX + 2, i = 0; x < b.maxX; x += 4, i++) {
       for (let z = b.minZ + 2, j = 0; z < b.maxZ; z += 4, j++) {
@@ -71,8 +84,8 @@ export function buildCastleFloor(ctx, b, C, outdoor, roles = ['tileA', 'tileB'])
       }
     }
     const slab = slabGeo();
-    instances(ctx.group, slab, ctx.mat(C.tileA, null, roles[0]), A, { receive: true });
-    instances(ctx.group, slab.clone(), ctx.mat(C.tileB, null, roles[1]), B, { receive: true });
+    instances(hq, slab, ctx.mat(C.tileA, null, roles[0]), A, { receive: true });
+    instances(hq, slab.clone(), ctx.mat(C.tileB, null, roles[1]), B, { receive: true });
     return;
   }
   // 屋外：4m ごとに1つ、大きさと形と向きをばらばらにしたまだら。2色は高さを変えて重なりのちらつきを防ぐ
@@ -82,8 +95,8 @@ export function buildCastleFloor(ctx, b, C, outdoor, roles = ['tileA', 'tileB'])
       (useA ? A : B).push({ x: x + R.range(0, 4), y: useA ? 0.004 : 0.008, z: z + R.range(0, 4), sx: R.range(1.3, 3.0), sz: R.range(1.3, 3.0), ry: R.range(0, 6), c: tint(R, 0.05, 0.02) });
     }
   }
-  instances(ctx.group, patchGeo(1.3), ctx.mat(C.tileA, null, 'groundPatch'), A, { receive: true });
-  instances(ctx.group, patchGeo(4.1), ctx.mat(C.tileB, null, 'groundPatch'), B, { receive: true });
+  instances(hq, patchGeo(1.3), ctx.mat(C.tileA, null, 'groundPatch'), A, { receive: true });
+  instances(hq, patchGeo(4.1), ctx.mat(C.tileB, null, 'groundPatch'), B, { receive: true });
 }
 
 /** 外壁の飾り方（エリアごと。色は飾りの色） */
@@ -107,17 +120,18 @@ export const THEME = {
  * 外壁（左右と奥）・入口通路などの岩盤の面・部屋の仕切り壁の面。面の前（0.6m 先）が歩ける所でなければ covered
  * crown：上に胸壁を並べてよい面（仕切り壁は除く）
  */
-function faceRuns(b, solids, doors) {
+function faceRuns(b, solids, doors, solidCrown = true) {
   const walk = (x, z) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && !solids.some((s) => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ);
   const runs = [];
   const add = (x0, z0, x1, z1, nx, nz, crown = true) => runs.push({ x0, z0, x1, z1, nx, nz, crown, covered: (x, z) => !walk(x + nx * 0.6, z + nz * 0.6) });
   add(b.maxX, b.maxZ, b.maxX, b.minZ, -1, 0);
   add(b.minX, b.maxZ, b.minX, b.minZ, 1, 0);
   add(b.minX, b.minZ, b.maxX, b.minZ, 0, 1);
+  // 岩盤の面（屋外の岩盤は岩の高台に見せるので、上に胸壁は並べない）
   for (const s of solids) {
-    add(s.minX, s.maxZ, s.minX, s.minZ, -1, 0);
-    add(s.maxX, s.minZ, s.maxX, s.maxZ, 1, 0);
-    add(s.minX, s.minZ, s.maxX, s.minZ, 0, -1);
+    add(s.minX, s.maxZ, s.minX, s.minZ, -1, 0, solidCrown);
+    add(s.maxX, s.minZ, s.maxX, s.maxZ, 1, 0, solidCrown);
+    add(s.minX, s.minZ, s.maxX, s.minZ, 0, -1, solidCrown);
   }
   // 仕切り壁（扉の枠の柱より外から）。城系の入口の仕切り（0 番）は岩盤の面が受け持つので、呼ぶ側が渡さない
   doors.forEach((dv) => {
@@ -138,7 +152,7 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
   const hq = qualityGroup(ctx, 'high');
   const R = makeRng(303);
   const solids = ctx.def.solids || [];
-  const runs = faceRuns(b, solids, dividers);
+  const runs = faceRuns(b, solids, dividers, !!T.inner);
   const piers = [];
   const arches = [];
   const banners = [];
@@ -282,16 +296,15 @@ export function flameGeo() {
 }
 
 /**
- * 松明の台（見た目だけ。当たり判定なし）：細い柱・根元の台・上の皿。炎は呼ぶ側が y=2.28 に置く
- * 光の位置（lighting/torch.js の add）と並ぶ順番は呼ぶ側のまま変えない
+ * 松明の台（見た目だけ。当たり判定なし）：根元の台・細い柱・上の皿を1つの形にまとめ、全部の松明を1回で描く。
+ * 炎は呼ぶ側が y=2.28 に置く。光の位置（lighting/torch.js の add）と並ぶ順番は呼ぶ側のまま変えない
  */
-export function torchStand(ctx, x, z, color) {
-  ctx.box(x, 0, z, 0.5, 0.12, 0.5, color, { role: 'torchPost' });
-  ctx.box(x, 0.12, z, 0.16, 1.95, 0.16, color, { role: 'torchPost' });
-  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.11, 0.24, 8), ctx.mat(color, null, 'torchPost'));
-  cup.position.set(x, 2.18, z);
-  cup.castShadow = true;
-  ctx.group.add(cup);
+export function torchStands(ctx, torches, color) {
+  if (!torches.length) return;
+  const base = new THREE.BoxGeometry(0.5, 0.12, 0.5).translate(0, 0.06, 0);
+  const post = new THREE.BoxGeometry(0.16, 1.95, 0.16).translate(0, 0.12 + 0.975, 0);
+  const cup = new THREE.CylinderGeometry(0.27, 0.11, 0.24, 8).translate(0, 2.18, 0);
+  instances(ctx.group, merge([base, post, cup]), ctx.mat(color, null, 'torchPost'), torches.map(([x, z]) => ({ x, y: 0, z })), { cast: true, receive: true });
 }
 
 /**

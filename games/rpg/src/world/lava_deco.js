@@ -58,37 +58,42 @@ function buildCracks(ctx, b, solids) {
       pw = nw;
     }
   };
-  // 始まりの点：岩盤の内側の面ぞい（部屋の縁）と、部屋の中にまばらに
-  for (let z = b.maxZ - 2; z > b.minZ + 2; z -= R.range(2.2, 4.2)) {
+  // 始まりの点：岩盤の内側の面ぞい（部屋の縁）と、部屋の中にまばらに。幅は半分の値（帯の太さはこの2倍）。
+  // 入口通路（幅 10m）は細いので少なめ（光る網のようになって、溶岩溜まりの技と見分けにくくならないように）
+  for (let z = b.maxZ - 2; z > b.minZ + 2; z -= R.range(3.5, 6.5)) {
     const wallX = edgesAt(solids, b, z).inner;
+    const narrow = wallX < 8;
     for (const sd of [-1, 1]) {
-      const x = sd * (wallX - R.range(0.4, 2.5));
-      if (ok(x, z)) walk(x, z, sd > 0 ? Math.PI + R.range(-0.8, 0.8) : R.range(-0.8, 0.8), R.range(0.12, 0.26), R.int(6, 14), 0);
+      if (narrow ? !R.chance(0.3) : !R.chance(0.75)) continue;
+      const x = sd * (wallX - R.range(0.3, 1.8));
+      if (ok(x, z)) walk(x, z, sd > 0 ? Math.PI + R.range(-0.8, 0.8) : R.range(-0.8, 0.8), R.range(0.05, 0.11), R.int(narrow ? 3 : 6, narrow ? 6 : 12), 0);
     }
   }
-  for (let i = 0; i < Math.round(((b.maxX - b.minX) * (b.maxZ - b.minZ)) / 80); i++) {
+  for (let i = 0; i < Math.round(((b.maxX - b.minX) * (b.maxZ - b.minZ)) / 140); i++) {
     const x = R.range(b.minX + 2, b.maxX - 2);
     const z = R.range(b.minZ + 2, b.maxZ - 2);
-    if (ok(x, z)) walk(x, z, R.range(0, Math.PI * 2), R.range(0.09, 0.2), R.int(6, 12), 1);
+    if (edgesAt(solids, b, z).inner < 8) continue;
+    if (ok(x, z)) walk(x, z, R.range(0, Math.PI * 2), R.range(0.04, 0.09), R.int(5, 10), 1);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, ctx.mat(CRACK, { emissive: CRACK_GLOW, emissiveIntensity: 1.6 }, 'lavaCrack'));
   ctx.group.add(mesh);
-  // 割れ目のまわりの焼けた縁（同じ線を3倍の太さで、少し下に暗い赤で）
+  // 割れ目のまわりの焼けた縁（同じ線を 2.2 倍の太さで、少し下に暗い赤で）
   const halo = g.clone();
   const p = halo.attributes.position;
   for (let i = 0; i < p.count; i += 6) {
-    // 並び [l0, l1, r0, r0, l1, r1] の始まりの3つ（0・2・3）と終わりの3つ（1・4・5）を、それぞれの中心から3倍に広げる
+    // 並び [l0, l1, r0, r0, l1, r1] の始まりの3つ（0・2・3）と終わりの3つ（1・4・5）を、それぞれの中心から広げる
     const cx0 = (p.getX(i) + p.getX(i + 2)) / 2;
     const cz0 = (p.getZ(i) + p.getZ(i + 2)) / 2;
     const cx1 = (p.getX(i + 1) + p.getX(i + 5)) / 2;
     const cz1 = (p.getZ(i + 1) + p.getZ(i + 5)) / 2;
-    for (const k of [0, 2, 3]) p.setXYZ(i + k, cx0 + (p.getX(i + k) - cx0) * 3, Y - 0.002, cz0 + (p.getZ(i + k) - cz0) * 3);
-    for (const k of [1, 4, 5]) p.setXYZ(i + k, cx1 + (p.getX(i + k) - cx1) * 3, Y - 0.002, cz1 + (p.getZ(i + k) - cz1) * 3);
+    const k2 = 2.2;
+    for (const k of [0, 2, 3]) p.setXYZ(i + k, cx0 + (p.getX(i + k) - cx0) * k2, Y - 0.002, cz0 + (p.getZ(i + k) - cz0) * k2);
+    for (const k of [1, 4, 5]) p.setXYZ(i + k, cx1 + (p.getX(i + k) - cx1) * k2, Y - 0.002, cz1 + (p.getZ(i + k) - cz1) * k2);
   }
-  const haloMesh = new THREE.Mesh(halo, ctx.mat(0x4a1406, { emissive: 0x5a1000, emissiveIntensity: 0.6 }, 'lavaCrack'));
+  const haloMesh = new THREE.Mesh(halo, ctx.mat(0x2e0e06, { emissive: 0x3a0a00, emissiveIntensity: 0.35 }, 'lavaCrack'));
   ctx.group.add(haloMesh);
 }
 
@@ -154,7 +159,7 @@ export function buildLavaExtras(ctx, b, solids) {
     }
   }
   for (let v = 0; v < 3; v++) {
-    bandedInstances(hq, spireGeo(70 + v, { h: 4 + v * 1.6, r: 1.3, top: 0.18, lean: 0.5, jag: 0.45 }), ctx.mat(ROCK, null, 'lavaRock'), spikes.filter((_, i) => i % 3 === v), { cast: true, band: 50 });
+    bandedInstances(hq, spireGeo(70 + v, { h: 4 + v * 1.6, r: 1.3, top: 0.18, lean: 0.5, jag: 0.45 }), ctx.mat(ROCK, null, 'lavaRock'), spikes.filter((_, i) => i % 3 === v), { cast: true, band: 160 });
   }
   // 壁ぎわの黒い岩（部屋の中の縁。床から 1m 以内）
   const boulders = [];
@@ -165,7 +170,7 @@ export function buildLavaExtras(ctx, b, solids) {
       boulders.push({ x: inner - sd * R.range(0.05, 0.35), y: 0.08, z, s: R.range(0.35, 0.7), sy: R.range(0.6, 1.1), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) });
     }
   }
-  bandedInstances(hq, rockGeo(81, { detail: 1, jag: 0.4 }), ctx.mat(ROCK, null, 'lavaRock'), boulders, { cast: true, band: 50 });
+  bandedInstances(hq, rockGeo(81, { detail: 1, jag: 0.4 }), ctx.mat(ROCK, null, 'lavaRock'), boulders, { cast: true, band: 160 });
 
   // 溶岩の滝の崖：岩盤の上（部屋の左右）に大きな岩の柱と、その前を落ちる滝
   const tex = fallTexture();
