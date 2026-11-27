@@ -102,7 +102,7 @@ function skinGeometry(walls, H, style, { lift = 0, extra = 0, step = 0.6 } = {})
 
 /**
  * 迷路の壁と笠石（見た目だけ。当たり判定は maze.js の addWall のまま）。
- * 壁の箱は縦横 0.6m ごとに割って、生け垣／岩壁のでこぼこを付ける（画質に関係なく同じ形。三角形はおよそ 4 万）
+ * 壁の箱は縦横 0.6m ごとに割って、生け垣／岩壁のでこぼこを付ける（画質 high は 0.6m ごと、low は 1.5m ごとに割る）
  */
 export function buildMazeWalls(ctx, walls, H, style) {
   // 画質 low は面を粗く割る（三角形を 1/4 ほどに）。画質はエリアを読み込んだ時の値で決める

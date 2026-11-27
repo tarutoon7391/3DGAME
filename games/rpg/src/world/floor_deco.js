@@ -9,18 +9,18 @@ import { patchGeo } from './castle_dress.js';
 /** エリアごとの床の平たい飾り：kind ごとに 1m² あたりの数（縁の帯の中で）・大きさ・色・高さ（y） */
 const FLOOR = {
   wilds: [
-    { kind: 'flower', per: 1 / 14, size: [0.05, 0.09], color: 0xffffff, y: 0.014, role: 'flower', cluster: 7, tints: [[1, 1, 0.95], [1, 0.86, 0.3], [0.78, 0.66, 1], [1, 0.62, 0.7]] },
-    { kind: 'dirt', per: 1 / 60, size: [0.8, 1.6], color: 0x7f7055, y: 0.011, role: 'path' },
+    { kind: 'flower', per: 1 / 14, size: [0.05, 0.09], color: 0xffffff, y: 0.0105, role: 'flower', cluster: 7, tints: [[1, 1, 0.95], [1, 0.86, 0.3], [0.78, 0.66, 1], [1, 0.62, 0.7]] },
+    { kind: 'dirt', per: 1 / 60, size: [0.8, 1.6], color: 0x7f7055, y: 0.009, role: 'path' },
   ],
   dusk: [
-    { kind: 'scorch', per: 1 / 45, size: [0.5, 1.1], color: 0x5a4433, y: 0.011, role: 'scorch' },
-    { kind: 'dirt', per: 1 / 50, size: [0.7, 1.5], color: 0x7a6650, y: 0.012, role: 'path' },
+    { kind: 'scorch', per: 1 / 45, size: [0.5, 1.1], color: 0x5a4433, y: 0.009, role: 'scorch' },
+    { kind: 'dirt', per: 1 / 50, size: [0.7, 1.5], color: 0x7a6650, y: 0.0105, role: 'path' },
   ],
   frost: [
-    { kind: 'ice', per: 1 / 30, size: [0.8, 2.0], color: 0xbfe3f5, y: 0.012, role: 'ice', opts: { roughness: 0.25 } },
+    { kind: 'ice', per: 1 / 30, size: [0.8, 2.0], color: 0xbfe3f5, y: 0.009, role: 'ice', opts: { roughness: 0.25 } },
   ],
   lava: [
-    { kind: 'ash', per: 1 / 25, size: [0.6, 1.4], color: 0x2a2220, y: 0.011, role: 'scorch' },
+    { kind: 'ash', per: 1 / 25, size: [0.6, 1.4], color: 0x2a2220, y: 0.009, role: 'scorch' },
   ],
 };
 /** 壁ぎわの小石の色 */
@@ -60,9 +60,9 @@ export function buildFloorDetails(ctx, b, theme) {
       const x = R.sign() * (inner - R.range(0.4, 5));
       if (!inBand(x, z)) continue;
       const m = d.cluster || 1;
+      const c = d.tints ? R.pick(d.tints) : undefined; // 色は房ごとに1色（重なる色違いがちらつかないように）
       for (let j = 0; j < m; j++) {
         const s = R.range(d.size[0], d.size[1]);
-        const c = d.tints ? R.pick(d.tints) : tint(R, 0.12, 0.04);
         items.push({ x: x + (m > 1 ? R.range(-0.5, 0.5) : 0), y: d.y, z: z + (m > 1 ? R.range(-0.5, 0.5) : 0), sx: s * R.range(0.7, 1.3), sz: s * R.range(0.7, 1.3), ry: R.range(0, 6), c });
       }
     }
@@ -75,7 +75,7 @@ export function buildFloorDetails(ctx, b, theme) {
     if (inner < 8) continue;
     for (const sd of [-1, 1]) {
       if (!R.chance(0.6)) continue;
-      const x = sd * (inner - R.range(0.1, 0.45));
+      const x = sd * (inner - R.range(0.1, 0.3));
       if (inSolid(solids, x, z)) continue;
       pebbles.push({ x, y: 0.03, z, s: R.range(0.12, 0.3), sy: R.range(0.5, 0.9), ry: R.range(0, 6), c: tint(R, 0.12, 0.03) });
     }

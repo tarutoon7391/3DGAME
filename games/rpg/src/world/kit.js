@@ -1,6 +1,8 @@
 // ワールドの飾りの共通部品（W3 ワールド担当）：決まった乱数・ノイズ・形の組み立て・インスタンス配置・画質で出し分けるグループ
 // 形はすべて手続き生成（外部アセットなし）。材質は ctx.mat（W2）を通す。光る物は ctx.extra.glows に載せる（光そのものは W1）
-// 乱数は Math.random を使わない（ほかの担当が Math.random を呼ぶ順番を乱さないように。撮影の絵も毎回同じになる）
+// 配置の乱数は Math.random を直接使わず、決まった種の乱数（makeRng）で作る（同じコードなら毎回同じ形と配置になる）。
+// なお three.js は物を作るたびに Math.random を使う（uuid）ので、物の数が変わると Math.random の後の列はずれる
+// （見た目だけ。ゲームの乱数 grand は別の列なので、ボスや敵の動きは変わらない。docs/visual-plan.md §4）
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from '../util.js';

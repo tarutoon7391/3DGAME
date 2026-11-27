@@ -1,9 +1,10 @@
 // 灼熱の火山（ステージ8）の作り込み（W3 ワールド担当）：囲いの中から溶岩と火山が見えるようにする
-//   床の光る割れ目（細い線。丸い溶岩溜まりの技とは形で見分けられるように。高さ 0.013）… low・high 共通
+//   床の光る割れ目（細い線。丸い溶岩溜まりの技とは形で見分けられるように。高さ 0.015）… low・high 共通
 //   岩盤の上の尖った岩・溶岩の滝の崖・横の火山（画質 high）。光る物は ctx.extra.glows に載せる（光は W1）
 // 当たり判定は無い（岩盤の上と囲いの外だけに置く。床の上は割れ目だけ）
 import * as THREE from 'three';
 import { makeRng, instances, bandedInstances, qualityGroup, tint } from './kit.js';
+import { isHigh } from '../quality.js';
 import { spireGeo, mountainGeo, rockGeo } from './shapes_nature.js';
 
 const CRACK = 0xffc45a; // 割れ目の芯の色（飾り。魔法陣のオレンジより黄色）
@@ -29,7 +30,7 @@ function edgesAt(solids, b, z) {
 function buildCracks(ctx, b, solids) {
   const R = makeRng(8808);
   const pos = [];
-  const Y = 0.013; // 床のまだら（0.004・0.008）より上、予兆（0.02〜）より下
+  const Y = 0.015; // 床のまだら（0.003・0.006）・灰（0.009）・焼けた縁（0.012）より上、予兆（0.02〜）より下
   const circles = (ctx.def.bosses || []).map((bd, i, a) => ({ x: bd.x, z: bd.z, r: (i === a.length - 1 ? ctx.def.big || 1 : 1) * 8.6 + 1.5 }));
   const ok = (x, z) => {
     if (!(x > b.minX + 0.3 && x < b.maxX - 0.3 && z > b.minZ + 0.3 && z < b.maxZ - 0.3) || inSolid(solids, x, z, 0.1)) return false;
@@ -90,8 +91,8 @@ function buildCracks(ctx, b, solids) {
     const cx1 = (p.getX(i + 1) + p.getX(i + 5)) / 2;
     const cz1 = (p.getZ(i + 1) + p.getZ(i + 5)) / 2;
     const k2 = 2.6;
-    for (const k of [0, 2, 3]) p.setXYZ(i + k, cx0 + (p.getX(i + k) - cx0) * k2, Y - 0.002, cz0 + (p.getZ(i + k) - cz0) * k2);
-    for (const k of [1, 4, 5]) p.setXYZ(i + k, cx1 + (p.getX(i + k) - cx1) * k2, Y - 0.002, cz1 + (p.getZ(i + k) - cz1) * k2);
+    for (const k of [0, 2, 3]) p.setXYZ(i + k, cx0 + (p.getX(i + k) - cx0) * k2, Y - 0.003, cz0 + (p.getZ(i + k) - cz0) * k2);
+    for (const k of [1, 4, 5]) p.setXYZ(i + k, cx1 + (p.getX(i + k) - cx1) * k2, Y - 0.003, cz1 + (p.getZ(i + k) - cz1) * k2);
   }
   const haloMesh = new THREE.Mesh(halo, ctx.mat(0x3a0802, { emissive: 0x7a1200, emissiveIntensity: 0.55 }, 'lavaCrack'));
   ctx.group.add(haloMesh);
@@ -146,6 +147,8 @@ function fallGeo(w, h) {
 export function buildLavaExtras(ctx, b, solids) {
   buildCracks(ctx, b, solids);
   const hq = qualityGroup(ctx, 'high');
+  // 滝と横の火山の glows は、エリアを読み込んだ時の画質が high のときだけ載せる（low では見えない物なので）
+  const high = isHigh();
   const R = makeRng(6060);
   const H = ctx.def.wallH;
   // 岩盤の上の縁：尖った黒い岩を並べる（部屋の横の壁の上に、空を背にぎざぎざの影）
@@ -167,7 +170,7 @@ export function buildLavaExtras(ctx, b, solids) {
     const inner = s.minX > 0 ? s.minX : s.maxX;
     const sd = s.minX > 0 ? 1 : -1;
     for (let z = s.minZ + 1; z < s.maxZ - 1; z += R.range(3, 7)) {
-      boulders.push({ x: inner - sd * R.range(0.05, 0.35), y: 0.08, z, s: R.range(0.35, 0.7), sy: R.range(0.6, 1.1), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) });
+      boulders.push({ x: inner - sd * R.range(0.05, 0.2), y: 0.08, z, s: R.range(0.3, 0.42), sy: R.range(0.6, 1.1), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) });
     }
   }
   bandedInstances(hq, rockGeo(81, { detail: 1, jag: 0.4 }), ctx.mat(ROCK, null, 'lavaRock'), boulders, { cast: true, band: 160 });
@@ -181,7 +184,7 @@ export function buildLavaExtras(ctx, b, solids) {
     for (let z = s.minZ + 1.5; z < s.maxZ - 1.5; z += R.range(2.2, 4)) {
       const sc = R.range(0.7, 1.5);
       rim.push({ x: inner + sd * (sc * 0.95 + 0.1), y: H - 0.25, z, s: sc, sy: R.range(0.9, 1.6), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) });
-      if (R.chance(0.7)) facing.push({ x: inner - sd * 0.1, y: R.range(0.3, 1.2), z: z + R.range(-1, 1), sx: R.range(0.45, 0.6), sy: R.range(1.4, 2.4), sz: R.range(1.0, 2.0), ry: R.range(-0.3, 0.3), c: tint(R, 0.1, 0.03) });
+      if (R.chance(0.7)) facing.push({ x: inner - sd * 0.1, y: R.range(0.3, 1.2), z: z + R.range(-1, 1), sx: R.range(0.35, 0.45), sy: R.range(1.4, 2.4), sz: R.range(1.0, 2.0), ry: R.range(-0.3, 0.3), c: tint(R, 0.1, 0.03) });
     }
   }
   bandedInstances(hq, rockGeo(83, { detail: 1, jag: 0.38 }), ctx.mat(ROCK, null, 'lavaRock'), rim, { cast: false, band: 160 });
@@ -213,8 +216,10 @@ export function buildLavaExtras(ctx, b, solids) {
       const fw = i === 0 && sd > 0 ? 6.5 : R.range(3, 4.8); // いちばん手前の右の滝を主役に大きく
       const fh = h * 0.85 - 1;
       const fx = x - sd * 5.6;
-      falls.push({ x: fx, y: base, z: z + R.range(-1, 1), sx: fw / 3, sy: fh / 12, ry: sd > 0 ? -Math.PI / 2 : Math.PI / 2 });
-      ctx.extra.glows.push({ kind: 'lava', x: fx, y: base + fh / 2, z, color: FALL_GLOW, w: fw, d: 0.5, r: 0 });
+      const fz = z + R.range(-1, 1);
+      falls.push({ x: fx, y: base, z: fz, sx: fw / 3, sy: fh / 12, ry: sd > 0 ? -Math.PI / 2 : Math.PI / 2 });
+      // 滝は z の向きに幅 fw の縦の帯（x の厚みは 1m とする）。高い所にある lava。画質 high のときだけ（滝は high だけで見える）
+      if (high) ctx.extra.glows.push({ kind: 'lava', x: fx, y: base + fh / 2, z: fz, color: FALL_GLOW, w: 1, d: fw, r: 0 });
     }
   });
   instances(hq, spireGeo(91, { h: 16, r: 7, top: 0.55, lean: 0.8, jag: 0.35 }), ctx.mat(ROCK, null, 'lavaRock'), cliffs, { cast: false });
@@ -241,7 +246,7 @@ export function buildLavaExtras(ctx, b, solids) {
     const streams = new THREE.Mesh(streamsFrom(geo, v.h, [0.6 + i, 2.3 + i, 4.4 + i], i), fallMat);
     streams.position.copy(m.position);
     hq.add(streams);
-    ctx.extra.glows.push({ kind: 'volcano', x: v.x, y: v.h * 0.86, z: v.z, color: 0xff3d00, w: 0, d: 0, r: v.r * 0.16 });
+    if (high) ctx.extra.glows.push({ kind: 'volcano', x: v.x, y: v.h * 0.86, z: v.z, color: 0xff3d00, w: 0, d: 0, r: v.r * 0.16 });
   }
 }
 

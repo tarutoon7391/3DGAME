@@ -67,7 +67,7 @@ export function buildDungeon(ctx) {
   const flameMat = ctx.mat(D.flame, { emissive: D.flameGlow, emissiveIntensity: 2 }, 'flame');
   const torchLights = createTorchLights(ctx, 'dungeon');
   const flames = [];
-  const fGeo = flameGeo();
+  const fGeo = def.torches.length ? flameGeo() : null; // 松明が無いエリアでは作らない
   torchStands(ctx, def.torches, D.torchPost); // 台・柱・皿（world/castle_dress.js。全部の松明を1回で描く）
   for (const [x, z] of def.torches) {
     const f = new THREE.Mesh(fGeo, flameMat);

@@ -41,12 +41,12 @@ export function buildCastle(ctx) {
   dressOuterWalls(ctx, b, H, C, def.theme || (def.outdoor ? 'wilds' : 'keep'));
   // 冥王の間への赤い絨毯
   // 最後の部屋への絨毯（def.carpet { z, len } で位置と長さ。false なら敷かない＝屋外）。
-  // 高さは 0.017（画質 high の石畳の上は 0.015、魔法陣と予兆は 0.02〜）
+  // 高さは 0.016（画質 high の石畳の上は 0.012 まで、魔法陣と予兆は 0.02〜）
   const cp = def.carpet === false ? null : def.carpet || { z: -56, len: 40 };
   if (cp) {
   const carpet = new THREE.Mesh(new THREE.PlaneGeometry(4, cp.len), ctx.mat(C.carpet, null, 'carpet'));
   carpet.rotation.x = -Math.PI / 2;
-  carpet.position.set(0, 0.017, cp.z);
+  carpet.position.set(0, 0.016, cp.z);
   carpet.receiveShadow = true;
   group.add(carpet);
   }
@@ -57,7 +57,7 @@ export function buildCastle(ctx) {
     const hq = qualityGroup(ctx, 'high');
     const runner = new THREE.Mesh(new THREE.PlaneGeometry(2.8, z0 - z1), ctx.mat(C.carpet, null, 'carpet'));
     runner.rotation.x = -Math.PI / 2;
-    runner.position.set(0, 0.017, (z0 + z1) / 2);
+    runner.position.set(0, 0.016, (z0 + z1) / 2);
     runner.receiveShadow = true;
     hq.add(runner);
   }
@@ -126,7 +126,7 @@ export function buildCastle(ctx) {
   const flameMat = ctx.mat(C.flame, { emissive: C.flameGlow, emissiveIntensity: 2 }, 'flame');
   const torchLights = createTorchLights(ctx, 'castle');
   const flames = [];
-  const fGeo = flameGeo();
+  const fGeo = def.torches.length ? flameGeo() : null; // 松明が無いエリアでは作らない
   torchStands(ctx, def.torches, C.torchPost); // 台・柱・皿（world/castle_dress.js。全部の松明を1回で描く）
   for (const [x, z] of def.torches) {
     const f = new THREE.Mesh(fGeo, flameMat);

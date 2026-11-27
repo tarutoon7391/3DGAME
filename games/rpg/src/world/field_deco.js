@@ -89,7 +89,8 @@ function dusk(ctx, hq, b, rect, R) {
     }
   }
   bandedInstances(hq, new THREE.CylinderGeometry(0.11, 0.14, 1, 6).translate(0, 0.5, 0), ctx.mat(0x3e3028, null, 'trunk'), poles, { cast: true, band: 160 });
-  const { cloth } = bannerGeo(71, { w: 1.6, h: 2.6, swallow: 0.9 });
+  const { cloth, rod } = bannerGeo(71, { w: 1.6, h: 2.6, swallow: 0.9 });
+  rod.dispose(); // 旗の棒は別の太い棒で立てるので、横の棒は使わない
   bandedInstances(hq, cloth, ctx.mat(0x6a1c1c, { side: THREE.DoubleSide }, 'banner'), flags, { cast: true, band: 160 });
   // 壁ぎわ（囲いの中、壁から 0.6m 以内）：刺さった剣と槍、倒れた盾
   const swords = [];
@@ -97,7 +98,7 @@ function dusk(ctx, hq, b, rect, R) {
   const shields = [];
   for (let z = b.maxZ - 3; z > b.minZ + 2; z -= R.range(2.5, 6)) {
     for (const sd of [-1, 1]) {
-      const x = sd * (b.maxX - R.range(0.2, 0.6));
+      const x = sd * (b.maxX - R.range(0.15, 0.35));
       if ((ctx.def.solids || []).some((s) => x > s.minX - 0.5 && x < s.maxX + 0.5 && z > s.minZ - 0.5 && z < s.maxZ + 0.5)) continue;
       const k = R.int(0, 4);
       if (k <= 1) swords.push({ x, y: 0, z, ry: R.range(0, 6), s: R.range(0.9, 1.2) });

@@ -17,17 +17,17 @@ function wallFoot(b, solids, gap, R) {
   const free = (x, z) => !solids.some((s) => x > s.minX - 0.3 && x < s.maxX + 0.3 && z > s.minZ - 0.3 && z < s.maxZ + 0.3);
   for (let z = b.maxZ - 1; z > b.minZ + 1; z -= gap * R.range(0.7, 1.3)) {
     for (const sd of [-1, 1]) {
-      const x = sd * (b.maxX - R.range(0.15, 0.5));
+      const x = sd * (b.maxX - R.range(0.1, 0.25));
       if (free(x, z)) pts.push({ x, z, nx: -sd, nz: 0 });
     }
   }
   for (let x = b.minX + 1; x < b.maxX - 1; x += gap * R.range(0.7, 1.3)) {
-    const z = b.minZ + R.range(0.15, 0.5);
+    const z = b.minZ + R.range(0.1, 0.25);
     if (free(x, z)) pts.push({ x, z, nx: 0, nz: 1 });
   }
   // 岩盤の部屋側の面ぞいにも
   for (const s of solids) {
-    const xs = s.minX > 0 ? s.minX - R.range(0.15, 0.5) : s.maxX + R.range(0.15, 0.5);
+    const xs = s.minX > 0 ? s.minX - R.range(0.1, 0.25) : s.maxX + R.range(0.1, 0.25);
     for (let z = s.minZ + 1; z < s.maxZ - 1; z += gap * R.range(0.7, 1.3)) {
       if (xs > b.minX && xs < b.maxX && free(xs, z)) pts.push({ x: xs, z, nx: s.minX > 0 ? -1 : 1, nz: 0 });
     }
@@ -94,7 +94,8 @@ function sky(ctx, hq, b, R) {
   // 足もとの雲の海：囲いの外の低い所に、平たい雲の塊を敷きつめる
   const rect = { minX: b.minX - 1, maxX: b.maxX + 1, minZ: b.minZ - 1, maxZ: b.maxZ + 1 };
   // 地面（白い雲の床）は囲いの外 40m まであるので、雲はその上に半分うまるように置く（壁 3.2m の上に頭が出る）
-  const sea = rectBand(R, rect, 4, 110, 10).map((p) => ({ x: p.x, y: R.range(-1.5, 0.5), z: p.z, s: R.range(5, 10), sy: R.range(0.35, 0.6), ry: R.range(0, 6), c: tint(R, 0.05, 0.02) }));
+  // 雲の大きさは囲いまでの距離に合わせて抑える（囲いの中へはみ出さないように）
+  const sea = rectBand(R, rect, 8, 110, 10).map((p) => ({ x: p.x, y: R.range(-1.5, 0.5), z: p.z, s: Math.min(R.range(5, 10), (p.dist - 1.5) / 1.35), sy: R.range(0.35, 0.6), ry: R.range(0, 6), c: tint(R, 0.05, 0.02) }));
   bandedInstances(hq, clumpGeo(13, { detail: 1, jag: 0.25 }), ctx.mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.18 }, 'cloud'), sea, { cast: false, band: 160 });
   // 木の生えた浮き島（castle.js の浮き島と別に、手前の中くらいの島）
   const isles = rectBand(R, rect, 25, 70, 30).map((p) => ({ x: p.x, y: R.range(6, 22), z: p.z, s: R.range(4, 7), ry: R.range(0, 6) }));
@@ -120,7 +121,7 @@ function machine(ctx, hq, b, R) {
         if (free && start === null) start = z;
         if ((!free || z <= b.minZ) && start !== null) {
           const len = start - z;
-          if (len > 2) pipes.push({ x: sd * (b.maxX - r + 0.05), y, z: z + len / 2, sx: r, sy: len, sz: r, rx: Math.PI / 2 });
+          if (len > 2) pipes.push({ x: sd * (b.maxX - (0.35 - r)), y, z: z + len / 2, sx: r, sy: len, sz: r, rx: Math.PI / 2 });
           start = null;
         }
       }
@@ -135,7 +136,7 @@ function machine(ctx, hq, b, R) {
 
 function hell(ctx, hq, b, R) {
   const foot = wallFoot(b, ctx.def.solids || [], 4, R);
-  bandedInstances(hq, bonePileGeo(3), ctx.mat(0x9e927c, null, 'bone'), foot.map((p) => ({ x: p.x + p.nx * 0.15, y: 0, z: p.z + p.nz * 0.15, s: R.range(0.7, 1.0), ry: R.range(0, 6), c: tint(R, 0.1, 0.04) })), { cast: true, band: 160 });
+  bandedInstances(hq, bonePileGeo(3), ctx.mat(0x9e927c, null, 'bone'), foot.map((p) => ({ x: p.x, y: 0, z: p.z, s: R.range(0.6, 0.8), ry: R.range(0, 6), c: tint(R, 0.1, 0.04) })), { cast: true, band: 160 });
   // 囲いの外の黒い尖った岩（9m の壁の上に見える高さ）
   const rect = { minX: b.minX - 1, maxX: b.maxX + 1, minZ: b.minZ - 1, maxZ: b.maxZ + 1 };
   const spikes = rectBand(R, rect, 3, 45, 7).map((p) => ({ x: p.x, z: p.z, s: R.range(0.8, 1.6), sy: R.range(0.8, 1.8), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) }));

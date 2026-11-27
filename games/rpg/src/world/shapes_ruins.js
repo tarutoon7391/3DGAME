@@ -180,7 +180,7 @@ export function swordGeo(seed, { len = 1.3 } = {}) {
     place(new THREE.IcosahedronGeometry(0.05, 0), { p: [0, len + 0.12, 0] }),
   ];
   const g = merge(parts);
-  return place(g, { r: [R.range(-0.3, 0.3), R.range(0, 6), R.range(-0.3, 0.3)] });
+  return place(g, { r: [R.range(-0.2, 0.2), R.range(0, 6), R.range(-0.2, 0.2)] });
 }
 
 /** 槍（地面に刺さる長い柄と穂先）。原点は刺さった所 */
@@ -190,7 +190,7 @@ export function spearGeo(seed, { len = 3 } = {}) {
   shaft.translate(0, len / 2 - 0.3, 0);
   const tip = new THREE.ConeGeometry(0.07, 0.35, 4);
   tip.translate(0, len - 0.3 + 0.17, 0);
-  return place(merge([shaft, tip]), { r: [R.range(-0.45, 0.45), 0, R.range(-0.45, 0.45)] });
+  return place(merge([shaft, tip]), { r: [R.range(-0.15, 0.15), 0, R.range(-0.15, 0.15)] }); // 傾きは小さく（壁ぎわから部屋へ倒れ込まないように）
 }
 
 /** 丸い盾（少し傾けて地面に置く） */

@@ -75,7 +75,7 @@ export function buildCastleFloor(ctx, b, C, outdoor, roles = ['tileA', 'tileB'],
   instances(lo, plain, ctx.mat(C.tileA, null, roles[0]), pA, { receive: true });
   instances(lo, plain.clone(), ctx.mat(C.tileB, null, roles[1]), pB, { receive: true });
   if (!outdoor) {
-    // 石の上は y=0.015 まで（ボスの魔法陣は 0.02。同じ高さだと重なってちらつく）。壁ぎわは石がところどころ欠ける
+    // 石の上は y=0.012 まで（絨毯は 0.016、ボスの魔法陣は 0.02。近い高さだと重なってちらつく）。壁ぎわは石がところどころ欠ける
     const solids = ctx.def.solids || [];
     const nearWall = (x, z) => x - b.minX < 2.2 || b.maxX - x < 2.2 || z - b.minZ < 2.2 || b.maxZ - z < 2.2
       || solids.some((s) => x > s.minX - 2.2 && x < s.maxX + 2.2 && z > s.minZ - 2.2 && z < s.maxZ + 2.2);
@@ -87,7 +87,7 @@ export function buildCastleFloor(ctx, b, C, outdoor, roles = ['tileA', 'tileB'],
           const sz = z + oz + R.range(-0.03, 0.03);
           const gone = R.chance(0.16);
           if (gone && nearWall(sx, sz)) continue;
-          list.push({ x: sx, y: 0.003, z: sz, sx: R.range(1.86, 1.94), sy: R.range(0.008, 0.012), sz: R.range(1.86, 1.94), ry: R.range(-0.012, 0.012), c: tint(R, 0.07, 0.02) });
+          list.push({ x: sx, y: 0.003, z: sz, sx: R.range(1.86, 1.94), sy: R.range(0.006, 0.009), sz: R.range(1.86, 1.94), ry: R.range(-0.012, 0.012), c: tint(R, 0.07, 0.02) });
         }
       }
     }
@@ -101,7 +101,7 @@ export function buildCastleFloor(ctx, b, C, outdoor, roles = ['tileA', 'tileB'],
   for (let x = b.minX - 4; x < b.maxX + 4; x += 9) {
     for (let z = b.minZ - 4; z < b.maxZ + 4; z += 9) {
       const useA = R.chance(0.5);
-      (useA ? A : B).push({ x: x + R.range(0, 9), y: useA ? 0.004 : 0.008, z: z + R.range(0, 9), sx: R.range(3.5, 6.5), sz: R.range(3.5, 6.5), ry: R.range(0, 6), c: tint(R, 0.04, 0.02) });
+      (useA ? A : B).push({ x: x + R.range(0, 9), y: useA ? 0.003 : 0.006, z: z + R.range(0, 9), sx: R.range(3.5, 6.5), sz: R.range(3.5, 6.5), ry: R.range(0, 6) });
     }
   }
   instances(hq, patchGeo(1.3), ctx.mat(C.tileA, null, 'groundPatch'), A, { receive: true });
@@ -113,7 +113,7 @@ export const THEME = {
   keep: { inner: true, banner: 0x5c1630, emblem: 0xd4a72c, merlon: true, rubble: 0x4a4050 },
   abyss: { inner: true, banner: 0x3a0d18, emblem: 0xb71c1c, merlon: true, rubble: 0x3a2228 },
   sea: { inner: true, banner: 0x0d4f5c, emblem: 0x80deea, merlon: false, rubble: 0x2a4f5a },
-  machine: { inner: true, banner: 0x263238, emblem: 0xffab00, merlon: false, rubble: 0x37474f },
+  machine: { inner: true, banner: null, emblem: 0xffab00, merlon: false, rubble: 0x37474f }, // 旗の代わりに配管（realm_deco.js）
   hell: { inner: true, banner: 0x2a0a12, emblem: 0x76ff03, merlon: true, rubble: 0x2a1418 },
   dungeon: { inner: true, banner: 0x3e2a4a, emblem: 0xa08a5a, merlon: false, rubble: 0x3a3540 },
   wilds: { inner: false, merlon: true, broken: 0.3, tuft: 0x6f9a3a, rubble: 0x8a8a7c },
@@ -129,8 +129,9 @@ export const THEME = {
  * 外壁（左右と奥）・入口通路などの岩盤の面・部屋の仕切り壁の面。面の前（0.6m 先）が歩ける所でなければ covered
  * crown：上に胸壁を並べてよい面（仕切り壁は除く）
  */
-function faceRuns(b, solids, doors, solidCrown = true) {
-  const walk = (x, z) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && !solids.some((s) => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ);
+function faceRuns(b, solids, doors, solidCrown = true, allDoors = doors) {
+  const walk = (x, z) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && !solids.some((s) => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ)
+    && !allDoors.some((dv) => Math.abs(z - dv.z) < 0.6 && Math.abs(x) > dv.gap);
   const runs = [];
   const add = (x0, z0, x1, z1, nx, nz, crown = true, arch = true) => runs.push({ x0, z0, x1, z1, nx, nz, crown, arch, covered: (x, z) => !walk(x + nx * 0.6, z + nz * 0.6) });
   add(b.maxX, b.maxZ, b.maxX, b.minZ, -1, 0);
@@ -161,7 +162,8 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
   const hq = qualityGroup(ctx, 'high');
   const R = makeRng(303);
   const solids = ctx.def.solids || [];
-  const runs = faceRuns(b, solids, dividers, !!T.inner);
+  const allDoors = ctx.def.doors || (ctx.def.divider ? [ctx.def.divider] : []);
+  const runs = faceRuns(b, solids, dividers, !!T.inner, allDoors);
   const piers = [];
   const arches = [];
   const banners = [];
@@ -183,7 +185,7 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
       if (T.inner) {
         // 柱型：壁の面から 0.13m だけ前へ（後ろは壁にうまる）
         piers.push({ x: x - r.nx * 0.12, y: 0, z: z - r.nz * 0.12, sx: 1.2, sy: H, sz: 0.5, ry: ry + Math.PI / 2 });
-        rubble.push(...pile(R, x + r.nx * 0.5, z + r.nz * 0.5, 4));
+        rubble.push(...pile(R, x, z, r.nx, r.nz, 4));
       }
       if (i === n) continue;
       const mx = x + ux * step * 0.5;
@@ -192,9 +194,9 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
       if (T.inner) {
         // 柱型の間のアーチ（壁に浮き彫り）。幅は柱型の間いっぱい、高さはそのまま
         if (r.arch) arches.push({ x: mx - r.nx * 0.12, y: 0, z: mz - r.nz * 0.12, sx: (step - 1.2) / 7, ry: ry + Math.PI / 2 });
-        if (i % 2 === 0) banners.push({ x: mx + r.nx * 0.1, y: H * 0.78, z: mz + r.nz * 0.1, s: Math.min(1.4, H / 6), ry: ry + Math.PI / 2 });
+        if (i % 2 === 0 && T.banner) banners.push({ x: mx + r.nx * 0.1, y: H * 0.78, z: mz + r.nz * 0.1, s: Math.min(1.4, H / 6), ry: ry + Math.PI / 2 });
       } else if (T.tuft) {
-        // 壁ぎわ（壁から 0.6m 以内）の草：1m に2株ほど、緑と枯れ色を半分ずつ
+        // 壁ぎわ（株の根元は壁から 0.35m 以内）の草：1m に2株ほど、緑と枯れ色を半分ずつ
         const nt = Math.round(step * 2);
         for (let k = 0; k < nt; k++) {
           const t = (k + R.range(0.1, 0.9)) / nt;
@@ -203,7 +205,7 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
           if (r.covered(tx, tz)) continue;
           const dry = R.chance(0.5);
           const c = (dry ? [1.45, 1.2, 0.7] : [0.9, 1.05, 0.85]).map((v) => v * R.range(0.88, 1.12));
-          tufts.push({ x: tx + r.nx * R.range(0.05, 0.6), y: 0, z: tz + r.nz * R.range(0.05, 0.6), s: R.range(0.8, 1.5), ry: R.range(0, 6), c });
+          tufts.push({ x: tx + r.nx * R.range(0.05, 0.35), y: 0, z: tz + r.nz * R.range(0.05, 0.35), s: R.range(0.8, 1.3), ry: R.range(0, 6), c });
         }
       }
     }
@@ -294,10 +296,12 @@ function openSpans(r) {
 }
 
 /** 瓦礫の山（壁ぎわ。高さは 0.5 まで） */
-function pile(R, x, z, n) {
+function pile(R, x, z, nx, nz, n) {
   const out = [];
   for (let i = 0; i < n; i++) {
-    out.push({ x: x + R.range(-0.45, 0.45), y: 0.05, z: z + R.range(-0.45, 0.45), s: R.range(0.14, 0.32), sy: R.range(0.6, 1.1), ry: R.range(0, 6), c: tint(R, 0.12, 0.03) });
+    const o = R.range(0.12, 0.32); // 壁からの距離（石の大きさと合わせて 0.7m まで）
+    const t = R.range(-0.5, 0.5); // 壁にそったずれ
+    out.push({ x: x + nx * o - nz * t, y: 0.05, z: z + nz * o + nx * t, s: R.range(0.12, 0.28), sy: R.range(0.6, 1.1), ry: R.range(0, 6), c: tint(R, 0.12, 0.03) });
   }
   return out;
 }
