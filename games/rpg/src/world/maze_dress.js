@@ -16,8 +16,8 @@ const sstep = (a, b, x) => {
 
 /** 迷路の飾りの色（壁・笠石の色は W2 の area_surface.js。ここは飾りの色） */
 const STYLE = {
-  hedge: { path: 0x7a6a48, pathEdge: 0x5d7f3a, tuft: 0x3f7f32, fern: 0x2f6b2a, pebble: 0x8d8778, post: 0x6d4c41, postStone: 0x8a8f86, moss: 0x4a7a35 },
-  rock: { path: 0x9b7b55, pathEdge: 0xa88d66, tuft: 0xa99a5b, fern: 0x7d8a4a, pebble: 0x8a6d55, post: 0x6d4c41, postStone: 0x9e8d7a, moss: 0x8a8a5a },
+  hedge: { path: 0x7a6a48, pathEdge: 0x5d7f3a, tuft: 0x3f7f32, fern: 0x2f6b2a, pebble: 0x8d8778, post: 0x767a70, postStone: 0x9a9d92, moss: 0x3f7a30 },
+  rock: { path: 0x9b7b55, pathEdge: 0xa88d66, tuft: 0xa99a5b, fern: 0x7d8a4a, pebble: 0x8a6d55, post: 0x9a8670, postStone: 0xb09c84, moss: 0x8a8a5a },
 };
 
 /**
@@ -235,30 +235,35 @@ export function buildMazePaths(ctx, m, { x0, z0, cell }, style) {
   ctx.group.add(mesh);
 }
 
-/** 迷路の入口の門柱（飾り。当たり判定なし）：石の台座・柱・笠・上に苔や小石 */
+/**
+ * 迷路の入口の門柱（飾り。当たり判定なし）：石の台座・細い柱・柱頭・上に石の玉。
+ * カメラは上から見下ろすので、上から見て形が分かるように（柱頭の四角と玉）。森はつたの葉を柱に絡める
+ */
 export function buildGatePosts(ctx, ex, ez, H, style) {
   const C = STYLE[style];
   const R = makeRng(31);
+  const top = H + 0.35;
   for (const sx of [-2, 2]) {
     const x = ex + sx;
-    ctx.box(x, 0, ez, 1.15, 0.55, 1.15, C.postStone, { role: 'gatePost' });
-    ctx.box(x, 0.55, ez, 0.75, H + 0.05, 0.75, C.post, { role: 'gatePost' });
-    ctx.box(x, 0.55 + H * 0.35, ez, 0.85, 0.16, 0.85, C.postStone, { role: 'gatePost' });
-    ctx.box(x, 0.55 + H * 0.72, ez, 0.85, 0.16, 0.85, C.postStone, { role: 'gatePost' });
-    ctx.box(x, H + 0.6, ez, 1.05, 0.28, 1.05, C.postStone, { role: 'gatePost' });
-    const capGeo = new THREE.ConeGeometry(0.62, 0.7, 4);
-    capGeo.rotateY(Math.PI / 4);
-    capGeo.translate(0, 0.35, 0);
-    const cap = new THREE.Mesh(capGeo, ctx.mat(C.postStone, null, 'gatePost'));
-    cap.position.set(x, H + 0.88, ez);
-    cap.castShadow = true;
-    ctx.group.add(cap);
-    // 苔の塊（森）／小石（岩）を笠に
-    const moss = new THREE.Mesh(style === 'hedge' ? bushGeo(40 + sx, { detail: 1 }) : rockGeo(40 + sx, { detail: 0 }), ctx.mat(C.moss, null, style === 'hedge' ? 'leaf' : 'rock'));
-    moss.position.set(x + R.range(-0.2, 0.2), H + 0.82, ez + R.range(-0.2, 0.2));
-    moss.scale.setScalar(style === 'hedge' ? 0.55 : 0.35);
-    moss.castShadow = true;
-    ctx.group.add(moss);
+    ctx.box(x, 0, ez, 0.95, 0.4, 0.95, C.postStone, { role: 'gatePost' });
+    ctx.box(x, 0.4, ez, 0.6, top - 0.6, 0.6, C.post, { role: 'gatePost' });
+    ctx.box(x, top - 0.2, ez, 0.82, 0.2, 0.82, C.postStone, { role: 'gatePost' });
+    const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), ctx.mat(C.postStone, null, 'gatePost'));
+    orb.position.set(x, top + 0.26, ez);
+    orb.castShadow = true;
+    ctx.group.add(orb);
+    // つた（森）／苔むした小石（岩）：柱の側面と柱頭に小さな塊
+    const n = style === 'hedge' ? 5 : 2;
+    for (let i = 0; i < n; i++) {
+      const a = R.range(0, Math.PI * 2);
+      const y = i === 0 ? top - 0.05 : R.range(0.8, top - 0.4);
+      const g = style === 'hedge' ? clumpGeo(60 + i + sx, { detail: 1 }) : rockGeo(60 + i + sx, { detail: 0 });
+      const m = new THREE.Mesh(g, ctx.mat(C.moss, null, style === 'hedge' ? 'leaf' : 'rock'));
+      m.position.set(x + Math.cos(a) * 0.32, y, ez + Math.sin(a) * 0.32);
+      m.scale.set(R.range(0.2, 0.3), R.range(0.25, 0.4), R.range(0.2, 0.3));
+      m.castShadow = true;
+      ctx.group.add(m);
+    }
   }
 }
 

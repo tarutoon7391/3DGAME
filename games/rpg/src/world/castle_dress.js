@@ -1,0 +1,256 @@
+// 城系（ステージ2〜12）の作り込み（W3 ワールド担当）：床・外壁の飾り・扉の枠・入口の岩盤の上の飾り・松明の形
+// 当たり判定・扉の開け閉めは castle.js（ロジック）のまま。ここで作るのは見た目だけ（当たり判定は足さない）
+//   床：屋内は 4m の市松（W2 の tileA・tileB）を 2m の面取りした石に割った石畳。屋外は同じ2色のまだらの地面（高さ 0.02 以下）
+//   外壁（画質 high）：屋内は壁を奥へ下げて柱型・上の帯・アーチ・旗・胸壁。屋外は胸壁や笠石（エリアの飾り方は THEME）
+//   扉の枠（画質 high）：扉の両脇の柱と上の横石・要石
+import * as THREE from 'three';
+import { makeRng, instances, qualityGroup, tint } from './kit.js';
+import { rockGeo, grassTuftGeo } from './shapes_nature.js';
+import { archGeo, merlonGeo, bannerGeo } from './shapes_ruins.js';
+
+/** 面取りした石の板（底 y=0・上 y=1、1x1）。上の面を少し小さくして縁を斜めに */
+function slabGeo(inset = 0.035, shoulder = 0.55) {
+  const a = 0.5;
+  const b = 0.5 - inset;
+  const v = [
+    // 上の面
+    [-b, 1, -b], [b, 1, -b], [b, 1, b], [-b, 1, b],
+    // 肩（斜めの縁の下）
+    [-a, shoulder, -a], [a, shoulder, -a], [a, shoulder, a], [-a, shoulder, a],
+    // 底
+    [-a, 0, -a], [a, 0, -a], [a, 0, a], [-a, 0, a],
+  ];
+  const quads = [
+    [0, 3, 2, 1], // 上
+    [4, 0, 1, 5], [5, 1, 2, 6], [6, 2, 3, 7], [7, 3, 0, 4], // 斜めの縁
+    [8, 4, 5, 9], [9, 5, 6, 10], [10, 6, 7, 11], [11, 7, 4, 8], // 側面
+  ];
+  const pos = [];
+  for (const [p, q, r, s] of quads) pos.push(...v[p], ...v[q], ...v[r], ...v[p], ...v[r], ...v[s]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** ふちがでこぼこの平たい円盤（地面のまだら。上向き・高さ 0） */
+function patchGeo(seed, n = 12) {
+  const pos = [];
+  const ring = [];
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    const r = 0.78 + 0.22 * Math.sin(a * 3 + seed) * Math.cos(a * 2 - seed * 0.7) + 0.12 * Math.sin(a * 7 + seed * 2);
+    ring.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+  for (let k = 0; k < n; k++) {
+    const p = ring[k];
+    const q = ring[(k + 1) % n];
+    pos.push(0, 0, 0, q[0], 0, q[1], p[0], 0, p[1]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * 床。屋内：4m の市松の1枚を 2m の石4枚に割る（色の並びは前と同じ市松）。石の上は y=0.02 まで。
+ * 屋外：囲いの中に tileA・tileB の色のまだら（不規則な形）をちらす（下は W2 の地面の色）
+ */
+export function buildCastleFloor(ctx, b, C, outdoor) {
+  const R = makeRng(77);
+  const A = [];
+  const B = [];
+  if (!outdoor) {
+    for (let x = b.minX + 2, i = 0; x < b.maxX; x += 4, i++) {
+      for (let z = b.minZ + 2, j = 0; z < b.maxZ; z += 4, j++) {
+        const list = (i + j) % 2 ? A : B;
+        for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          list.push({ x: x + ox + R.range(-0.03, 0.03), y: 0.004, z: z + oz + R.range(-0.03, 0.03), sx: R.range(1.86, 1.94), sy: 0.016, sz: R.range(1.86, 1.94), ry: R.range(-0.012, 0.012), c: tint(R, 0.07, 0.02) });
+        }
+      }
+    }
+    const slab = slabGeo();
+    instances(ctx.group, slab, ctx.mat(C.tileA, null, 'tileA'), A, { receive: true });
+    instances(ctx.group, slab.clone(), ctx.mat(C.tileB, null, 'tileB'), B, { receive: true });
+    return;
+  }
+  // 屋外：5m ごとに1つ、大きさと形と向きをばらばらにしたまだら。2色は高さを変えて重なりのちらつきを防ぐ
+  for (let x = b.minX - 2; x < b.maxX + 2; x += 4.5) {
+    for (let z = b.minZ - 2; z < b.maxZ + 2; z += 4.5) {
+      const useA = R.chance(0.5);
+      (useA ? A : B).push({ x: x + R.range(0, 4.5), y: useA ? 0.004 : 0.008, z: z + R.range(0, 4.5), sx: R.range(1.8, 3.6), sz: R.range(1.8, 3.6), ry: R.range(0, 6), c: tint(R, 0.05, 0.02) });
+    }
+  }
+  instances(ctx.group, patchGeo(1.3), ctx.mat(C.tileA, null, 'groundPatch'), A, { receive: true });
+  instances(ctx.group, patchGeo(4.1), ctx.mat(C.tileB, null, 'groundPatch'), B, { receive: true });
+}
+
+/** 外壁の飾り方（エリアごと。色は飾りの色） */
+export const THEME = {
+  keep: { inner: true, banner: 0x5c1630, emblem: 0xd4a72c, merlon: true, rubble: 0x4a4050 },
+  abyss: { inner: true, banner: 0x3a0d18, emblem: 0xb71c1c, merlon: true, rubble: 0x3a2228 },
+  sea: { inner: true, banner: 0x0d4f5c, emblem: 0x80deea, merlon: false, rubble: 0x2a4f5a },
+  machine: { inner: true, banner: 0x263238, emblem: 0xffab00, merlon: false, rubble: 0x37474f },
+  hell: { inner: true, banner: 0x2a0a12, emblem: 0x76ff03, merlon: true, rubble: 0x2a1418 },
+  wilds: { inner: false, merlon: true, broken: 0.3, tuft: 0x6f9a3a, rubble: 0x8a8a7c },
+  dusk: { inner: false, merlon: true, broken: 0.45, tuft: 0x8a7a45, rubble: 0x6d5a48 },
+  frost: { inner: false, merlon: true, broken: 0.2, tuft: 0x9fb4c8, rubble: 0x9aa8b8, snow: 0xf2f6fb },
+  lava: { inner: false, merlon: false, broken: 0, tuft: 0x3a2a24, rubble: 0x241816 },
+  space: { inner: false, merlon: false, broken: 0, tuft: 0x5e35b1, rubble: 0x2a2050 },
+  sky: { inner: false, merlon: true, broken: 0, tuft: 0xe0e6ea, rubble: 0xdde3e8 },
+};
+
+/**
+ * 外壁にそった区切り（柱型の位置）。辺ごとに { x0, z0, x1, z1, nx, nz }（内向きの法線）を返す。
+ * 入口通路の岩盤の外側（壁が岩盤に隠れている所）は除く
+ */
+function wallRuns(b, solids) {
+  const covered = (x, z) => solids.some((s) => x >= s.minX - 0.6 && x <= s.maxX + 0.6 && z >= s.minZ - 0.6 && z <= s.maxZ + 0.6);
+  const runs = [];
+  for (const sd of [-1, 1]) {
+    const x = sd > 0 ? b.maxX : b.minX;
+    runs.push({ x0: x, z0: b.maxZ, x1: x, z1: b.minZ, nx: -sd, nz: 0, covered });
+  }
+  runs.push({ x0: b.minX, z0: b.minZ, x1: b.maxX, z1: b.minZ, nx: 0, nz: 1, covered });
+  return runs;
+}
+
+/**
+ * 外壁の飾り（画質 high）。屋内（THEME.inner）：柱型・上の帯・柱型の間のアーチ・旗・柱の根元の瓦礫・胸壁。
+ * 屋外：胸壁（ところどころ欠ける）・笠石・壁ぎわの草。どれも囲いの線より内側には 0.15m までしか出さない
+ */
+export function dressOuterWalls(ctx, b, H, C, themeKey) {
+  const T = THEME[themeKey] || THEME.keep;
+  const hq = qualityGroup(ctx, 'high');
+  const R = makeRng(303);
+  const runs = wallRuns(b, ctx.def.solids || []);
+  const piers = [];
+  const arches = [];
+  const banners = [];
+  const merlons = [];
+  const rubble = [];
+  const tufts = [];
+  const bay = 8;
+  for (const r of runs) {
+    const L = Math.hypot(r.x1 - r.x0, r.z1 - r.z0);
+    const ux = (r.x1 - r.x0) / L;
+    const uz = (r.z1 - r.z0) / L;
+    const ry = Math.atan2(ux, uz); // 壁の向き（ローカルの z が壁にそう）
+    const n = Math.max(1, Math.round(L / bay));
+    const step = L / n;
+    for (let i = 0; i <= n; i++) {
+      const x = r.x0 + ux * step * i;
+      const z = r.z0 + uz * step * i;
+      if (r.covered(x, z)) continue;
+      if (T.inner) {
+        // 柱型：壁の面から 0.13m だけ前へ（後ろは壁にうまる）
+        piers.push({ x: x - r.nx * 0.12, y: 0, z: z - r.nz * 0.12, sx: 1.2, sy: H, sz: 0.5, ry: ry + Math.PI / 2 });
+        rubble.push(...pile(R, x + r.nx * 0.5, z + r.nz * 0.5, 4));
+      }
+      if (i === n) continue;
+      const mx = x + ux * step * 0.5;
+      const mz = z + uz * step * 0.5;
+      if (r.covered(mx, mz)) continue;
+      if (T.inner) {
+        // 柱型の間のアーチ（壁に浮き彫り）。幅は柱型の間いっぱい、高さはそのまま
+        arches.push({ x: mx - r.nx * 0.12, y: 0, z: mz - r.nz * 0.12, sx: (step - 1.2) / 7, ry: ry + Math.PI / 2 });
+        if (i % 2 === 0) banners.push({ x: mx + r.nx * 0.1, y: H * 0.78, z: mz + r.nz * 0.1, s: Math.min(1.4, H / 6), ry: ry + Math.PI / 2 });
+      } else {
+        for (let k = 0; k < 4; k++) {
+          const t = (k + R.range(0.1, 0.9)) / 4;
+          tufts.push({ x: x + ux * step * t + r.nx * R.range(0.05, 0.4), y: 0, z: z + uz * step * t + r.nz * R.range(0.05, 0.4), s: R.range(0.9, 1.5), ry: R.range(0, 6), c: tint(R, 0.15, 0.05) });
+        }
+      }
+    }
+    // 胸壁：2m ごと（屋外はところどころ欠ける）
+    if (T.merlon) {
+      const m = Math.floor(L / 2);
+      for (let i = 0; i < m; i++) {
+        if (T.broken && R.chance(T.broken * 0.5)) continue;
+        const t = (i + 0.5) / m;
+        const x = r.x0 + (r.x1 - r.x0) * t - r.nx * 0.5;
+        const z = r.z0 + (r.z1 - r.z0) * t - r.nz * 0.5;
+        if (r.covered(x, z)) continue;
+        const hh = T.broken && R.chance(T.broken) ? R.range(0.35, 0.75) : 0.95;
+        merlons.push({ x, y: H, z, sx: 1.05, sy: hh, sz: 1.0, ry: ry + R.range(-0.02, 0.02) });
+      }
+    }
+  }
+  const stone = ctx.mat(C.wall, null, 'wall');
+  if (piers.length) instances(hq, new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), ctx.mat(C.pillar, null, 'pillar'), piers, { cast: true, receive: true });
+  if (T.inner) {
+    // 上の帯（柱型の頭をつなぐ）と根元の帯。岩盤に隠れる所は作らない
+    const bands = [];
+    for (const r of runs) {
+      for (const [a, c] of openSpans(r)) {
+        const L = c - a;
+        const ux = (r.x1 - r.x0) / Math.hypot(r.x1 - r.x0, r.z1 - r.z0);
+        const uz = (r.z1 - r.z0) / Math.hypot(r.x1 - r.x0, r.z1 - r.z0);
+        const ry = Math.atan2(ux, uz);
+        const cx = r.x0 + ux * (a + L / 2);
+        const cz = r.z0 + uz * (a + L / 2);
+        bands.push({ x: cx - r.nx * 0.1, y: H - 0.9, z: cz - r.nz * 0.1, sx: 0.4, sy: 0.45, sz: L, ry });
+        bands.push({ x: cx - r.nx * 0.05, y: 0, z: cz - r.nz * 0.05, sx: 0.3, sy: 0.35, sz: L, ry });
+      }
+    }
+    instances(hq, new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), ctx.mat(C.trim, null, 'trim'), bands, { cast: false, receive: true });
+    instances(hq, archGeo(5, { span: 6, h: H * 0.42, t: 0.3, th: 0.45, n: 11, pier: 0.5 }), stone, arches, { cast: false, receive: true });
+    const { cloth, rod } = bannerGeo(9, { w: 1.5, h: 3.4 });
+    instances(hq, cloth, ctx.mat(T.banner, { side: THREE.DoubleSide }, 'banner'), banners, { cast: true });
+    instances(hq, rod, ctx.mat(T.emblem, { metalness: 0.6, roughness: 0.4 }, 'metal'), banners, { cast: false });
+    instances(hq, rockGeo(19, { detail: 0, jag: 0.35 }), ctx.mat(T.rubble, null, 'rock'), rubble, { cast: true });
+  } else if (tufts.length) {
+    instances(hq, grassTuftGeo(15, { n: 8, h: 0.6 }), ctx.mat(T.tuft, { side: THREE.DoubleSide }, 'grass'), tufts, { cast: false });
+  }
+  if (merlons.length) instances(hq, merlonGeo(3), stone, merlons, { cast: true, receive: true });
+}
+
+/** 辺のうち、岩盤に隠れていない区間（辺の始まりからの距離 [a, c] の配列） */
+function openSpans(r) {
+  const L = Math.hypot(r.x1 - r.x0, r.z1 - r.z0);
+  const ux = (r.x1 - r.x0) / L;
+  const uz = (r.z1 - r.z0) / L;
+  const spans = [];
+  let start = -1;
+  for (let d = 0; d <= L + 1e-6; d += 1) {
+    const open = !r.covered(r.x0 + ux * d, r.z0 + uz * d);
+    if (open && start < 0) start = d;
+    if ((!open || d + 1 > L + 1e-6) && start >= 0) {
+      const end = open ? L : d - 1;
+      if (end - start > 1) spans.push([start, end]);
+      start = -1;
+    }
+  }
+  return spans;
+}
+
+/** 瓦礫の山（壁ぎわ。高さは 0.5 まで） */
+function pile(R, x, z, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    out.push({ x: x + R.range(-0.45, 0.45), y: 0.05, z: z + R.range(-0.45, 0.45), s: R.range(0.14, 0.32), sy: R.range(0.6, 1.1), ry: R.range(0, 6), c: tint(R, 0.12, 0.03) });
+  }
+  return out;
+}
+
+/**
+ * 扉の枠（画質 high）：開口部の両脇の柱と、上の横石・要石。扉そのもの（動く板）と当たり判定は castle.js のまま。
+ * 柱は仕切り壁の両面へ 0.3m ずつ出る（開口部の内側には出さない）
+ */
+export function dressDoors(ctx, doors, H, C) {
+  const hq = qualityGroup(ctx, 'high');
+  const DH = Math.min(4.6, H - 0.3);
+  const jambs = [];
+  const lintels = [];
+  const keys = [];
+  for (const dv of doors) {
+    for (const sx of [-1, 1]) jambs.push({ x: sx * (dv.gap + 0.4), y: 0, z: dv.z, sx: 0.8, sy: DH + 0.35, sz: 1.6 });
+    lintels.push({ x: 0, y: DH + 0.05, z: dv.z, sx: dv.gap * 2 + 2.0, sy: 0.55, sz: 1.5 });
+    keys.push({ x: 0, y: DH - 0.15, z: dv.z, sx: 0.8, sy: 0.95, sz: 1.7 });
+  }
+  const box = () => new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  instances(hq, box(), ctx.mat(C.pillar, null, 'pillar'), jambs, { cast: true, receive: true });
+  instances(hq, box(), ctx.mat(C.trim, null, 'trim'), lintels, { cast: true, receive: true });
+  instances(hq, box(), ctx.mat(C.trim, null, 'trim'), keys, { cast: true, receive: true });
+}

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CASTLE_SURFACE } from '../materials/palettes.js';
 import { createTorchLights } from '../lighting/torch.js';
+import { buildCastleFloor, dressOuterWalls, dressDoors } from './castle_dress.js';
 
 export function buildCastle(ctx) {
   const { def, group } = ctx;
@@ -28,16 +29,10 @@ export function buildCastle(ctx) {
     ctx.box(x, 0, z, 2.4, 0.4, 2.4, TRIM, { role: 'trim' });
     ctx.box(x, H - 0.4, z, 2.4, 0.4, 2.4, TRIM, { role: 'trim' });
   }
-  // 床：市松模様のタイル（InstancedMesh 2色）
-  const tilesA = [];
-  const tilesB = [];
-  for (let x = b.minX + 2, i = 0; x < b.maxX; x += 4, i++) {
-    for (let z = b.minZ + 2, j = 0; z < b.maxZ; z += 4, j++) ((i + j) % 2 ? tilesA : tilesB).push({ x, z, y: 0.004, s: 1 });
-  }
-  const tileGeo = new THREE.PlaneGeometry(3.9, 3.9);
-  tileGeo.rotateX(-Math.PI / 2);
-  ctx.instanced(tileGeo, ctx.mat(C.tileA, null, 'tileA'), tilesA, { cast: false, receive: true });
-  ctx.instanced(tileGeo.clone(), ctx.mat(C.tileB, null, 'tileB'), tilesB, { cast: false, receive: true });
+  // 床：屋内は市松（tileA・tileB）を面取りした石に割った石畳、屋外は同じ2色のまだらの地面（world/castle_dress.js。高さ 0.02 以下）
+  buildCastleFloor(ctx, b, C, !!def.outdoor);
+  // 外壁の飾り（画質 high：柱型・アーチ・旗・胸壁・壁ぎわの草など。当たり判定なし）
+  dressOuterWalls(ctx, b, H, C, def.theme || (def.outdoor ? 'wilds' : 'keep'));
   // 冥王の間への赤い絨毯
   // 最後の部屋への絨毯（def.carpet { z, len } で位置と長さ。false なら敷かない＝屋外）
   const cp = def.carpet === false ? null : def.carpet || { z: -56, len: 40 };
@@ -103,6 +98,8 @@ export function buildCastle(ctx) {
       col.off = open;
     };
   });
+  // 扉の枠（画質 high。見た目だけ）
+  dressDoors(ctx, def.doors, H, C);
 
   // 松明（炎の形はここ、光と揺らぎは lighting/torch.js。影は落とさない）
   const flameMat = ctx.mat(C.flame, { emissive: C.flameGlow, emissiveIntensity: 2 }, 'flame');
