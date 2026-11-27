@@ -13,10 +13,10 @@ import { esc } from '../util.js';
 import { resultHtml, countUp } from './sys_result.js';
 
 const SP = '　'; // game.js が shared に渡す文の項目の区切り（全角の空白）
-/** 確認の文：[問い, 補足, 進むボタン] */
+/** 確認の文：[問い, 補足（ひとり）, 補足（協力プレイ）, 進むボタン]。ひとりのときは進み具合が残り、タイトルの「つづきから」で再開できる。\n で改行 */
 const ASK = {
-  title: ['タイトルへ戻りますか？', 'いまのエリアの途中経過は失われます。', 'タイトルへ戻る'],
-  hub: ['ハブへ戻りますか？', 'ゲームを終えて、ゲームの一覧へ戻ります。', 'ハブへ戻る'],
+  title: ['タイトルへ戻りますか？', '進み具合は残ります。\n「つづきから」で、このエリアから再開できます。', '協力プレイの部屋から抜けて、タイトルへ戻ります。', 'タイトルへ戻る'],
+  hub: ['ハブへ戻りますか？', 'ゲームを終えて、ゲームの一覧へ戻ります。\n進み具合は残ります（「つづきから」で再開）。', '協力プレイの部屋から抜けて、ゲームの一覧へ戻ります。', 'ハブへ戻る'],
 };
 
 /** ボタン1つ（shared のボタンの代わり。data-i＝shared のボタンの番号） */
@@ -123,10 +123,11 @@ export function initSysOverlay({ openSettings, touch = false }) {
       };
       box.querySelector(focus)?.focus({ preventScroll: true });
     };
+    const coop = paused && /協力プレイ/.test(lines[0] || ''); // ポーズの文に協力プレイの注意が入っている
     const ask = (kind, fn, from) => {
-      const [q, sub, yes] = ASK[kind];
+      const [q, solo, multi, yes] = ASK[kind];
       box.querySelector('.sys-ask-q').textContent = q;
-      box.querySelector('.sys-ask-sub').textContent = sub;
+      box.querySelector('.sys-ask-sub').textContent = coop ? multi : solo;
       box.querySelector('[data-sys="yes"]').textContent = yes;
       cur.yes = fn;
       enter('ask', from, '[data-sys="no"]');
