@@ -1,34 +1,32 @@
-// ボス連戦の城（ステージ2 冥王の城・ステージ3 深淵の回廊）：入口通路 → ボスの間が扉で区切られて一直線に並ぶ
+// ボス連戦の城（ステージ2〜12：冥王の城・回廊・屋外・火山・宇宙・天空）：入口通路 → ボスの間が扉で区切られて一直線に並ぶ（W3 ワールド担当）
+// 表面の色は materials/palettes.js の CASTLE_SURFACE を、エリアの palette（materials/area_surface.js）で上書きしたもの（W2）
+// 松明の光は lighting/torch.js（W1）。扉の開け閉め（extra.doors・当たり判定・st）はロジックなので変えない
 import * as THREE from 'three';
-
-// 色はエリア定義の palette で変えられる（ステージ2 の冥王の城が既定）
-const DEFAULT_PALETTE = {
-  wall: 0x3a2d48, trim: 0x6a4f80, rock: 0x2b2236, pillar: 0x4a3b5a, tileA: 0x352a40, tileB: 0x2a2233,
-  flame: 0xe040fb, flameGlow: 0xaa00ff, light: 0xc77dff, carpet: 0x6d0f1f,
-};
+import { CASTLE_SURFACE } from '../materials/palettes.js';
+import { createTorchLights } from '../lighting/torch.js';
 
 export function buildCastle(ctx) {
   const { def, group } = ctx;
   const b = def.bounds;
   const H = def.wallH;
-  const C = { ...DEFAULT_PALETTE, ...(def.palette || {}) };
+  const C = { ...CASTLE_SURFACE, ...(def.palette || {}) };
   const WALL = C.wall;
   const TRIM = C.trim;
 
   // 外壁
-  ctx.box(0, 0, b.minZ - 0.5, b.maxX - b.minX + 2, H, 1, WALL);
-  ctx.box(b.minX - 0.5, 0, (b.minZ + b.maxZ) / 2, 1, H, b.maxZ - b.minZ, WALL);
-  ctx.box(b.maxX + 0.5, 0, (b.minZ + b.maxZ) / 2, 1, H, b.maxZ - b.minZ, WALL);
-  ctx.box(0, 0, b.maxZ + 0.5, b.maxX - b.minX + 2, H, 1, WALL);
+  ctx.box(0, 0, b.minZ - 0.5, b.maxX - b.minX + 2, H, 1, WALL, { role: 'wall' });
+  ctx.box(b.minX - 0.5, 0, (b.minZ + b.maxZ) / 2, 1, H, b.maxZ - b.minZ, WALL, { role: 'wall' });
+  ctx.box(b.maxX + 0.5, 0, (b.minZ + b.maxZ) / 2, 1, H, b.maxZ - b.minZ, WALL, { role: 'wall' });
+  ctx.box(0, 0, b.maxZ + 0.5, b.maxX - b.minX + 2, H, 1, WALL, { role: 'wall' });
   // 入口通路の両脇
   for (const s of def.solids) {
-    ctx.box((s.minX + s.maxX) / 2, 0, (s.minZ + s.maxZ) / 2, s.maxX - s.minX, H, s.maxZ - s.minZ, C.rock, { collide: true });
+    ctx.box((s.minX + s.maxX) / 2, 0, (s.minZ + s.maxZ) / 2, s.maxX - s.minX, H, s.maxZ - s.minZ, C.rock, { collide: true, role: 'rock' });
   }
   // 柱
   for (const [x, z] of def.pillars) {
-    ctx.box(x, 0, z, 1.8, H, 1.8, C.pillar, { collide: true });
-    ctx.box(x, 0, z, 2.4, 0.4, 2.4, TRIM);
-    ctx.box(x, H - 0.4, z, 2.4, 0.4, 2.4, TRIM);
+    ctx.box(x, 0, z, 1.8, H, 1.8, C.pillar, { collide: true, role: 'pillar' });
+    ctx.box(x, 0, z, 2.4, 0.4, 2.4, TRIM, { role: 'trim' });
+    ctx.box(x, H - 0.4, z, 2.4, 0.4, 2.4, TRIM, { role: 'trim' });
   }
   // 床：市松模様のタイル（InstancedMesh 2色）
   const tilesA = [];
@@ -38,13 +36,13 @@ export function buildCastle(ctx) {
   }
   const tileGeo = new THREE.PlaneGeometry(3.9, 3.9);
   tileGeo.rotateX(-Math.PI / 2);
-  ctx.instanced(tileGeo, ctx.mat(C.tileA), tilesA, { cast: false, receive: true });
-  ctx.instanced(tileGeo.clone(), ctx.mat(C.tileB), tilesB, { cast: false, receive: true });
+  ctx.instanced(tileGeo, ctx.mat(C.tileA, null, 'tileA'), tilesA, { cast: false, receive: true });
+  ctx.instanced(tileGeo.clone(), ctx.mat(C.tileB, null, 'tileB'), tilesB, { cast: false, receive: true });
   // 冥王の間への赤い絨毯
   // 最後の部屋への絨毯（def.carpet { z, len } で位置と長さ。false なら敷かない＝屋外）
   const cp = def.carpet === false ? null : def.carpet || { z: -56, len: 40 };
   if (cp) {
-  const carpet = new THREE.Mesh(new THREE.PlaneGeometry(4, cp.len), ctx.mat(C.carpet));
+  const carpet = new THREE.Mesh(new THREE.PlaneGeometry(4, cp.len), ctx.mat(C.carpet, null, 'carpet'));
   carpet.rotation.x = -Math.PI / 2;
   carpet.position.set(0, 0.01, cp.z);
   carpet.receiveShadow = true;
@@ -58,7 +56,7 @@ export function buildCastle(ctx) {
   // ボスの魔法陣（ボスごとの色）
   const circles = [];
   def.bosses.forEach((bd, i) => {
-    const mm = ctx.mat(bd.circle, { emissive: bd.circle, emissiveIntensity: 0.8 });
+    const mm = ctx.mat(bd.circle, { emissive: bd.circle, emissiveIntensity: 0.8 }, 'circle');
     const k = i === def.bosses.length - 1 ? def.big || 1 : 1; // 広い最後の部屋は魔法陣も大きく
     const outer = new THREE.Mesh(new THREE.RingGeometry(8 * k, 8.6 * k, 40), mm);
     outer.rotation.x = -Math.PI / 2;
@@ -79,16 +77,16 @@ export function buildCastle(ctx) {
     const segW = b.maxX - dv.gap;
     if (i > 0) {
       // 入口の仕切り（i=0）は通路の岩盤がふさいでいるので、扉の上の梁だけ
-      ctx.box(-(dv.gap + segW / 2), 0, dv.z, segW, H, 1, WALL, { collide: true });
-      ctx.box(dv.gap + segW / 2, 0, dv.z, segW, H, 1, WALL, { collide: true });
+      ctx.box(-(dv.gap + segW / 2), 0, dv.z, segW, H, 1, WALL, { collide: true, role: 'wall' });
+      ctx.box(dv.gap + segW / 2, 0, dv.z, segW, H, 1, WALL, { collide: true, role: 'wall' });
     } else {
-      ctx.box(-(dv.gap + 1), 0, dv.z, 2, H, 1, WALL, { collide: true });
-      ctx.box(dv.gap + 1, 0, dv.z, 2, H, 1, WALL, { collide: true });
+      ctx.box(-(dv.gap + 1), 0, dv.z, 2, H, 1, WALL, { collide: true, role: 'wall' });
+      ctx.box(dv.gap + 1, 0, dv.z, 2, H, 1, WALL, { collide: true, role: 'wall' });
     }
     // 扉の高さは壁より低く（屋外の低い崖でも崩れない）。上に余りがあれば梁でふさぐ
     const DH = Math.min(4.6, H - 0.3);
-    if (H - DH > 0.05) ctx.box(0, DH, dv.z, dv.gap * 2, H - DH, 1, WALL);
-    const door = ctx.box(0, 0, dv.z, dv.gap * 2, DH, 0.6, def.outdoor ? 0x6d4c41 : 0x4e342e, { matOpts: { metalness: def.outdoor ? 0 : 0.4 } });
+    if (H - DH > 0.05) ctx.box(0, DH, dv.z, dv.gap * 2, H - DH, 1, WALL, { role: 'wall' });
+    const door = ctx.box(0, 0, dv.z, dv.gap * 2, DH, 0.6, def.outdoor ? C.doorOutdoor : C.door, { matOpts: { metalness: def.outdoor ? 0 : 0.4 }, role: 'door' });
     const col = { minX: -dv.gap, maxX: dv.gap, minZ: dv.z - 0.5, maxZ: dv.z + 0.5 };
     ctx.colliders.push(col);
     const st = { target: i === 0 ? 1 : 0, t: i === 0 ? 1 : 0 };
@@ -105,24 +103,19 @@ export function buildCastle(ctx) {
     };
   });
 
-  // 松明（紫の炎。影は落とさない）
-  const flameMat = ctx.mat(C.flame, { emissive: C.flameGlow, emissiveIntensity: 2 });
-  const lights = [];
+  // 松明（炎の形はここ、光と揺らぎは lighting/torch.js。影は落とさない）
+  const flameMat = ctx.mat(C.flame, { emissive: C.flameGlow, emissiveIntensity: 2 }, 'flame');
+  const torchLights = createTorchLights(ctx, 'castle');
+  const flames = [];
   for (const [x, z] of def.torches) {
-    ctx.box(x, 0, z, 0.25, 2.2, 0.25, 0x37273f);
+    ctx.box(x, 0, z, 0.25, 2.2, 0.25, C.torchPost, { role: 'torchPost' });
     const f = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), flameMat);
     f.position.set(x, 2.45, z);
     group.add(f);
-    const l = new THREE.PointLight(C.light, 24, 16, 1.4);
-    l.position.set(x, 2.8, z);
-    group.add(l);
-    lights.push({ l, f, p: Math.random() * 10 });
+    flames.push({ f, p: torchLights.add(x, 2.8, z) }); // 光を足して、同じ揺らぎの位相で炎も揺らす
   }
   ctx.updaters.push((dt, t) => {
-    for (const o of lights) {
-      o.l.intensity = 22 + Math.sin(t * 9 + o.p) * 3 + Math.sin(t * 23 + o.p) * 2;
-      o.f.scale.y = 1 + Math.sin(t * 12 + o.p) * 0.2;
-    }
+    for (const o of flames) o.f.scale.y = 1 + Math.sin(t * 12 + o.p) * 0.2;
   });
 }
 
@@ -143,10 +136,10 @@ function buildOutdoorDeco(ctx, b) {
   trunk.translate(0, 1, 0);
   const leaves = new THREE.ConeGeometry(1.6, 3.6, 7);
   leaves.translate(0, 3.4, 0);
-  ctx.instanced(trunk, ctx.mat(0x6d4c41), trees, { cast: true });
-  ctx.instanced(leaves, ctx.mat(0x2e7d32), trees, { cast: true });
+  ctx.instanced(trunk, ctx.mat(0x6d4c41, null, 'trunk'), trees, { cast: true });
+  ctx.instanced(leaves, ctx.mat(0x2e7d32, null, 'leaf'), trees, { cast: true });
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-  ctx.instanced(rockGeo, ctx.mat(0x9e9e9e), rocks, { cast: true });
+  ctx.instanced(rockGeo, ctx.mat(0x9e9e9e, null, 'rock'), rocks, { cast: true });
 }
 
 /** 火山：囲いの外に黒い岩と、光る溶岩の流れ（当たり判定なし） */
@@ -159,9 +152,9 @@ function buildLavaDeco(ctx, b) {
       rocks.push({ x: side * (b.maxX + 2 + rnd() * 12), z: z + rnd() * 2, s: 0.8 + rnd() * 2.2, sy: 0.6 + rnd() * 1.6, ry: rnd() * 6 });
     }
   }
-  ctx.instanced(new THREE.DodecahedronGeometry(1, 0), ctx.mat(0x2b1d1a), rocks, { cast: true });
+  ctx.instanced(new THREE.DodecahedronGeometry(1, 0), ctx.mat(0x2b1d1a, null, 'lavaRock'), rocks, { cast: true });
   // 溶岩の川（囲いの外の左右）
-  const lavaMat = ctx.mat(0xff5722, { emissive: 0xff3d00, emissiveIntensity: 1.6 });
+  const lavaMat = ctx.mat(0xff5722, { emissive: 0xff3d00, emissiveIntensity: 1.6 }, 'lava');
   for (const side of [-1, 1]) {
     const len = b.maxZ - b.minZ + 20;
     const river = new THREE.Mesh(new THREE.PlaneGeometry(6, len), lavaMat);
@@ -172,10 +165,10 @@ function buildLavaDeco(ctx, b) {
   // 遠くの火山（円すい）
   const cone = new THREE.ConeGeometry(30, 40, 9);
   cone.translate(0, 20, 0);
-  const volcano = new THREE.Mesh(cone, ctx.mat(0x3e2723));
+  const volcano = new THREE.Mesh(cone, ctx.mat(0x3e2723, null, 'volcano'));
   volcano.position.set(0, 0, b.minZ - 70);
   ctx.group.add(volcano);
-  const glowCap = new THREE.Mesh(new THREE.ConeGeometry(8, 6, 9), ctx.mat(0xff6d00, { emissive: 0xff3d00, emissiveIntensity: 2 }));
+  const glowCap = new THREE.Mesh(new THREE.ConeGeometry(8, 6, 9), ctx.mat(0xff6d00, { emissive: 0xff3d00, emissiveIntensity: 2 }, 'volcanoGlow'));
   glowCap.position.set(0, 38, b.minZ - 70);
   ctx.group.add(glowCap);
 }
@@ -204,9 +197,9 @@ function buildSpaceDeco(ctx, b) {
   for (let z = b.minZ - 8; z < b.maxZ + 8; z += 5) {
     for (const side of [-1, 1]) crystals.push({ x: side * (b.maxX + 3 + rnd() * 14), y: 1 + rnd() * 6, z: z + rnd() * 3, s: 0.6 + rnd() * 1.6, sy: 1.5 + rnd(), ry: rnd() * 6 });
   }
-  ctx.instanced(new THREE.OctahedronGeometry(1, 0), ctx.mat(0x7c4dff, { emissive: 0x651fff, emissiveIntensity: 1.2 }), crystals, { cast: false });
+  ctx.instanced(new THREE.OctahedronGeometry(1, 0), ctx.mat(0x7c4dff, { emissive: 0x651fff, emissiveIntensity: 1.2 }, 'crystal'), crystals, { cast: false });
   // 遠くの惑星
-  const planet = new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), ctx.mat(0x5e35b1, { emissive: 0x311b92, emissiveIntensity: 0.6, fog: false }));
+  const planet = new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), ctx.mat(0x5e35b1, { emissive: 0x311b92, emissiveIntensity: 0.6, fog: false }, 'planet'));
   planet.position.set(-120, 70, b.minZ - 120);
   ctx.group.add(planet);
 }
@@ -223,14 +216,14 @@ function buildSkyDeco(ctx, b) {
       for (let i = 0; i < 4; i++) puffs.push({ x: cx + (rnd() - 0.5) * 10, y: cy + rnd() * 2, z: z + (rnd() - 0.5) * 8, s: 3 + rnd() * 4, sy: 0.6, ry: 0 });
     }
   }
-  ctx.instanced(new THREE.IcosahedronGeometry(1, 1), ctx.mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.25 }), puffs, { cast: false });
+  ctx.instanced(new THREE.IcosahedronGeometry(1, 1), ctx.mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.25 }, 'cloud'), puffs, { cast: false });
   // 遠くに浮かぶ島（逆さの円すい＋草の上面）
   const isles = [[-140, 30, b.minZ - 60, 22], [150, 20, (b.minZ + b.maxZ) / 2, 18], [-120, 10, b.maxZ - 40, 14]];
   for (const [x, y, z, r] of isles) {
-    const rock = new THREE.Mesh(new THREE.ConeGeometry(r, r * 1.6, 8), ctx.mat(0x8d6e63));
+    const rock = new THREE.Mesh(new THREE.ConeGeometry(r, r * 1.6, 8), ctx.mat(0x8d6e63, null, 'isleRock'));
     rock.rotation.x = Math.PI;
     rock.position.set(x, y - r * 0.8, z);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1.2, 8), ctx.mat(0x7cb342));
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1.2, 8), ctx.mat(0x7cb342, null, 'isleTop'));
     top.position.set(x, y, z);
     ctx.group.add(rock, top);
   }

@@ -104,8 +104,8 @@ export function buildMaze(ctx) {
   }
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
   boxGeo.translate(0, 0.5, 0);
-  const wallMesh = new THREE.InstancedMesh(boxGeo, ctx.mat(def.wall), walls.length);
-  const capMesh = new THREE.InstancedMesh(boxGeo, ctx.mat(def.wallTop), walls.length);
+  const wallMesh = new THREE.InstancedMesh(boxGeo, ctx.mat(def.wall, null, 'wall'), walls.length);
+  const capMesh = new THREE.InstancedMesh(boxGeo, ctx.mat(def.wallTop, null, 'wallTop'), walls.length);
   const mtx = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const pos = new THREE.Vector3();
@@ -201,8 +201,8 @@ export function buildMaze(ctx) {
   // ---- 入口の門柱（飾り。カメラの邪魔にならないよう横木は付けない） ----
   const ex = cx(entryCol);
   const ez = z0 + rows * cell;
-  ctx.box(ex - 2, 0, ez, 0.8, H + 1, 0.8, 0x6d4c41);
-  ctx.box(ex + 2, 0, ez, 0.8, H + 1, 0.8, 0x6d4c41);
+  ctx.box(ex - 2, 0, ez, 0.8, H + 1, 0.8, 0x6d4c41, { role: 'gatePost' });
+  ctx.box(ex + 2, 0, ez, 0.8, H + 1, 0.8, 0x6d4c41, { role: 'gatePost' });
 
   decorate(ctx, x0, z0, cols * cell, rows * cell);
 }
@@ -230,10 +230,10 @@ function decorate(ctx, x0, z0, w, d) {
     trunk.translate(0, 0.8, 0);
     const leaf = new THREE.ConeGeometry(1.3, 2.8, 7);
     leaf.translate(0, 2.9, 0);
-    ctx.instanced(trunk, ctx.mat(0x6d4c41), items);
-    ctx.instanced(leaf, ctx.mat(0x2e7d32), items);
+    ctx.instanced(trunk, ctx.mat(0x6d4c41, null, 'trunk'), items);
+    ctx.instanced(leaf, ctx.mat(0x2e7d32, null, 'leaf'), items);
   } else {
     items.forEach((it) => { it.y = 0.3; it.sy = 0.7 + rnd() * 1.5; it.s *= 1.6; });
-    ctx.instanced(new THREE.DodecahedronGeometry(1, 0), ctx.mat(0x8d6e63), items, { cast: true });
+    ctx.instanced(new THREE.DodecahedronGeometry(1, 0), ctx.mat(0x8d6e63, null, 'rock'), items, { cast: true });
   }
 }

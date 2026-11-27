@@ -1,5 +1,4 @@
-// エリアの読み込み・ライティング・ゲート遷移・調べる・ボス部屋の開始
-import * as THREE from 'three';
+// エリアの読み込み・ゲート遷移・調べる・ボス部屋の開始（ライトは lighting/lights.js、空気の演出は effects/ambient.js）
 import { AREAS, COURSES, courseOf } from './data/areas.js';
 import { createWorld } from './world/build.js';
 import { createBoss } from './boss.js';
@@ -27,56 +26,6 @@ function disposeBosses(game) {
   game.bosses = [];
 }
 
-/** 暗いエリアの明るさの補正（大きくすると明るくなる） */
-const DARK_BOOST = {
-  hemi: 2.6, // 全体の明るさ（空の光）の倍率
-  sun: 1.8, // 太陽の光の倍率
-  lantern: 75, // 手元のランタンの強さ（元は 30）
-  lanternRange: 28, // ランタンが届く距離（元は 16）
-  fogNear: 10, // 霧が始まる距離を遠くへ
-  fogFar: 35, // 霧で見えなくなる距離を遠くへ
-};
-
-/** シーン共通のライト（エリアごとに色・強さを変える） */
-export function createLights(scene) {
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x445533, 0.8);
-  scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffffff, 2);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const c = sun.shadow.camera;
-  c.left = -32; c.right = 32; c.top = 32; c.bottom = -32; c.near = 1; c.far = 120;
-  sun.shadow.bias = -0.0008;
-  scene.add(sun, sun.target);
-  // ダンジョン用の手持ちランタン
-  const lantern = new THREE.PointLight(0xffd8a0, 0, 16, 1.3);
-  let sunOff = { x: 18, y: 32, z: 12 };
-  scene.add(lantern);
-  return {
-    hemi, sun, lantern,
-    apply(def) {
-      // 暗いエリア（魔窟・城・回廊）は見やすさのため明るめに補正する（DARK_BOOST）
-      const B = def.dark ? DARK_BOOST : null;
-      scene.background = new THREE.Color(def.sky);
-      scene.fog = new THREE.Fog(def.sky, def.fog[0] + (B ? B.fogNear : 0), def.fog[1] + (B ? B.fogFar : 0));
-      sun.color.setHex(def.sun.color);
-      sun.intensity = def.sun.intensity * (B ? B.sun : 1);
-      hemi.intensity = def.sun.hemi * (B ? B.hemi : 1);
-      hemi.color.setHex(def.sun.sky ?? (def.dark ? 0xb8b0d8 : 0xffffff));
-      hemi.groundColor.setHex(def.sun.ground ?? (def.dark ? 0x4a4058 : 0x445533));
-      lantern.intensity = B ? B.lantern : 0;
-      lantern.distance = B ? B.lanternRange : 16;
-      // 太陽の位置（プレイヤーからのずれ）。夕方は低く横から当てて影を長くする
-      sunOff = def.sun.offset || { x: 18, y: 32, z: 12 };
-    },
-    follow(p) {
-      sun.position.set(p.x + sunOff.x, sunOff.y, p.z + sunOff.z);
-      sun.target.position.set(p.x, 0, p.z);
-      lantern.position.set(p.x, 3.2, p.z);
-    },
-  };
-}
-
 /**
  * エリアを作り直してプレイヤーを入口に置く（HP・スタミナは全回復）
  * ボスが複数いるエリアでは progress.bossStep（倒したボスの数）から再開する：倒したボスは出さず、その次のボスの部屋の前から
@@ -94,6 +43,7 @@ export function loadArea(game, id) {
   game.eraser?.clear();
   game.fx.clear();
   disposeBosses(game);
+  game.ambient?.clear(); // エリアの空気の演出（effects/ambient.js）
   if (game.world) game.world.dispose();
 
   const def = AREAS[id];
@@ -126,6 +76,7 @@ export function loadArea(game, id) {
   game.sound.bgm(def.bgm);
   game.hudView.banner(def.name);
   game.hudView.refresh();
+  game.ambient?.area(id, def); // エリアの空気の演出（effects/ambient.js）
 }
 
 /** 結界：番人が全滅したら開く（雑魚を倒すたびに呼ぶ） */

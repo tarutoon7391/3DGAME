@@ -1,6 +1,8 @@
-// fps 計測：node scripts/shots/fps.mjs [--gpu high|default|both] [--seconds 4] [--repeat 3] [--json 出力ファイル] [--only id,id]
+// fps 計測：node scripts/shots/fps.mjs [--gpu high|default|both] [--q low|high|both] [--seconds 4] [--repeat 3] [--json 出力ファイル] [--only id,id]
 // 撮影と同じ場面を本物の時間で動かし、垂直同期とフレーム上限を外して「描画の重さ」を測る（1920x1080・DPR1）
-// high = RTX 4050（目標の端末：60fps 以上）、default = Chrome が普段選ぶ GPU（このPCでは Intel UHD。参考値）
+// 目標の端末は既定 GPU のノート PC（--gpu default）。画質 q=low で全場面 60fps 以上（docs/visual-plan.md）
+// high = 高性能 GPU を優先（学校 PC の RTX 4050。参考値）、default = Chrome が普段選ぶ GPU（学校 PC は Intel UHD、家 PC は Radeon 860M）
+// 毎周の計測：node scripts/shots/fps.mjs --gpu default --q both --json screenshots/round-N/fps.json
 import { writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -15,18 +17,21 @@ const repeat = Number(opt('repeat', '3'));
 const jsonOut = opt('json', '');
 const only = opt('only', '').split(',').filter(Boolean);
 const gpus = gpuOpt === 'both' ? ['high', 'default'] : [gpuOpt];
+const qOpt = opt('q', ''); // 省略時は画質を指定しない（ゲームの既定）
+const qualities = qOpt === 'both' ? ['low', 'high'] : [qOpt];
 const scenes = SCENES.filter((s) => !only.length || only.includes(s.id));
 
 const { server, base } = await startServer();
 const result = { seconds, repeat, viewport: '1920x1080', vsync: false, commit: '', gpus: {} };
 try { result.commit = execSync('git rev-parse --short HEAD').toString().trim(); } catch { /* なくてもよい */ }
 try {
-  for (const gpu of gpus) {
+  for (const [gpu, quality] of gpus.flatMap((g) => qualities.map((q) => [g, q]))) {
+    const key = quality ? `${gpu}:q=${quality}` : gpu; // 画質を指定したときは「default:q=low」のような名前で残す
     const browser = await launch({ gpu, uncapped: true });
     const rows = [];
     let renderer = '';
     for (const sc of scenes) {
-      const { ctx, page, errors } = await openGame(browser, base, { seed: sc.seed, fakeClock: false });
+      const { ctx, page, errors } = await openGame(browser, base, { seed: sc.seed, fakeClock: false, quality });
       if (!renderer) {
         renderer = await page.evaluate(() => {
           const gl = window.rpg.renderer.getContext();
@@ -59,12 +64,12 @@ try {
       await ctx.close();
     }
     await browser.close();
-    result.gpus[gpu] = { renderer, rows };
-    console.log(`\n[${gpu}] ${renderer}`);
+    result.gpus[key] = { renderer, rows };
+    console.log(`\n[${key}] ${renderer}`);
     console.log('場面             平均fps（中央値）  draw  三角形   （各回）');
     for (const r of rows) console.log(`${r.id.padEnd(14)} ${String(r.fps).padStart(12)} ${String(r.calls).padStart(9)} ${String(r.triangles).padStart(7)}   ${r.samples.join(' / ')}${r.errors ? `  エラー${r.errors}件` : ''}`);
     const min = Math.min(...rows.map((r) => r.fps));
-    console.log(`最低: ${min} fps（垂直同期なしの値。目標は high で 60 以上）`);
+    console.log(`最低: ${min} fps（垂直同期なしの値。目標は default で q=low が 60 以上）`);
   }
 } finally {
   server.close();

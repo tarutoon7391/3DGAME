@@ -67,4 +67,13 @@ export const VERIFY_SCENES = [
   { id: 'v16_castle_fps', title: '冥王の城 一人称（ランタン・松明）', area: 'castle', job: 'gunner', view: 'fps', seed: 916, player: { x: 0, z: 36, yaw: PI }, cam: { yaw: PI, look: 0 }, actions: [], shotAt: 2000 },
   { id: 'v17_title', title: 'タイトル画面', ui: 'title', seed: 917, actions: [], shotAt: 1500 },
   { id: 'v18_lobby', title: '準備画面（職業選択）', ui: 'lobby', seed: 918, actions: [], shotAt: 1500 },
+  // 全エリアを高い所から見下ろす：囲いの外の飾り（木・岩・溶岩・結晶・雲・島）や床・松明まで入れて、分割・統合で変わっていないか見る
+  ...AREAS_ALL.map((area, i) => ({
+    id: `o${String(i + 1).padStart(2, '0')}_${area}`,
+    title: `${area} を高い所から（飾り・床の確認）`,
+    area, step: 0, job: 'swordsman', view: 'tps', seed: 950 + i,
+    cam: { yaw: PI, pitch: 1.0, dist: 40 },
+    actions: [],
+    shotAt: 3000,
+  })),
 ];

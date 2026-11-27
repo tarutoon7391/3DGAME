@@ -1,5 +1,6 @@
-// スクショ撮影：node scripts/shots/shoot.mjs <出力フォルダ> [--only 01_forest,03_wilds] [--gpu high|default] [--set main|verify]
+// スクショ撮影：node scripts/shots/shoot.mjs <出力フォルダ> [--only 01_forest,03_wilds] [--gpu high|default] [--set main|verify] [--q low|high]
 // 例：node scripts/shots/shoot.mjs screenshots/before
+// 評価用（screenshots/round-N）は --q を付けない＝ゲームの既定の画質（high）で撮る
 // 場面は scenes.mjs で固定。時計を止めて 1/60 秒ずつ進めるので、同じコードなら同じ絵になる
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -17,17 +18,18 @@ if (!outDir) {
 const only = opt('only', '').split(',').filter(Boolean);
 const gpu = opt('gpu', 'high');
 const set = opt('set', 'main'); // main = 評価用の5場面、verify = 分割・統合の確認用（全エリアなど）
+const quality = opt('q', ''); // 画質を固定するとき（low / high）。省略時はゲームの既定
 const scenes = (set === 'verify' ? VERIFY_SCENES : SCENES).filter((s) => !only.length || only.includes(s.id));
 mkdirSync(outDir, { recursive: true });
 
 const { server, base } = await startServer();
 const browser = await launch({ gpu });
-const meta = { viewport: VIEWPORT, gpu, commit: '', renderer: '', scenes: [] };
+const meta = { viewport: VIEWPORT, gpu, quality: quality || 'default', commit: '', renderer: '', scenes: [] };
 try { meta.commit = execSync('git rev-parse --short HEAD').toString().trim(); } catch { /* git なしでも撮れる */ }
 let failed = 0;
 try {
   for (const sc of scenes) {
-    const { ctx, page, errors } = await openGame(browser, base, { seed: sc.seed, fakeClock: true, freezeCss: set === 'verify' });
+    const { ctx, page, errors } = await openGame(browser, base, { seed: sc.seed, fakeClock: true, freezeCss: set === 'verify', quality });
     if (!meta.renderer) {
       meta.renderer = await page.evaluate(() => {
         const gl = window.rpg.renderer.getContext();

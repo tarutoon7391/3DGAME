@@ -4,7 +4,8 @@ import { chromium } from 'playwright-core';
 import { createServer } from '../../server.js';
 
 export const VIEWPORT = { width: 1920, height: 1080 };
-// GPU：high = RTX 4050（目標の端末）、default = Chrome が普段選ぶ方（このPCでは Intel UHD）
+// GPU：high = 高性能 GPU を優先して起動（学校 PC では RTX 4050）、default = Chrome が普段選ぶ方（学校 PC は Intel UHD、家 PC は Radeon 860M）
+// 目標の端末は「既定 GPU のノート PC」＝ default。画質 q=low で 60fps 以上（docs/visual-plan.md）
 export const GPU_ARGS = {
   high: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu'],
   default: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'],
@@ -59,8 +60,9 @@ function seedScript(seed) {
 /**
  * ゲームを開く（?debug で window.rpg を使えるようにする）
  * fakeClock = true なら時計を止めた状態で開き、page.clock.runFor() で進めた分だけゲームが動く
+ * quality = 'low' | 'high' なら ?q= を付けて画質を固定する（省略時はゲームの既定＝high）
  */
-export async function openGame(browser, base, { seed = 1, fakeClock = true, freezeCss = false } = {}) {
+export async function openGame(browser, base, { seed = 1, fakeClock = true, freezeCss = false, quality = '' } = {}) {
   const ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   if (freezeCss) {
@@ -86,7 +88,7 @@ export async function openGame(browser, base, { seed = 1, fakeClock = true, free
     // （偽の時計の後に入れる必要があるので install の後で追加する）
     await page.addInitScript(QUANTIZE_SCRIPT);
   }
-  await page.goto(`${base}/games/rpg/?debug`, { waitUntil: 'load' });
+  await page.goto(`${base}/games/rpg/?debug${quality ? `&q=${quality}` : ''}`, { waitUntil: 'load' });
   // 偽の時計だと rAF が動かないので、準備完了は Node 側で待つ
   for (let i = 0; i < 300; i++) {
     if (await page.evaluate(() => !!(window.rpg && window.rpg.debug))) break;

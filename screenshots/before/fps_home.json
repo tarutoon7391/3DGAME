@@ -1,0 +1,74 @@
+{
+  "seconds": 4,
+  "repeat": 3,
+  "viewport": "1920x1080",
+  "vsync": false,
+  "commit": "5760c14",
+  "gpus": {
+    "default": {
+      "renderer": "ANGLE (AMD, AMD Radeon(TM) 860M Graphics (0x00001114) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "rows": [
+        {
+          "id": "01_forest",
+          "fps": 402,
+          "samples": [
+            380.5,
+            402,
+            411.5
+          ],
+          "calls": 81,
+          "triangles": 13114,
+          "errors": 0
+        },
+        {
+          "id": "02_castle",
+          "fps": 240.9,
+          "samples": [
+            236.7,
+            240.9,
+            284.1
+          ],
+          "calls": 114,
+          "triangles": 8268,
+          "errors": 0
+        },
+        {
+          "id": "03_wilds",
+          "fps": 464,
+          "samples": [
+            452.2,
+            464,
+            466.8
+          ],
+          "calls": 70,
+          "triangles": 15292,
+          "errors": 0
+        },
+        {
+          "id": "04_dusk",
+          "fps": 308.7,
+          "samples": [
+            218.9,
+            308.7,
+            322.2
+          ],
+          "calls": 97,
+          "triangles": 16532,
+          "errors": 0
+        },
+        {
+          "id": "05_lava",
+          "fps": 532.2,
+          "samples": [
+            505.2,
+            532.2,
+            557.2
+          ],
+          "calls": 75,
+          "triangles": 16896,
+          "errors": 0
+        }
+      ]
+    }
+  }
+}
