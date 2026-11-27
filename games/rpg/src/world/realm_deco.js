@@ -109,7 +109,7 @@ function sky(ctx, hq, b, R) {
 }
 
 function machine(ctx, hq, b, R) {
-  // 壁の配管：外壁の内側の面にそって横に3本（高さ 1.6・4.8・7.6）。部屋の側へは 0.35m まで
+  // 壁の配管：外壁の内側の面にそって横に3本（高さ 1.6・4.8・7.6）。壁に沈めて、部屋の側へは 0.08m だけ出す
   const pipes = [];
   const solids = ctx.def.solids || [];
   for (const sd of [-1, 1]) {
@@ -121,7 +121,7 @@ function machine(ctx, hq, b, R) {
         if (free && start === null) start = z;
         if ((!free || z <= b.minZ) && start !== null) {
           const len = start - z;
-          if (len > 2) pipes.push({ x: sd * (b.maxX - (0.35 - r)), y, z: z + len / 2, sx: r, sy: len, sz: r, rx: Math.PI / 2 });
+          if (len > 2) pipes.push({ x: sd * (b.maxX + r - 0.08), y, z: z + len / 2, sx: r, sy: len, sz: r, rx: Math.PI / 2 });
           start = null;
         }
       }

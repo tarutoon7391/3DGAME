@@ -131,7 +131,8 @@ export const THEME = {
  */
 function faceRuns(b, solids, doors, solidCrown = true, allDoors = doors) {
   const walk = (x, z) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && !solids.some((s) => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ)
-    && !allDoors.some((dv) => Math.abs(z - dv.z) < 0.6 && Math.abs(x) > dv.gap);
+    && !allDoors.some((dv) => Math.abs(z - dv.z) < 0.6 && Math.abs(x) > dv.gap)
+    && !allDoors.some((dv) => Math.abs(z - dv.z) < 0.8 && Math.abs(x) < dv.gap + 0.3);
   const runs = [];
   const add = (x0, z0, x1, z1, nx, nz, crown = true, arch = true) => runs.push({ x0, z0, x1, z1, nx, nz, crown, arch, covered: (x, z) => !walk(x + nx * 0.6, z + nz * 0.6) });
   add(b.maxX, b.maxZ, b.maxX, b.minZ, -1, 0);
@@ -163,6 +164,7 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
   const R = makeRng(303);
   const solids = ctx.def.solids || [];
   const allDoors = ctx.def.doors || (ctx.def.divider ? [ctx.def.divider] : []);
+  const lowWall = H - Math.min(4.6, H - 0.3) < 1; // 屋外の低い壁（dressDoors と同じ決め方）
   const runs = faceRuns(b, solids, dividers, !!T.inner, allDoors);
   const piers = [];
   const arches = [];
@@ -194,7 +196,7 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
       if (T.inner) {
         // 柱型の間のアーチ（壁に浮き彫り）。幅は柱型の間いっぱい、高さはそのまま
         if (r.arch) arches.push({ x: mx - r.nx * 0.12, y: 0, z: mz - r.nz * 0.12, sx: (step - 1.2) / 7, ry: ry + Math.PI / 2 });
-        if (i % 2 === 0 && T.banner) banners.push({ x: mx + r.nx * 0.1, y: H * 0.78, z: mz + r.nz * 0.1, s: Math.min(1.4, H / 6), ry: ry + Math.PI / 2 });
+        if (i % 2 === 0 && T.banner) banners.push({ x: mx + r.nx * 0.1, y: H * 0.78, z: mz + r.nz * 0.1, s: Math.min(1.4, H / 6), ry: Math.atan2(r.nx, r.nz) }); // 布の表（+z）を部屋の側へ
       } else if (T.tuft) {
         // 壁ぎわ（株の根元は壁から 0.35m 以内）の草：1m に2株ほど、緑と枯れ色を半分ずつ
         const nt = Math.round(step * 2);
@@ -218,7 +220,9 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
         const x = r.x0 + (r.x1 - r.x0) * t - r.nx * 0.5;
         const z = r.z0 + (r.z1 - r.z0) * t - r.nz * 0.5;
         if (r.covered(x, z)) continue;
-        const hh = T.broken && R.chance(T.broken) ? R.range(0.35, 0.75) : 0.95;
+        // 低い壁（扉の上に 1m の余りが無い屋外の壁）は、カメラが壁を越える高さ（wallH + 0.5）より下に収める（0.42m まで）
+        const full = lowWall ? 0.46 : 0.95;
+        const hh = T.broken && R.chance(T.broken) ? full * R.range(0.4, 0.8) : full;
         merlons.push({ x, y: H, z, sx: 1.05, sy: hh, sz: 1.0, ry: ry + R.range(-0.02, 0.02) });
       }
     }
@@ -243,7 +247,7 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
     instances(hq, new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), ctx.mat(C.trim, null, 'trim'), bands, { cast: false, receive: true });
     instances(hq, archGeo(5, { span: 6, h: H * 0.42, t: 0.3, th: 0.45, n: 11, pier: 0.5 }), stone, arches, { cast: false, receive: true });
     const { cloth, rod } = bannerGeo(9, { w: 1.5, h: 3.4 });
-    instances(hq, cloth, ctx.mat(T.banner, { side: THREE.DoubleSide }, 'banner'), banners, { cast: true });
+    instances(hq, cloth, ctx.mat(T.banner, null, 'banner'), banners, { cast: true }); // 片面（壁の側からは見えない）
     instances(hq, rod, ctx.mat(T.emblem, { metalness: 0.6, roughness: 0.4 }, 'metal'), banners, { cast: false });
     instances(hq, rockGeo(19, { detail: 1, jag: 0.35 }), ctx.mat(T.rubble, null, 'rock'), rubble, { cast: true });
   } else {
@@ -329,21 +333,21 @@ export function torchStands(ctx, torches, color) {
 
 /**
  * 扉の枠（画質 high）：開口部の両脇の柱と、上の横石・要石。扉そのもの（動く板）と当たり判定は castle.js のまま。
- * 柱は仕切り壁の両面へ 0.3m ずつ出る（開口部の内側には出さない）
+ * 柱は仕切り壁の両面へ 0.1m ずつ出る（開口部の内側には出さない）
  */
 export function dressDoors(ctx, doors, H, C) {
   const hq = qualityGroup(ctx, 'high');
   const DH = Math.min(4.6, H - 0.3);
   const low = H - DH < 1; // 屋外の低い壁：上の横石はカメラとボスの間に入るので付けない（柱だけ）
   const jambs = [];
-  const caps = [];
   const lintels = [];
   const keys = [];
   for (const dv of doors) {
     // 柱の内側の面は開口部へ 6cm 出す（仕切り壁の面と重ねるとちらつくため）
     for (const sx of [-1, 1]) {
-      jambs.push({ x: sx * (dv.gap + 0.34), y: 0, z: dv.z, sx: 0.8, sy: low ? H + 0.2 : DH + 0.35, sz: 1.6 });
-      if (low) caps.push({ x: sx * (dv.gap + 0.34), y: H + 0.2, z: dv.z, sx: 1.0, sy: 0.3, sz: 1.8 });
+      // 柱の内側の面は開口部の外（gap + 0.01）。仕切り壁の面から出るのは 0.1m まで（カメラが壁の前で止まる所をふさがない）
+      // 低い壁では壁の上 0.25m まで（カメラが壁を越える高さ wallH + 0.5 より下）。笠石は付けない
+      jambs.push({ x: sx * (dv.gap + 0.41), y: 0, z: dv.z, sx: 0.8, sy: low ? H + 0.25 : DH + 0.35, sz: 1.2 });
     }
     if (!low) {
       lintels.push({ x: 0, y: DH + 0.05, z: dv.z, sx: dv.gap * 2 + 2.0, sy: 0.55, sz: 1.5 });
@@ -352,7 +356,6 @@ export function dressDoors(ctx, doors, H, C) {
   }
   const box = () => new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   instances(hq, box(), ctx.mat(C.pillar, null, 'pillar'), jambs, { cast: true, receive: true });
-  if (caps.length) instances(hq, box(), ctx.mat(C.trim, null, 'trim'), caps, { cast: true, receive: true });
   if (lintels.length) instances(hq, box(), ctx.mat(C.trim, null, 'trim'), lintels, { cast: true, receive: true });
   if (keys.length) instances(hq, box(), ctx.mat(C.trim, null, 'trim'), keys, { cast: true, receive: true });
 }

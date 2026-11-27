@@ -199,7 +199,7 @@ export function shieldGeo(seed) {
   const disc = new THREE.CylinderGeometry(0.55, 0.55, 0.07, 12);
   const boss = new THREE.SphereGeometry(0.14, 6, 4, 0, Math.PI * 2, 0, Math.PI / 2);
   boss.translate(0, 0.035, 0);
-  return place(merge([disc, boss]), { p: [0, 0.3, 0], r: [R.range(1.0, 1.35), R.range(0, 6), 0] });
+  return place(merge([disc, boss]), { p: [0, 0.12, 0], r: [R.range(1.38, 1.5), R.range(0, 6), 0] }); // ほぼ寝かせる（盾の半径 0.55）
 }
 
 /** 骨の山（頭の骨と骨の棒をいくつか） */

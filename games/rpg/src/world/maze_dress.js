@@ -171,7 +171,7 @@ export function dressMazeWalls(ctx, walls, H, style) {
       const col = R.pick(LEAF);
       const m = R.int(2, 5);
       for (let k = 0; k < m; k++) {
-        const p = at(Math.min(1, Math.max(0, tc + R.range(-0.5, 0.5) / L)), R.range(-0.35, 0.35));
+        const p = at(Math.min(1, Math.max(0, tc + R.range(-0.5, 0.5) / L)), R.range(-0.25, 0.25));
         const s = 0.42 * R.range(0.5, 1.6);
         const c = col.map((v) => v * R.range(0.93, 1.07));
         tops.push({ x: p.x, y: H + hedgeLift(p.x, p.z) + R.range(0.05, 0.22), z: p.z, s, sy: R.range(0.65, 0.95), ry: R.range(0, 6), c });
@@ -184,15 +184,15 @@ export function dressMazeWalls(ctx, walls, H, style) {
       }
       if (R.chance(0.2)) {
         // 上から飛び出すシダの葉（まっすぐな上の縁を崩す）
-        const p = at(tc, R.sign() * R.range(0.3, 0.5));
-        rosettes.push({ x: p.x, y: H + hedgeLift(p.x, p.z) + 0.05, z: p.z, s: R.range(0.7, 1.0), ry: R.range(0, 6), c: tint(R, 0.12, 0.05) });
+        const p = at(tc, R.sign() * R.range(0.1, 0.25)); // 通路の上へ 0.4m 以上張り出さないように、壁の上の中ほどに
+        rosettes.push({ x: p.x, y: H + hedgeLift(p.x, p.z) + 0.05, z: p.z, s: R.range(0.6, 0.8), ry: R.range(0, 6), c: tint(R, 0.12, 0.05) });
       }
     }
   }
   if (style === 'hedge') {
     instances(hq, clumpGeo(5, { detail: 1, jag: 0.32 }), ctx.mat(ctx.def.wallTop, null, 'wallTop'), tops, { cast: false });
     instances(hq, new THREE.IcosahedronGeometry(1, 0), ctx.mat(0xffffff, null, 'flower'), flowers, { cast: false });
-    instances(hq, fernGeo(13, { n: 7, len: 1.1 }), ctx.mat(C.fern, { side: THREE.DoubleSide }, 'leaf'), rosettes, { cast: false });
+    instances(hq, fernGeo(13, { n: 7, len: 0.65 }), ctx.mat(C.fern, { side: THREE.DoubleSide }, 'leaf'), rosettes, { cast: false });
   } else instances(hq, rockGeo(11, { detail: 0, jag: 0.35 }), ctx.mat(ctx.def.wallTop, null, 'rock'), tops, { cast: true });
 
   // 壁ぎわ：草の株（たくさん）・シダ（生け垣）／小石（岩壁）
