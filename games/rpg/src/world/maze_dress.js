@@ -83,9 +83,16 @@ function skinGeometry(walls, H, style, { lift = 0, extra = 0, step = 0.6 } = {})
     const a1x = alongX ? cx + half : cx;
     const a1z = alongX ? cz : cz + half;
     displace(g, skinFn(style, H, a0x, a0z, a1x, a1z, lift));
+    // 底の面（地面にうまって見えない。BoxGeometry の4番目の面）は描かない
+    const bottom = g.groups[3];
+    const idx = Array.from(g.index.array);
+    idx.splice(bottom.start, bottom.count);
+    g.setIndex(idx);
+    g.clearGroups();
     parts.push(g);
   }
-  return merge(parts);
+  // 頂点を共有したまま（添字つき）でまとめる。形は位置で決まるノイズで動かしたので、面のつなぎ目も割れない
+  return merge(parts, { indexed: true });
 }
 
 /**
@@ -93,13 +100,13 @@ function skinGeometry(walls, H, style, { lift = 0, extra = 0, step = 0.6 } = {})
  * 壁の箱は縦横 0.6m ごとに割って、生け垣／岩壁のでこぼこを付ける（画質に関係なく同じ形。三角形はおよそ 4 万）
  */
 export function buildMazeWalls(ctx, walls, H, style) {
-  // 画質 low は面を粗く割る（三角形を 1/3 ほどに）。画質はエリアを読み込んだ時の値で決める
-  const wallGeo = skinGeometry(walls, H, style, { step: isHigh() ? 0.6 : 1.1 });
+  // 画質 low は面を粗く割る（三角形を 1/4 ほどに）。画質はエリアを読み込んだ時の値で決める
+  const wallGeo = skinGeometry(walls, H, style, { step: isHigh() ? 0.6 : 1.5 });
   const wall = new THREE.Mesh(wallGeo, ctx.mat(ctx.def.wall, null, 'wall'));
   wall.castShadow = wall.receiveShadow = true;
   // 笠石：生け垣なら上の明るい葉の層、岩壁なら上に載った平たい石の層
   const capH = style === 'hedge' ? 0.42 : 0.3;
-  const capGeo = skinGeometry(walls, capH, style, { lift: H - (style === 'hedge' ? 0.12 : 0.02), extra: style === 'hedge' ? 0.22 : 0.3, step: isHigh() ? 0.7 : 1.3 });
+  const capGeo = skinGeometry(walls, capH, style, { lift: H - (style === 'hedge' ? 0.12 : 0.02), extra: style === 'hedge' ? 0.22 : 0.3, step: isHigh() ? 0.7 : 1.8 });
   const cap = new THREE.Mesh(capGeo, ctx.mat(ctx.def.wallTop, null, 'wallTop'));
   cap.castShadow = true;
   cap.receiveShadow = true;
@@ -172,7 +179,7 @@ export function dressMazeWalls(ctx, walls, H, style) {
 }
 
 /**
- * 通路の土の道：すべてのマスの中心と、壁の無い境目を結ぶ（正解の道だけを目立たせない）。
+ * 通路の土の道（画質 high）：すべてのマスの中心と、壁の無い境目を結ぶ（正解の道だけを目立たせない）。
  * 高さ 0.006（床の飾りは 0.02 以下）。1枚にまとめて描く
  */
 export function buildMazePaths(ctx, m, { x0, z0, cell }, style) {
@@ -234,7 +241,7 @@ export function buildMazePaths(ctx, m, { x0, z0, cell }, style) {
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, ctx.mat(C.path, null, 'path'));
   mesh.receiveShadow = true;
-  ctx.group.add(mesh);
+  qualityGroup(ctx, 'high').add(mesh); // 床に重ねて描く分の重さがあるので画質 high だけ
 }
 
 /**

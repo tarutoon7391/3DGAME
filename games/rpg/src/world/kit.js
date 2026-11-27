@@ -85,11 +85,13 @@ export function place(geo, { p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1] } = {})
 
 /**
  * いくつもの形を1つにまとめる（描く回数を減らす）。parts は geometry の配列（place 済み）。
- * 位置・法線・UV だけにそろえ、添字なし（面ごとの頂点）にしてまとめる。元の geometry は捨てる
+ * 位置・法線・UV だけにそろえ、添字なし（面ごとの頂点）にしてまとめる。元の geometry は捨てる。
+ * indexed：全部が添字つき（BoxGeometry など）なら添字のまままとめる（頂点を共有するので描くのが軽い）
  */
-export function merge(parts) {
+export function merge(parts, { indexed = false } = {}) {
+  const keep = indexed && parts.every((g) => g.index);
   const list = parts.map((g) => {
-    const n = g.index ? g.toNonIndexed() : g;
+    const n = g.index && !keep ? g.toNonIndexed() : g;
     if (n !== g) g.dispose();
     for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') n.deleteAttribute(k);
     if (!n.attributes.normal) n.computeVertexNormals();
