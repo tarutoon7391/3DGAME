@@ -179,13 +179,21 @@ export function openStageSelect({ courses, onPick, onBack }) {
     <main class="stg-grid">${cards}</main>`);
   el.prepend(stageBackdrop());
   // カードの絵：最初のカードの絵の枠に合わせた大きさで描く（同じ大きさはキャッシュされる）
+  // 12 枚の絵はどれも違うので、まとめて描くと開いた瞬間に固まる。1枚目だけすぐ描き、残りは1枚ずつ次のタスクで描く
   const arts = el.querySelectorAll('.stg-art');
   const box = arts[0]?.getBoundingClientRect();
   if (box) {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     const w = Math.max(64, Math.round((box.width * dpr) / 16) * 16);
     const h = Math.max(64, Math.round((box.height * dpr) / 16) * 16);
-    arts.forEach((a, i) => a.appendChild(copyCanvas(sceneCanvas(courses[i].key, w, h))));
+    let i = 0;
+    const next = () => {
+      if (current !== el || i >= arts.length) return; // 描き終わる前に画面を閉じたらやめる
+      arts[i].appendChild(copyCanvas(sceneCanvas(courses[i].key, w, h)));
+      i++;
+      if (i < arts.length) setTimeout(next, 0);
+    };
+    next();
   }
   el.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="back"]')) return onBack();
