@@ -72,7 +72,7 @@ export function roomSideHtml({ net, info, ready, max, mine, prob, allReady }) {
     <div class="rpg-room-btns">
       <button type="button" class="rpg-b ${ready ? 'rpg-b-sub' : 'rpg-b-main'}" data-act="ready" ${mine && !ready ? 'disabled' : ''}>${ready ? '準備完了を取り消す' : '準備完了'}</button>
       ${net.isHost
-        ? `<button type="button" class="rpg-b rpg-b-main rpg-go" data-act="go" ${canGo ? '' : 'disabled'}>${canGo ? '出発！' : prob ? `職業の制限：${esc(prob)}` : '全員の準備完了を待っています'}</button>`
+        ? `<button type="button" class="rpg-b rpg-b-main rpg-go ${prob ? 'warn' : ''}" data-act="go" ${canGo ? '' : 'disabled'}>${canGo ? '出発！' : prob ? `職業の制限：${esc(prob)}` : '全員の準備完了を待っています'}</button>`
         : `<div class="rpg-room-wait">${allReady ? 'ホストの「出発！」を待っています…' : '全員が準備完了するとホストが出発できます'}</div>`}
       <button type="button" class="rpg-b rpg-b-plain" data-act="leave">ルームを出る</button>
     </div>

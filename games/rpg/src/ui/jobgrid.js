@@ -23,6 +23,9 @@ const ROLE_NOTE = {
   unique: 'ランダム性や特殊な仕組みが主役の、型にはまらない職業',
 };
 const BY_ROLE = Object.fromEntries(ROLE_TABS.map((r) => [r, JOB_ORDER.filter((id) => ROLES[id] === r)]));
+const MOST = Math.max(...ROLE_TABS.map((r) => BY_ROLE[r].length));
+/** 札が cols 列のとき、いちばん多いロールが入る枠の数（空き枠で埋める数。jobGridParts の slots） */
+export const slotsFor = (cols) => Math.ceil(MOST / cols) * cols;
 // ステータスのバーの目盛り（全職業の中の最大）
 const HP_MAX = Math.max(...JOB_ORDER.map((id) => JOBS[id].stats.hp));
 const SPEED_MAX = Math.max(...JOB_ORDER.map((id) => JOBS[id].stats.speed));
@@ -42,11 +45,13 @@ export function jobGridHtml(selected, tab, others = null) {
 /**
  * 選択欄をタブ・カード・説明に分けて返す（職業選択画面では左右に分けて置く）
  * others：協力プレイのとき、ほかの人の職業 id の配列（null ならひとり用で制限なし）
+ * slots：札の枠の数。職業の少ないロールは空き枠（薄い枠だけ）で埋めて、どのタブでも欄の形をそろえる（0 なら埋めない。
+ *        空き枠は欄が全部見える大きな画面だけで出す：lobby.css）
  * 返す物：tabs（ロールのタブ）・grid（カード）・note（ロールの一言と協力プレイの制限）・
  *         head（職業名・ロール・ステータス）・skills（技と特性）・info（head と skills をまとめた説明の欄）・
  *         deco（3D の舞台の後ろの飾り：ひし形の枠とロールの英字）
  */
-export function jobGridParts(selected, tab, others = null) {
+export function jobGridParts(selected, tab, others = null, slots = 0) {
   const role = ROLE_TABS[tab] || ROLE_TABS[0];
   const list = BY_ROLE[role];
   const J = JOBS[selected];
@@ -63,7 +68,7 @@ export function jobGridParts(selected, tab, others = null) {
     const block = others && id !== selected ? pickBlock(id, others) : null;
     return `<button type="button" class="rpg-jobc ${id === selected ? 'sel' : ''} ${block ? 'off' : ''}" data-job="${id}" ${block ? `data-block="${esc(block)}"` : ''} style="--c:${C.color}">
       <b>${esc(C.name)}</b><span>${block ? `<i class="rpg-jobc-x" aria-hidden="true"></i>${esc(block)}` : esc(C.role)}</span></button>`;
-  }).join('');
+  }).join('') + '<i class="rpg-jobc-empty" aria-hidden="true"></i>'.repeat(Math.max(0, slots - list.length));
   const R = ROLE_INFO[role];
   const note = `<div class="rpg-rolenote" style="--rc:${R.color}"><b>${esc(R.name)}</b><span>${esc(ROLE_NOTE[role])}</span></div>${others
     ? '<div class="rpg-rule">協力プレイの制限：同じ職業は1人まで・タンクは1人まで・ほかのロールは2人まで</div>' : ''}`;

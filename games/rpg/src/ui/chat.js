@@ -130,12 +130,14 @@ export function mountLobby(chat) {
  */
 export function mountGame(chat, { touch, onOpen, onClose }) {
   const root = document.createElement('div');
-  root.className = 'rpg-chat-game';
-  root.innerHTML = `<div class="rpg-chat-log"></div>
-    <form class="rpg-chat-bar" hidden>${quickHtml()}<div class="rpg-chat-row"><input class="rpg-chat-in ui-input" maxlength="${MAX_LEN}" placeholder="メッセージ（Enter で送信・Esc でやめる）" enterkeyhint="send" autocomplete="off"><button type="submit" class="rpg-b rpg-b-sub no-orn">送信</button>${touch ? '<button type="button" class="rpg-b rpg-b-plain no-orn rpg-chat-x" data-x aria-label="閉じる">✕</button>' : ''}</div></form>
-    ${touch ? '' : '<div class="rpg-chat-hint">Enter：チャット</div>'}`;
+  root.className = `rpg-chat-game${touch ? ' touch' : ''}`;
+  const row = `<div class="rpg-chat-row"><input class="rpg-chat-in ui-input" maxlength="${MAX_LEN}" placeholder="${touch ? 'メッセージ' : 'メッセージ（Enter で送信・Esc でやめる）'}" enterkeyhint="send" autocomplete="off"><button type="submit" class="rpg-b rpg-b-sub no-orn">送信</button>${touch ? '<button type="button" class="rpg-b rpg-b-plain no-orn rpg-chat-x" data-x aria-label="閉じる">✕</button>' : ''}</div>`;
+  // PC：発言 → 入力欄（定型文・入力の行）→「Enter チャット」。タッチ：入力の行を一番上に（画面のキーボードに隠れない）→ 定型文 → 発言
+  root.innerHTML = touch
+    ? `<form class="rpg-chat-bar" hidden>${row}${quickHtml()}</form><div class="rpg-chat-log"></div>`
+    : `<div class="rpg-chat-log"></div><form class="rpg-chat-bar" hidden>${quickHtml()}${row}</form><div class="rpg-chat-hint"><i class="ui-key">Enter</i>チャット</div>`;
   document.body.appendChild(root);
-  // スマホの吹き出しのボタン（root は位置をずらしているので、ボタンは body に直接置く。絵文字ではなく SVG で描く）
+  // タッチの吹き出しのボタン（発言の左に置く。root は開くと形が変わるので、ボタンは body に直接置く。絵文字ではなく SVG で描く）
   const btn = touch ? document.createElement('button') : null;
   if (btn) {
     btn.type = 'button';
@@ -158,6 +160,7 @@ export function mountGame(chat, { touch, onOpen, onClose }) {
     if (html === shown) return;
     shown = html;
     logEl.innerHTML = html;
+    if (opened) logEl.scrollTop = logEl.scrollHeight; // 入力中の記録は新しい発言が見えるように
   };
   const unwatch = chat.watch(draw);
   function open() {
@@ -168,6 +171,7 @@ export function mountGame(chat, { touch, onOpen, onClose }) {
     if (btn) btn.hidden = true;
     onOpen?.();
     draw();
+    logEl.scrollTop = logEl.scrollHeight;
     setTimeout(() => input.focus(), 0);
   }
   function close() {

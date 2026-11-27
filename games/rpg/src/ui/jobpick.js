@@ -3,7 +3,7 @@
 // 協力プレイ（ready を渡す）：選んだら「準備OK」。全員そろうとホストが「再開」を押せる。時間制限はない
 // 見た目は ui/lobby.css（ボタンは shared の .g3-btn。theme.css で金のボタンになる）
 import { JOBS } from '../data/jobs.js';
-import { jobGridParts, tabOf } from './jobgrid.js';
+import { jobGridParts, tabOf, slotsFor } from './jobgrid.js';
 import { pickBlock, partyProblem } from '../data/partyrules.js';
 import { createPreview } from './preview.js';
 import { esc } from '../util.js';
@@ -28,7 +28,7 @@ export function openJobPicker({ current, title = '職業を選び直す', second
   function readyHtml() {
     const list = ready.members();
     const n = list.filter((m) => m.ready).length;
-    return `<div class="rpg-room"><span class="rpg-small">準備OK <b class="ui-num">${n}/${list.length}</b></span>
+    return `<div class="rpg-room"><div class="rpg-room-stats"><span class="${n === list.length ? 'all' : ''}"><i>準備OK</i><b class="ui-num">${n}<small>/${list.length}</small></b></span></div>
       <div class="rpg-members">${list.map((m) => `<div class="rpg-mem ${m.ready ? 'ready' : ''} ${m.me ? 'me' : ''}" style="--c:${JOBS[m.job]?.color || '#7f7667'}">
         <span class="rpg-mem-name"><b>${esc(m.name || '仲間')}</b>${m.me ? '<em>あなた</em>' : ''}</span>
         <span class="rpg-mem-job">${esc(JOBS[m.job]?.name || '')}</span>
@@ -43,11 +43,11 @@ export function openJobPicker({ current, title = '職業を選び直す', second
     const mine = myBlock();
     const prob = problem();
     return `<div class="rpg-lobby-btns">
-      ${mine ? `<span class="rpg-small">いまの職業は選べません（${esc(mine)}）</span>` : ''}
+      ${mine ? `<span class="rpg-lobby-msg">いまの職業は選べません（${esc(mine)}）。別の職業にしてください</span>` : ''}
       <button type="button" class="g3-btn ${iAmReady ? 'sub' : ''}" data-act="ready" ${mine && !iAmReady ? 'disabled' : ''}>${iAmReady ? '準備OKを取り消す' : '準備OK'}</button>
       ${ready.isHost()
-        ? `<button type="button" class="g3-btn" data-act="start" ${all && !prob ? '' : 'disabled'}>${all && !prob ? '再開！（部屋の前から）' : prob ? `職業の制限：${esc(prob)}` : '全員の準備OKを待っています'}</button>`
-        : `<span class="rpg-small">${all ? 'ホストの「再開」を待っています…' : '全員が準備OKするとホストが再開できます'}</span>`}
+        ? `<button type="button" class="g3-btn rpg-go ${prob ? 'warn' : ''}" data-act="start" ${all && !prob ? '' : 'disabled'}>${all && !prob ? '再開！（部屋の前から）' : prob ? `職業の制限：${esc(prob)}` : '全員の準備OKを待っています'}</button>`
+        : `<span class="rpg-room-wait">${all ? 'ホストの「再開」を待っています…' : '全員が準備OKするとホストが再開できます'}</span>`}
     </div>`;
   }
 
@@ -57,7 +57,7 @@ export function openJobPicker({ current, title = '職業を選び直す', second
     const wrap = el.querySelector('.rpg-jobgrid-wrap');
     const keepGrid = wrap ? wrap.scrollTop : 0;
     const J = JOBS[picked];
-    const parts = jobGridParts(picked, tab, others());
+    const parts = jobGridParts(picked, tab, others(), slotsFor(4)); // PC の札は4列
     el.innerHTML = `<div class="rpg-lobby-panel ui-plate">
       <header class="rpg-jp-head">
         <span class="ui-over">Choose Again</span>
