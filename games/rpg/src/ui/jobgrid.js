@@ -10,7 +10,7 @@ import { esc } from '../util.js';
 /** タブの並び（ロール）と、スマホで出す短い名前 */
 export const ROLE_TABS = ['attacker', 'gunner', 'tank', 'healer', 'buffer', 'debuffer', 'unique'];
 const SHORT = { attacker: '近接', gunner: '遠距離', tank: '盾', healer: '回復', buffer: '強化', debuffer: '弱体', unique: '特殊' };
-/** ロールの英字（3D の舞台の後ろに薄く敷く飾り） */
+/** ロールの英字（3D の舞台の後ろと、一覧の下の余りの紋章に薄く敷く飾り） */
 const ROLE_EN = { attacker: 'Attacker', gunner: 'Gunner', tank: 'Tank', healer: 'Healer', buffer: 'Buffer', debuffer: 'Debuffer', unique: 'Unique' };
 /** ロールの一言（docs/balance/roles.md の定義） */
 const ROLE_NOTE = {
