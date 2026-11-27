@@ -2,3 +2,6 @@ node_modules/
 .env
 *.log
 .railway/
+
+# 見た目改善：目標作品（モンスターハンター）のスクショは著作物なのでリポジトリに入れない
+reference/target-*
