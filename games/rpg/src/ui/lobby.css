@@ -65,7 +65,7 @@
 /* ロールの一言と協力プレイの制限 */
 .rpg-rolenote{display:flex;align-items:baseline;gap:14px;padding:10px 14px;font-size:14px;line-height:1.5;color:var(--ui-ink2);border-left:3px solid var(--rc);background:linear-gradient(90deg,color-mix(in srgb,var(--rc) 12%,transparent),rgba(0,0,0,.2) 60%,transparent)}
 .rpg-rolenote b{flex:none;color:var(--ui-ink);letter-spacing:.1em}
-.rpg-rule{font-size:13px;line-height:1.5;color:var(--ui-ink3);padding:0 2px}
+.rpg-rule{font-size:13px;line-height:1.5;color:var(--ui-ink2);padding:0 2px;text-shadow:0 1px 2px #000}
 
 /* ---- 真ん中：3D の舞台と説明 ---- */
 .rpg-jobsel-mid{display:flex;flex-direction:column;min-width:0;min-height:0;padding:0;overflow:hidden}
@@ -161,7 +161,7 @@
 .rpg-b.rpg-copy{flex-direction:row;gap:7px;flex:none;min-height:36px;padding:5px 12px;font-size:13px;letter-spacing:.06em}
 .rpg-copy svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5}
 .rpg-copy.done{color:var(--ui-hp-hi);border-color:rgba(69,193,126,.6)}
-.rpg-room-hint{font-size:13px;color:var(--ui-ink3)}
+.rpg-room-hint{font-size:13px;color:var(--ui-ink2)}
 .rpg-room-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .rpg-room-stats>span{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 4px 8px;background:rgba(0,0,0,.4);border:1px solid var(--ui-line-weak)}
 .rpg-room-stats i{font-style:normal;font-size:12px;letter-spacing:.06em;color:var(--ui-ink2)}
@@ -262,7 +262,7 @@ body.hud-warn-on .rpg-chat-game.touch:not(.open) .rpg-chat-log{visibility:hidden
 .rpg-jobpick .rpg-room{display:flex;align-items:center;gap:14px;padding:10px 14px;border:1px solid var(--ui-line-weak);background:rgba(0,0,0,.35)}
 .rpg-jobpick .rpg-room-stats{flex:none;grid-template-columns:minmax(84px,auto)}
 .rpg-jobpick .rpg-room .rpg-members{flex:1;display:flex;flex-wrap:wrap;gap:6px}
-.rpg-jobpick .rpg-room .rpg-mem{min-width:190px}
+.rpg-jobpick .rpg-room .rpg-mem{flex:1 1 190px;min-width:190px;max-width:300px}
 .rpg-lobby-btns{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
 .rpg-lobby-btns>span:first-child{margin-right:auto}
 .rpg-lobby-btns .g3-btn{min-width:220px}
