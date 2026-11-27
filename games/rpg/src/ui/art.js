@@ -10,8 +10,10 @@
 //   copyCanvas(src)            → 写した新しい canvas
 //   themeOfArea(area)          → エリアのキー（forest など）からテーマのキーへ
 //   THEMES[theme]              → { name, en, accent, … }（色の指定。カードの帯などにも使ってよい）
-import { DW, DH, rng, hash, reset, bloom, vignette, grain } from './art_kit.js';
+import { DW, DH, rng, hash, reset } from './art_kit.js';
+import { bloom, vignette, grain } from './art_fx.js';
 import { paintTitle } from './art_title.js';
+import { FOREST } from './art_forest.js';
 import { LAND } from './art_land.js';
 import { DARK } from './art_dark.js';
 import { FAR } from './art_far.js';
@@ -43,7 +45,7 @@ export function themeOfArea(area) {
 }
 
 /** テーマごとの描き方。戻り値は仕上げの指定 { bloom, vignette, grain } */
-const PAINTERS = { title: paintTitle, ...LAND, ...DARK, ...FAR };
+const PAINTERS = { title: paintTitle, ...FOREST, ...LAND, ...DARK, ...FAR };
 
 const cache = new Map();
 

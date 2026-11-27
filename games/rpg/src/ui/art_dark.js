@@ -1,21 +1,10 @@
 // ステージの絵（暗い場所）：冥王の城（castle）・深淵の回廊（abyss）・機械要塞（machine）・冥界（hell）
 // どの絵も見どころを真ん中（x 600〜1320）に置く（カードは横長、職業選択の右の欄は縦長に切り取られるため）
-import { DW, DH, TAU, rr, rgba, mix, sky, glow, disk, stars, soft, puff, streaks, fog, embers, mottle, rays, snow } from './art_kit.js';
-import { poly, rect, jagged, ridge, paint, deadTree, rock, castle, lights, column, spire, gear, chimney, tower, arcade } from './art_shapes.js';
-
-/** 空と大きな光を小さな canvas に描いて1回で重ねる。glows：[[x, y, 半径, 色, 強さ, 縦のつぶれ], …] */
-export function skyPass(P, stops, glows = []) {
-  soft(P, { f: 0.25 }, (lg, Q) => {
-    sky(Q, stops);
-    for (const [x, y, rad, color, a, sy] of glows) glow(Q, x, y, rad, color, a, 'lighter', sy ?? 1);
-  });
-}
-/** 光だけを足す層 */
-export function lightPass(P, glows) {
-  soft(P, { f: 0.25, mode: 'lighter' }, (lg, Q) => {
-    for (const [x, y, rad, color, a, sy] of glows) glow(Q, x, y, rad, color, a, 'lighter', sy ?? 1);
-  });
-}
+import { DW, DH, TAU, rr, mix, sky, disk, stars, soft, rays, skyPass, lightPass } from './art_kit.js';
+import { puff, streaks, fog } from './art_air.js';
+import { embers } from './art_fx.js';
+import { poly, rect, jagged, ridge, paint, deadTree, rock } from './art_shapes.js';
+import { castle, lights, column } from './art_build.js';
 
 /** 蝙蝠の影（小さな M 字） */
 function bats(P, r, n, x0, x1, y0, y1, color) {
