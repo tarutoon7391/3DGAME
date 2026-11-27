@@ -33,6 +33,7 @@
 body:not(.rpg-menu-on) .rpg-gear{top:var(--hud-m,16px);right:calc(var(--hud-m,16px) + env(safe-area-inset-right));width:32px;height:32px;border-color:rgba(210,173,98,.4);
   background:linear-gradient(180deg,rgba(40,36,33,.86),rgba(12,12,15,.9));box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,236,190,.1),0 2px 8px rgba(0,0,0,.35)}
 body:not(.rpg-menu-on) .rpg-gear-ico{width:19px;height:19px;opacity:.8}
+body:not(.rpg-menu-on) .rpg-gear:hover{border-color:var(--ui-gold-hi);box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,236,190,.1),0 2px 8px rgba(0,0,0,.35),0 0 12px rgba(214,178,105,.3)}
 body:not(.rpg-menu-on) .rpg-gear:is(:hover,:focus-visible) .rpg-gear-ico{opacity:1}
 body:not(.rpg-menu-on) .rpg-gear-mute{right:-4px;bottom:-4px;width:17px;height:17px}
 body:not(.rpg-menu-on) .rpg-gear-mute svg{width:12px;height:12px}
@@ -251,8 +252,8 @@ body .g3-btns .g3-btn:not(.sub){flex-basis:100%}
 .rpg-talk-how{letter-spacing:.06em}
 .rpg-talk-next i{width:0;height:0;margin-left:2px;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid var(--ui-gold-hi);animation:sys-next 1s ease-in-out infinite}
 
-/* ================= 保険のエラー表示（src/guard.js）：控えめに、左下のスキル欄（キーの札を含めて高さ約 120px）より上 ================= */
-.rpg-errnote{position:fixed;left:12px;bottom:184px;z-index:45;max-width:min(560px,60vw);padding:7px 12px 7px 12px;box-sizing:border-box;
+/* ================= 保険のエラー表示（src/guard.js）：控えめに、左下のスキル欄（キーの札を含めて高さ約 120px）と肉薄の札より上。左端は HUD の余白 --hud-m ================= */
+.rpg-errnote{position:fixed;left:var(--hud-m,12px);bottom:calc(var(--hud-m,16px) + 168px);z-index:45;max-width:min(560px,60vw);padding:7px 12px 7px 12px;box-sizing:border-box;
   font:500 13px/1.45 var(--f-ui);color:var(--ui-ink);text-shadow:0 1px 2px #000;pointer-events:none;
   border:1px solid rgba(216,57,46,.4);border-left:3px solid var(--ui-red);border-radius:2px;
   background:linear-gradient(180deg,rgba(38,20,19,.92),rgba(14,10,12,.93));box-shadow:0 6px 16px rgba(0,0,0,.45)}
