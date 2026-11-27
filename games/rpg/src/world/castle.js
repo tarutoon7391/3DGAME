@@ -4,6 +4,12 @@
 import * as THREE from 'three';
 import { CASTLE_SURFACE } from '../materials/palettes.js';
 import { createTorchLights } from '../lighting/torch.js';
+import { buildCastleFloor, dressOuterWalls, dressDoors, flameGeo, torchStands } from './castle_dress.js';
+import { buildLavaExtras } from './lava_deco.js';
+import { buildFieldDeco } from './field_deco.js';
+import { buildFloorDetails } from './floor_deco.js';
+import { buildRealmDeco } from './realm_deco.js';
+import { qualityGroup } from './kit.js';
 
 export function buildCastle(ctx) {
   const { def, group } = ctx;
@@ -28,30 +34,40 @@ export function buildCastle(ctx) {
     ctx.box(x, 0, z, 2.4, 0.4, 2.4, TRIM, { role: 'trim' });
     ctx.box(x, H - 0.4, z, 2.4, 0.4, 2.4, TRIM, { role: 'trim' });
   }
-  // 床：市松模様のタイル（InstancedMesh 2色）
-  const tilesA = [];
-  const tilesB = [];
-  for (let x = b.minX + 2, i = 0; x < b.maxX; x += 4, i++) {
-    for (let z = b.minZ + 2, j = 0; z < b.maxZ; z += 4, j++) ((i + j) % 2 ? tilesA : tilesB).push({ x, z, y: 0.004, s: 1 });
-  }
-  const tileGeo = new THREE.PlaneGeometry(3.9, 3.9);
-  tileGeo.rotateX(-Math.PI / 2);
-  ctx.instanced(tileGeo, ctx.mat(C.tileA, null, 'tileA'), tilesA, { cast: false, receive: true });
-  ctx.instanced(tileGeo.clone(), ctx.mat(C.tileB, null, 'tileB'), tilesB, { cast: false, receive: true });
+  // 床：屋内は市松（tileA・tileB）を面取りした石に割った石畳、屋外は同じ2色のまだらの地面（world/castle_dress.js。高さ 0.02 以下）
+  buildCastleFloor(ctx, b, C, !!def.outdoor);
+  if (def.outdoor) buildFloorDetails(ctx, b, def.theme); // 屋外の床の小さな飾り（画質 high。world/floor_deco.js）
+  // 外壁の飾り（画質 high：柱型・アーチ・旗・胸壁・壁ぎわの草など。当たり判定なし）
+  dressOuterWalls(ctx, b, H, C, def.theme || (def.outdoor ? 'wilds' : 'keep'));
   // 冥王の間への赤い絨毯
-  // 最後の部屋への絨毯（def.carpet { z, len } で位置と長さ。false なら敷かない＝屋外）
+  // 最後の部屋への絨毯（def.carpet { z, len } で位置と長さ。false なら敷かない＝屋外）。
+  // 高さは 0.016（画質 high の石畳の上は 0.012 まで、魔法陣と予兆は 0.02〜）
   const cp = def.carpet === false ? null : def.carpet || { z: -56, len: 40 };
   if (cp) {
   const carpet = new THREE.Mesh(new THREE.PlaneGeometry(4, cp.len), ctx.mat(C.carpet, null, 'carpet'));
   carpet.rotation.x = -Math.PI / 2;
-  carpet.position.set(0, 0.01, cp.z);
+  carpet.position.set(0, 0.016, cp.z);
   carpet.receiveShadow = true;
   group.add(carpet);
   }
-  if (def.deco === 'lava') buildLavaDeco(ctx, b);
-  else if (def.deco === 'space') buildSpaceDeco(ctx, b);
+  // 冥王の城（theme 'keep'）：入口通路から最初の部屋の魔法陣の手前までの細い絨毯（画質 high。奥へ向かう線を作る）
+  if (cp && def.theme === 'keep') {
+    const z0 = b.maxZ - 1;
+    const z1 = def.bosses[0].z + 8.6 + 1.5;
+    const hq = qualityGroup(ctx, 'high');
+    const runner = new THREE.Mesh(new THREE.PlaneGeometry(2.8, z0 - z1), ctx.mat(C.carpet, null, 'carpet'));
+    runner.rotation.x = -Math.PI / 2;
+    runner.position.set(0, 0.016, (z0 + z1) / 2);
+    runner.receiveShadow = true;
+    hq.add(runner);
+  }
+  if (def.deco === 'lava') {
+    buildLavaDeco(ctx, b);
+    buildLavaExtras(ctx, b, def.solids); // 床の光る割れ目・岩盤の上の尖った岩・溶岩の滝・横の火山（world/lava_deco.js）
+  } else if (def.deco === 'space') buildSpaceDeco(ctx, b);
   else if (def.deco === 'sky') buildSkyDeco(ctx, b);
   else if (def.outdoor) buildOutdoorDeco(ctx, b);
+  buildRealmDeco(ctx, b, def.theme); // 蒼海・宇宙・天空・機械・冥界の目印の飾り（画質 high。world/realm_deco.js）
 
   // ボスの魔法陣（ボスごとの色）
   const circles = [];
@@ -103,15 +119,18 @@ export function buildCastle(ctx) {
       col.off = open;
     };
   });
+  // 扉の枠（画質 high。見た目だけ）
+  dressDoors(ctx, def.doors, H, C);
 
   // 松明（炎の形はここ、光と揺らぎは lighting/torch.js。影は落とさない）
   const flameMat = ctx.mat(C.flame, { emissive: C.flameGlow, emissiveIntensity: 2 }, 'flame');
   const torchLights = createTorchLights(ctx, 'castle');
   const flames = [];
+  const fGeo = def.torches.length ? flameGeo() : null; // 松明が無いエリアでは作らない
+  torchStands(ctx, def.torches, C.torchPost); // 台・柱・皿（world/castle_dress.js。全部の松明を1回で描く）
   for (const [x, z] of def.torches) {
-    ctx.box(x, 0, z, 0.25, 2.2, 0.25, C.torchPost, { role: 'torchPost' });
-    const f = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), flameMat);
-    f.position.set(x, 2.45, z);
+    const f = new THREE.Mesh(fGeo, flameMat);
+    f.position.set(x, 2.28, z);
     group.add(f);
     flames.push({ f, p: torchLights.add(x, 2.8, z) }); // 光を足して、同じ揺らぎの位相で炎も揺らす
     ctx.extra.glows.push({ kind: 'torch', x, y: 2.45, z, color: C.flameGlow, w: 0, d: 0, r: 0.22 });
@@ -121,8 +140,12 @@ export function buildCastle(ctx) {
   });
 }
 
-/** 屋外：囲いの外側に木と岩を並べる（当たり判定なし。広さは変えない） */
+/**
+ * 屋外：囲いの外側に木と岩を並べる（当たり判定なし。広さは変えない）。
+ * 画質 high は world/field_deco.js の作り込んだ景色、low はここの軽い円すいの木と岩
+ */
 function buildOutdoorDeco(ctx, b) {
+  const lo = buildFieldDeco(ctx, b, ctx.def.theme) ? qualityGroup(ctx, 'low') : ctx.group;
   const trees = [];
   const rocks = [];
   let seed = 12345;
@@ -138,10 +161,10 @@ function buildOutdoorDeco(ctx, b) {
   trunk.translate(0, 1, 0);
   const leaves = new THREE.ConeGeometry(1.6, 3.6, 7);
   leaves.translate(0, 3.4, 0);
-  ctx.instanced(trunk, ctx.mat(0x6d4c41, null, 'trunk'), trees, { cast: true });
-  ctx.instanced(leaves, ctx.mat(0x2e7d32, null, 'leaf'), trees, { cast: true });
+  lo.add(ctx.instanced(trunk, ctx.mat(0x6d4c41, null, 'trunk'), trees, { cast: true }));
+  lo.add(ctx.instanced(leaves, ctx.mat(0x2e7d32, null, 'leaf'), trees, { cast: true }));
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-  ctx.instanced(rockGeo, ctx.mat(0x9e9e9e, null, 'rock'), rocks, { cast: true });
+  lo.add(ctx.instanced(rockGeo, ctx.mat(0x9e9e9e, null, 'rock'), rocks, { cast: true }));
 }
 
 /** 火山：囲いの外に黒い岩と、光る溶岩の流れ（当たり判定なし） */
