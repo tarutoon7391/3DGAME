@@ -84,10 +84,11 @@ export function buildMazeOutskirts(ctx, x0, z0, w, d) {
   bandedInstances(hq, bushGeo(17, { detail: 0 }), ctx.mat(0x2f6a2a, null, 'leaf'), bushes, { cast: false });
   const ferns = rectBand(R, rect, 0.5, 6, 2.6).map((p) => ({ x: p.x, z: p.z, s: R.range(0.9, 1.5), ry: R.range(0, 6), c: tint(R, 0.14, 0.06) }));
   bandedInstances(hq, fernGeo(23, { n: 7, len: 1.3 }), ctx.mat(0x2f6b2a, { side: THREE.DoubleSide }, 'leaf'), ferns, { cast: false });
-  const trees = rectBand(R, rect, 3, 16, 5).map((p) => ({ x: p.x, z: p.z, s: R.range(0.9, 1.35), ry: R.range(0, 6) }));
+  const trees = rectBand(R, rect, 3, 16, 5).map((p) => ({ x: p.x, z: p.z, dist: p.dist, s: R.range(0.9, 1.35), ry: R.range(0, 6) }));
   plantTrees(ctx, hq, 'broadleaf', trees.filter((_, i) => i % 5 !== 0 && p8(trees[i])), { trunk: 0x5a4030, leaf: 0x2f6e2a }, { seed: 3 });
   plantTrees(ctx, hq, 'broadleaf', trees.filter((_, i) => i % 5 !== 0 && !p8(trees[i])), { trunk: 0x5a4030, leaf: 0x2f6e2a }, { seed: 3, cast: false });
-  plantTrees(ctx, hq, 'palm', trees.filter((_, i) => i % 5 === 0), { trunk: 0x6e5a40, leaf: 0x4a8a34 }, { variants: 2, seed: 4, cast: false });
+  // ヤシは迷路から 10m 以上離す（カメラの近くだと、細長い葉が画面を横切る線に見えるため）
+  plantTrees(ctx, hq, 'palm', trees.filter((t, i) => i % 5 === 0 && t.dist >= 10), { trunk: 0x6e5a40, leaf: 0x4a8a34 }, { variants: 2, seed: 4, cast: false });
   const giants = rectBand(R, rect, 16, 34, 11).map((p) => ({ x: p.x, z: p.z, s: R.range(1.2, 1.8), ry: R.range(0, 6) }));
   plantTrees(ctx, hq, 'giant', giants, { trunk: 0x4e3a2c, leaf: 0x285f25 }, { variants: 2, seed: 8, cast: false });
 

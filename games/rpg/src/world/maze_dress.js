@@ -10,6 +10,9 @@ import { clumpGeo, rockGeo, grassTuftGeo, fernGeo } from './shapes_nature.js';
 import { isHigh } from '../quality.js';
 
 const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
+
+/** 生け垣の上の高さのゆるい波（±0.32m）。壁の形・上の葉・門柱で同じ値を使う（見た目だけ。カメラの当たりは wallH のまま） */
+export const hedgeLift = (x, z) => 0.32 * noise3(x * 0.11, 5.5, z * 0.11);
 const sstep = (a, b, x) => {
   const t = clamp01((x - a) / (b - a));
   return t * t * (3 - 2 * t);
@@ -17,8 +20,8 @@ const sstep = (a, b, x) => {
 
 /** 迷路の飾りの色（壁・笠石の色は W2 の area_surface.js。ここは飾りの色） */
 const STYLE = {
-  hedge: { path: 0x7a6a48, pathEdge: 0x5d7f3a, tuft: 0x3f7f32, fern: 0x2f6b2a, pebble: 0x8d8778, post: 0x767a70, postStone: 0x9a9d92, moss: 0x3f7a30 },
-  rock: { path: 0x9b7b55, pathEdge: 0xa88d66, tuft: 0xa99a5b, fern: 0x7d8a4a, pebble: 0x8a6d55, post: 0x9a8670, postStone: 0xb09c84, moss: 0x8a8a5a },
+  hedge: { path: 0x7b7258, pathEdge: 0x6e8448, tuft: 0x3f7f32, fern: 0x2f6b2a, pebble: 0x8d8778, post: 0x8b8e84, postStone: 0xa6a99d, moss: 0x3c6a2c },
+  rock: { path: 0x9b7f5e, pathEdge: 0xa48e6c, tuft: 0xa99a5b, fern: 0x7d8a4a, pebble: 0x8a6d55, post: 0x9a8670, postStone: 0xb09c84, moss: 0x7d7f50 },
 };
 
 /**
@@ -50,6 +53,8 @@ function skinFn(style, H, a0x, a0z, a1x, a1z, lift) {
       v.x += dx * out;
       v.z += dz * out;
       if (top) v.y += 0.14 * (1 - Math.min(1, d * 2)) + 0.12 * fbm3(v.x * 0.9, 7.7, v.z * 0.9, 2);
+      // 高さの波：本体は高さに比例して（根元は 0）、上の層はそのまま持ち上げる
+      v.y += hedgeLift(v.x, v.z) * (lift > 0 ? 1 : clamp01(y / H));
     } else {
       // 岩壁：横に段が重なった地層。上の縁は欠けたように
       const strata = noise3(3.3, y * 2.4, 0.7) * 0.5 + 0.5;
@@ -140,25 +145,55 @@ export function dressMazeWalls(ctx, walls, H, style) {
   const C = STYLE[style];
   const hq = qualityGroup(ctx, 'high');
   const R = makeRng(ctx.def.seed + 17);
-  // 上の葉の塊（生け垣）／石（岩壁）
+  // 上の葉の塊（生け垣）／石（岩壁）。生け垣は房（2〜5個）にまとめ、大きさ 0.5〜1.6 倍・4つの色みでばらつかせる
+  // （同じ大きさ・同じ色が等間隔に並ぶと、葉ではなく粘土のこぶに見えるため）
+  const LEAF = [[0.66, 0.8, 0.78], [0.92, 0.97, 0.9], [1.14, 1.12, 0.72], [1.04, 1.1, 0.95]]; // 青みの濃い緑・中くらい・黄緑・明るい緑
   const tops = [];
+  const flowers = [];
+  const rosettes = [];
   for (const w of walls) {
     const sx = w.maxX - w.minX;
     const sz = w.maxZ - w.minZ;
     const alongX = sx >= sz;
     const L = alongX ? sx : sz;
-    const n = Math.max(1, Math.round(L / (style === 'hedge' ? 0.85 : 1.6)));
-    for (let i = 0; i < n; i++) {
-      const t = (i + R.range(0.15, 0.85)) / n;
-      const off = R.range(-0.3, 0.3);
-      const x = alongX ? w.minX + sx * t : (w.minX + w.maxX) / 2 + off;
-      const z = alongX ? (w.minZ + w.maxZ) / 2 + off : w.minZ + sz * t;
-      const s = style === 'hedge' ? R.range(0.32, 0.55) : R.range(0.18, 0.4);
-      tops.push({ x, y: H + (style === 'hedge' ? R.range(0.12, 0.3) : 0.2), z, s, sy: style === 'hedge' ? R.range(0.7, 0.95) : R.range(0.5, 0.9), ry: R.range(0, 6), c: tint(R, 0.14, 0.05) });
+    const at = (t, off) => ({ x: alongX ? w.minX + sx * t : (w.minX + w.maxX) / 2 + off, z: alongX ? (w.minZ + w.maxZ) / 2 + off : w.minZ + sz * t });
+    if (style !== 'hedge') {
+      const n = Math.max(1, Math.round(L / 1.6));
+      for (let i = 0; i < n; i++) {
+        const p = at((i + R.range(0.15, 0.85)) / n, R.range(-0.3, 0.3));
+        tops.push({ x: p.x, y: H + 0.2, z: p.z, s: R.range(0.18, 0.4), sy: R.range(0.5, 0.9), ry: R.range(0, 6), c: tint(R, 0.14, 0.05) });
+      }
+      continue;
+    }
+    const nc = Math.max(1, Math.round(L / 2.2));
+    for (let i = 0; i < nc; i++) {
+      const tc = (i + R.range(0.2, 0.8)) / nc;
+      const col = R.pick(LEAF);
+      const m = R.int(2, 5);
+      for (let k = 0; k < m; k++) {
+        const p = at(Math.min(1, Math.max(0, tc + R.range(-0.5, 0.5) / L)), R.range(-0.35, 0.35));
+        const s = 0.42 * R.range(0.5, 1.6);
+        const c = col.map((v) => v * R.range(0.93, 1.07));
+        tops.push({ x: p.x, y: H + hedgeLift(p.x, p.z) + R.range(0.05, 0.22), z: p.z, s, sy: R.range(0.65, 0.95), ry: R.range(0, 6), c });
+      }
+      if (R.chance(0.35)) {
+        // 小さな花（白・黄・桃）の房
+        const p = at(tc, R.range(-0.4, 0.4));
+        const fc = R.pick([[1, 1, 1], [1, 0.9, 0.35], [1, 0.65, 0.8]]);
+        for (let k = 0; k < 5; k++) flowers.push({ x: p.x + R.range(-0.35, 0.35), y: H + hedgeLift(p.x, p.z) + R.range(0.25, 0.4), z: p.z + R.range(-0.35, 0.35), s: R.range(0.06, 0.1), c: fc });
+      }
+      if (R.chance(0.2)) {
+        // 上から飛び出すシダの葉（まっすぐな上の縁を崩す）
+        const p = at(tc, R.sign() * R.range(0.3, 0.5));
+        rosettes.push({ x: p.x, y: H + hedgeLift(p.x, p.z) + 0.05, z: p.z, s: R.range(0.7, 1.0), ry: R.range(0, 6), c: tint(R, 0.12, 0.05) });
+      }
     }
   }
-  if (style === 'hedge') instances(hq, clumpGeo(5, { detail: 1, jag: 0.32 }), ctx.mat(ctx.def.wallTop, null, 'wallTop'), tops, { cast: false });
-  else instances(hq, rockGeo(11, { detail: 0, jag: 0.35 }), ctx.mat(ctx.def.wallTop, null, 'rock'), tops, { cast: true });
+  if (style === 'hedge') {
+    instances(hq, clumpGeo(5, { detail: 1, jag: 0.32 }), ctx.mat(ctx.def.wallTop, null, 'wallTop'), tops, { cast: false });
+    instances(hq, new THREE.IcosahedronGeometry(1, 0), ctx.mat(0xffffff, null, 'flower'), flowers, { cast: false });
+    instances(hq, fernGeo(13, { n: 7, len: 1.1 }), ctx.mat(C.fern, { side: THREE.DoubleSide }, 'leaf'), rosettes, { cast: false });
+  } else instances(hq, rockGeo(11, { detail: 0, jag: 0.35 }), ctx.mat(ctx.def.wallTop, null, 'rock'), tops, { cast: true });
 
   // 壁ぎわ：草の株（たくさん）・シダ（生け垣）／小石（岩壁）
   const tufts = [];
@@ -184,10 +219,20 @@ export function dressMazeWalls(ctx, walls, H, style) {
  */
 export function buildMazePaths(ctx, m, { x0, z0, cell }, style) {
   const C = STYLE[style];
-  const R = makeRng((ctx.def.seed || 1) + 5);
+  const hq = qualityGroup(ctx, 'high');
+  // 芯（土の色・通路の幅の 4 割ほど）と、そのまわりの少し広い縁（草と土の間の色）の2枚。縁で境目をやわらげる
+  for (const [k, w, Y, color] of [[0, 1.0, 0.006, C.path], [1, 1.4, 0.004, C.pathEdge]]) {
+    const mesh = new THREE.Mesh(pathGeometry(m, { x0, z0, cell }, (ctx.def.seed || 1) + 5 + k, w, Y), ctx.mat(color, null, 'path'));
+    mesh.receiveShadow = true;
+    hq.add(mesh); // 床に重ねて描く分の重さがあるので画質 high だけ
+  }
+}
+
+/** 土の道の形（w は帯の半分の幅、Y は高さ） */
+function pathGeometry(m, { x0, z0, cell }, seed, w, Y) {
+  const R = makeRng(seed);
   const { cols, rows, hw, vw } = m;
   const pos = [];
-  const Y = 0.006;
   const blobAt = (cx, cz, r) => {
     const n = 9;
     const ring = [];
@@ -230,18 +275,15 @@ export function buildMazePaths(ctx, m, { x0, z0, cell }, style) {
   const cz = (r) => z0 + (r + 0.5) * cell;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      blobAt(cx(c), cz(r), 0.95 + R.range(0, 0.3));
-      if (c < cols - 1 && !vw[r * (cols + 1) + c + 1]) strip(cx(c), cz(r), cx(c + 1), cz(r), 0.55);
-      if (r < rows - 1 && !hw[(r + 1) * cols + c]) strip(cx(c), cz(r), cx(c), cz(r + 1), 0.55);
+      blobAt(cx(c), cz(r), w * (1.5 + R.range(0, 0.4)));
+      if (c < cols - 1 && !vw[r * (cols + 1) + c + 1]) strip(cx(c), cz(r), cx(c + 1), cz(r), w);
+      if (r < rows - 1 && !hw[(r + 1) * cols + c]) strip(cx(c), cz(r), cx(c), cz(r + 1), w);
     }
   }
-  // 入口と出口へも伸ばす
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, ctx.mat(C.path, null, 'path'));
-  mesh.receiveShadow = true;
-  qualityGroup(ctx, 'high').add(mesh); // 床に重ねて描く分の重さがあるので画質 high だけ
+  return geo;
 }
 
 /**
@@ -249,22 +291,28 @@ export function buildMazePaths(ctx, m, { x0, z0, cell }, style) {
  * カメラは上から見下ろすので、上から見て形が分かるように（柱頭の四角と玉）。森はつたの葉を柱に絡める
  */
 export function buildGatePosts(ctx, ex, ez, H, style) {
-  // 生け垣：壁より少し高い四角い生け垣の柱と、上に丸く刈り込んだ葉の玉（庭園の迷路の入口）
-  // 岩壁：壁より少し高い岩の柱と、上にのせた石
-  const top = H + 0.55;
-  const posts = [-2, 2].map((sx) => ({ minX: ex + sx - 0.55, maxX: ex + sx + 0.55, minZ: ez - 0.55, maxZ: ez + 0.55 }));
-  const body = new THREE.Mesh(skinGeometry(posts, top, style, { step: 0.45 }), ctx.mat(ctx.def.wall, null, 'wall'));
-  body.castShadow = body.receiveShadow = true;
-  ctx.group.add(body);
-  for (const [i, p] of posts.entries()) {
-    const x = (p.minX + p.maxX) / 2;
-    const g = style === 'hedge' ? clumpGeo(70 + i, { detail: 2, jag: 0.12 }) : rockGeo(70 + i, { detail: 1, jag: 0.3, squash: 0.85 });
-    const m = new THREE.Mesh(g, ctx.mat(ctx.def.wallTop, null, style === 'hedge' ? 'wallTop' : 'rock'));
-    m.position.set(x, top + (style === 'hedge' ? 0.32 : 0.15), ez);
-    m.scale.setScalar(style === 'hedge' ? 0.42 : 0.45);
-    m.castShadow = true;
+  // 灰色の石の門柱（生け垣・岩壁から 1m ほど上に出る）：少し先細りの四角い柱・柱頭・首・石の玉、柱頭から垂れる苔。
+  // 緑の生け垣の中で色の違う目印にする（上から見下ろしても形が分かるように、柱頭と玉ではっきり区切る）
+  const C = STYLE[style];
+  const R = makeRng(31);
+  const top = H + 0.75 + (style === 'hedge' ? hedgeLift(ex, ez) : 0);
+  const shaft = new THREE.CylinderGeometry(0.33, 0.42, top, 4, 1).rotateY(Math.PI / 4).translate(0, top / 2, 0);
+  const cap = new THREE.BoxGeometry(0.95, 0.18, 0.95).translate(0, top + 0.09, 0);
+  const neck = new THREE.BoxGeometry(0.5, 0.12, 0.5).translate(0, top + 0.24, 0);
+  const ball = new THREE.IcosahedronGeometry(0.27, 1).translate(0, top + 0.55, 0);
+  const pier = merge([shaft, cap, neck, ball]);
+  const moss = [];
+  for (const sx of [-2, 2]) {
+    const m = new THREE.Mesh(pier, ctx.mat(C.post, null, 'gatePost'));
+    m.position.set(ex + sx, 0, ez);
+    m.castShadow = m.receiveShadow = true;
     ctx.group.add(m);
+    for (let i = 0; i < 4; i++) {
+      const a = R.range(0, Math.PI * 2);
+      moss.push({ x: ex + sx + Math.cos(a) * 0.42, y: top + R.range(-0.25, 0.1), z: ez + Math.sin(a) * 0.42, s: R.range(0.14, 0.22), sy: R.range(1.1, 1.6), ry: R.range(0, 6), c: tint(R, 0.1, 0.04) });
+    }
   }
+  instances(ctx.group, clumpGeo(77, { detail: 1, jag: 0.3 }), ctx.mat(C.moss, null, style === 'hedge' ? 'leaf' : 'rock'), moss, { cast: true });
 }
 
 /** 結界の板の模様（赤い六角の格子と文字のような印。下ほど明るい）。全部の結界で1枚を使い回す */

@@ -40,14 +40,26 @@ export function buildCastle(ctx) {
   // 外壁の飾り（画質 high：柱型・アーチ・旗・胸壁・壁ぎわの草など。当たり判定なし）
   dressOuterWalls(ctx, b, H, C, def.theme || (def.outdoor ? 'wilds' : 'keep'));
   // 冥王の間への赤い絨毯
-  // 最後の部屋への絨毯（def.carpet { z, len } で位置と長さ。false なら敷かない＝屋外）
+  // 最後の部屋への絨毯（def.carpet { z, len } で位置と長さ。false なら敷かない＝屋外）。
+  // 高さは 0.017（画質 high の石畳の上は 0.015、魔法陣と予兆は 0.02〜）
   const cp = def.carpet === false ? null : def.carpet || { z: -56, len: 40 };
   if (cp) {
   const carpet = new THREE.Mesh(new THREE.PlaneGeometry(4, cp.len), ctx.mat(C.carpet, null, 'carpet'));
   carpet.rotation.x = -Math.PI / 2;
-  carpet.position.set(0, 0.01, cp.z);
+  carpet.position.set(0, 0.017, cp.z);
   carpet.receiveShadow = true;
   group.add(carpet);
+  }
+  // 冥王の城（theme 'keep'）：入口通路から最初の部屋の魔法陣の手前までの細い絨毯（画質 high。奥へ向かう線を作る）
+  if (cp && def.theme === 'keep') {
+    const z0 = b.maxZ - 1;
+    const z1 = def.bosses[0].z + 8.6 + 1.5;
+    const hq = qualityGroup(ctx, 'high');
+    const runner = new THREE.Mesh(new THREE.PlaneGeometry(2.8, z0 - z1), ctx.mat(C.carpet, null, 'carpet'));
+    runner.rotation.x = -Math.PI / 2;
+    runner.position.set(0, 0.017, (z0 + z1) / 2);
+    runner.receiveShadow = true;
+    hq.add(runner);
   }
   if (def.deco === 'lava') {
     buildLavaDeco(ctx, b);

@@ -40,7 +40,8 @@ function mountains(ctx, parent, b, R, color, { n = 7, dist = [120, 170], h = [40
 
 /** 高原：アカシア・広葉樹・岩の柱・台地・草むら */
 function wilds(ctx, hq, b, rect, R) {
-  plantTrees(ctx, hq, 'acacia', rectBand(R, rect, 3, 22, 9).map((p) => ({ x: p.x, z: p.z, s: R.range(1.0, 1.6), ry: R.range(0, 6) })), { trunk: 0x5d4632, leaf: 0x6f8f35 }, { seed: 11, cast: false });
+  // アカシアは高く・まばらに（低く密だと、壁の上に葉の帯だけが続いて棚のように見えるため）
+  plantTrees(ctx, hq, 'acacia', rectBand(R, rect, 5, 30, 15).map((p) => ({ x: p.x, z: p.z, s: R.range(1.5, 2.1), ry: R.range(0, 6) })), { trunk: 0x5d4632, leaf: 0x6f8f35 }, { seed: 11, cast: false });
   plantTrees(ctx, hq, 'broadleaf', rectBand(R, rect, 6, 24, 12).map((p) => ({ x: p.x, z: p.z, s: R.range(1.1, 1.6), ry: R.range(0, 6) })), { trunk: 0x5a4030, leaf: 0x4f7f2e }, { seed: 12, cast: false });
   const spires = rectBand(R, rect, 16, 50, 17).map((p) => ({ x: p.x, z: p.z, s: R.range(0.8, 1.3), sy: R.range(0.6, 1.4), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) }));
   for (let v = 0; v < 3; v++) bandedInstances(hq, spireGeo(20 + v, { h: 8 + v * 4, r: 2.2, top: 0.4 }), ctx.mat(0xa08a6c, null, 'rock'), spires.filter((_, i) => i % 3 === v), { cast: false, band: 160 });
@@ -87,7 +88,7 @@ function dusk(ctx, hq, b, rect, R) {
       flags.push({ x: x + 0.05, y: h - 0.2, z: z + 0.8, s: R.range(0.8, 1.1), ry: Math.PI / 2 + R.range(-0.4, 0.4) });
     }
   }
-  bandedInstances(hq, new THREE.CylinderGeometry(0.06, 0.08, 1, 5).translate(0, 0.5, 0), ctx.mat(0x3e3028, null, 'trunk'), poles, { cast: true, band: 160 });
+  bandedInstances(hq, new THREE.CylinderGeometry(0.11, 0.14, 1, 6).translate(0, 0.5, 0), ctx.mat(0x3e3028, null, 'trunk'), poles, { cast: true, band: 160 });
   const { cloth } = bannerGeo(71, { w: 1.6, h: 2.6, swallow: 0.9 });
   bandedInstances(hq, cloth, ctx.mat(0x6a1c1c, { side: THREE.DoubleSide }, 'banner'), flags, { cast: true, band: 160 });
   // 壁ぎわ（囲いの中、壁から 0.6m 以内）：刺さった剣と槍、倒れた盾

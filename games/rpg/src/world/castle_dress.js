@@ -75,11 +75,19 @@ export function buildCastleFloor(ctx, b, C, outdoor, roles = ['tileA', 'tileB'],
   instances(lo, plain, ctx.mat(C.tileA, null, roles[0]), pA, { receive: true });
   instances(lo, plain.clone(), ctx.mat(C.tileB, null, roles[1]), pB, { receive: true });
   if (!outdoor) {
+    // 石の上は y=0.015 まで（ボスの魔法陣は 0.02。同じ高さだと重なってちらつく）。壁ぎわは石がところどころ欠ける
+    const solids = ctx.def.solids || [];
+    const nearWall = (x, z) => x - b.minX < 2.2 || b.maxX - x < 2.2 || z - b.minZ < 2.2 || b.maxZ - z < 2.2
+      || solids.some((s) => x > s.minX - 2.2 && x < s.maxX + 2.2 && z > s.minZ - 2.2 && z < s.maxZ + 2.2);
     for (let x = b.minX + 2, i = 0; x < b.maxX; x += 4, i++) {
       for (let z = b.minZ + 2, j = 0; z < b.maxZ; z += 4, j++) {
         const list = (i + j) % 2 ? A : B;
         for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-          list.push({ x: x + ox + R.range(-0.03, 0.03), y: 0.004, z: z + oz + R.range(-0.03, 0.03), sx: R.range(1.86, 1.94), sy: 0.016, sz: R.range(1.86, 1.94), ry: R.range(-0.012, 0.012), c: tint(R, 0.07, 0.02) });
+          const sx = x + ox + R.range(-0.03, 0.03);
+          const sz = z + oz + R.range(-0.03, 0.03);
+          const gone = R.chance(0.16);
+          if (gone && nearWall(sx, sz)) continue;
+          list.push({ x: sx, y: 0.003, z: sz, sx: R.range(1.86, 1.94), sy: R.range(0.008, 0.012), sz: R.range(1.86, 1.94), ry: R.range(-0.012, 0.012), c: tint(R, 0.07, 0.02) });
         }
       }
     }
@@ -88,11 +96,12 @@ export function buildCastleFloor(ctx, b, C, outdoor, roles = ['tileA', 'tileB'],
     instances(hq, slab.clone(), ctx.mat(C.tileB, null, roles[1]), B, { receive: true });
     return;
   }
-  // 屋外：4m ごとに1つ、大きさと形と向きをばらばらにしたまだら。2色は高さを変えて重なりのちらつきを防ぐ
-  for (let x = b.minX - 2; x < b.maxX + 2; x += 4) {
-    for (let z = b.minZ - 2; z < b.maxZ + 2; z += 4) {
+  // 屋外：9m ごとに1つ、大きくゆるいまだら（小さく硬い模様は迷彩のように見えるため）。下は前の市松の板と同じ2色を半分ずつ。
+  // 2色は高さを変えて重なりのちらつきを防ぐ
+  for (let x = b.minX - 4; x < b.maxX + 4; x += 9) {
+    for (let z = b.minZ - 4; z < b.maxZ + 4; z += 9) {
       const useA = R.chance(0.5);
-      (useA ? A : B).push({ x: x + R.range(0, 4), y: useA ? 0.004 : 0.008, z: z + R.range(0, 4), sx: R.range(1.3, 3.0), sz: R.range(1.3, 3.0), ry: R.range(0, 6), c: tint(R, 0.05, 0.02) });
+      (useA ? A : B).push({ x: x + R.range(0, 9), y: useA ? 0.004 : 0.008, z: z + R.range(0, 9), sx: R.range(3.5, 6.5), sz: R.range(3.5, 6.5), ry: R.range(0, 6), c: tint(R, 0.04, 0.02) });
     }
   }
   instances(hq, patchGeo(1.3), ctx.mat(C.tileA, null, 'groundPatch'), A, { receive: true });
@@ -108,7 +117,7 @@ export const THEME = {
   hell: { inner: true, banner: 0x2a0a12, emblem: 0x76ff03, merlon: true, rubble: 0x2a1418 },
   dungeon: { inner: true, banner: 0x3e2a4a, emblem: 0xa08a5a, merlon: false, rubble: 0x3a3540 },
   wilds: { inner: false, merlon: true, broken: 0.3, tuft: 0x6f9a3a, rubble: 0x8a8a7c },
-  dusk: { inner: false, merlon: true, broken: 0.45, tuft: 0x8a7a45, rubble: 0x6d5a48 },
+  dusk: { inner: false, merlon: true, broken: 0.65, tuft: 0x8a7a45, rubble: 0x6d5a48 },
   frost: { inner: false, merlon: true, broken: 0.2, tuft: 0x9fb4c8, rubble: 0x9aa8b8, snow: 0xf2f6fb },
   lava: { inner: false, merlon: false, broken: 0, tuft: null, rubble: 0x241816, top: 0x2a1c18 },
   space: { inner: false, merlon: false, broken: 0, tuft: null, rubble: 0x2a2050 },
@@ -123,15 +132,15 @@ export const THEME = {
 function faceRuns(b, solids, doors, solidCrown = true) {
   const walk = (x, z) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && !solids.some((s) => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ);
   const runs = [];
-  const add = (x0, z0, x1, z1, nx, nz, crown = true) => runs.push({ x0, z0, x1, z1, nx, nz, crown, covered: (x, z) => !walk(x + nx * 0.6, z + nz * 0.6) });
+  const add = (x0, z0, x1, z1, nx, nz, crown = true, arch = true) => runs.push({ x0, z0, x1, z1, nx, nz, crown, arch, covered: (x, z) => !walk(x + nx * 0.6, z + nz * 0.6) });
   add(b.maxX, b.maxZ, b.maxX, b.minZ, -1, 0);
   add(b.minX, b.maxZ, b.minX, b.minZ, 1, 0);
   add(b.minX, b.minZ, b.maxX, b.minZ, 0, 1);
   // 岩盤の面（屋外の岩盤は岩の高台に見せるので、上に胸壁は並べない）
   for (const s of solids) {
-    add(s.minX, s.maxZ, s.minX, s.minZ, -1, 0, solidCrown);
-    add(s.maxX, s.minZ, s.maxX, s.maxZ, 1, 0, solidCrown);
-    add(s.minX, s.minZ, s.maxX, s.minZ, 0, -1, solidCrown);
+    add(s.minX, s.maxZ, s.minX, s.minZ, -1, 0, solidCrown, false);
+    add(s.maxX, s.minZ, s.maxX, s.maxZ, 1, 0, solidCrown, false);
+    add(s.minX, s.minZ, s.maxX, s.minZ, 0, -1, solidCrown, false);
   }
   // 仕切り壁（扉の枠の柱より外から）。城系の入口の仕切り（0 番）は岩盤の面が受け持つので、呼ぶ側が渡さない
   doors.forEach((dv) => {
@@ -182,15 +191,19 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
       if (r.covered(mx, mz)) continue;
       if (T.inner) {
         // 柱型の間のアーチ（壁に浮き彫り）。幅は柱型の間いっぱい、高さはそのまま
-        arches.push({ x: mx - r.nx * 0.12, y: 0, z: mz - r.nz * 0.12, sx: (step - 1.2) / 7, ry: ry + Math.PI / 2 });
+        if (r.arch) arches.push({ x: mx - r.nx * 0.12, y: 0, z: mz - r.nz * 0.12, sx: (step - 1.2) / 7, ry: ry + Math.PI / 2 });
         if (i % 2 === 0) banners.push({ x: mx + r.nx * 0.1, y: H * 0.78, z: mz + r.nz * 0.1, s: Math.min(1.4, H / 6), ry: ry + Math.PI / 2 });
       } else if (T.tuft) {
-        for (let k = 0; k < 4; k++) {
-          const t = (k + R.range(0.1, 0.9)) / 4;
+        // 壁ぎわ（壁から 0.6m 以内）の草：1m に2株ほど、緑と枯れ色を半分ずつ
+        const nt = Math.round(step * 2);
+        for (let k = 0; k < nt; k++) {
+          const t = (k + R.range(0.1, 0.9)) / nt;
           const tx = x + ux * step * t;
           const tz = z + uz * step * t;
           if (r.covered(tx, tz)) continue;
-          tufts.push({ x: tx + r.nx * R.range(0.05, 0.4), y: 0, z: tz + r.nz * R.range(0.05, 0.4), s: R.range(0.9, 1.5), ry: R.range(0, 6), c: tint(R, 0.15, 0.05) });
+          const dry = R.chance(0.5);
+          const c = (dry ? [1.45, 1.2, 0.7] : [0.9, 1.05, 0.85]).map((v) => v * R.range(0.88, 1.12));
+          tufts.push({ x: tx + r.nx * R.range(0.05, 0.6), y: 0, z: tz + r.nz * R.range(0.05, 0.6), s: R.range(0.8, 1.5), ry: R.range(0, 6), c });
         }
       }
     }
@@ -230,7 +243,7 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
     const { cloth, rod } = bannerGeo(9, { w: 1.5, h: 3.4 });
     instances(hq, cloth, ctx.mat(T.banner, { side: THREE.DoubleSide }, 'banner'), banners, { cast: true });
     instances(hq, rod, ctx.mat(T.emblem, { metalness: 0.6, roughness: 0.4 }, 'metal'), banners, { cast: false });
-    instances(hq, rockGeo(19, { detail: 0, jag: 0.35 }), ctx.mat(T.rubble, null, 'rock'), rubble, { cast: true });
+    instances(hq, rockGeo(19, { detail: 1, jag: 0.35 }), ctx.mat(T.rubble, null, 'rock'), rubble, { cast: true });
   } else {
     if (tufts.length) instances(hq, grassTuftGeo(15, { n: 8, h: 0.6 }), ctx.mat(T.tuft, { side: THREE.DoubleSide }, 'grass'), tufts, { cast: false });
     // 屋外の岩盤（入口通路の両脇など）の上に岩をのせて、箱でなく岩の高台に見せる
@@ -240,17 +253,20 @@ export function dressOuterWalls(ctx, b, H, C, themeKey, dividers = (ctx.def.door
       const n = Math.min(160, Math.round(area / 7));
       for (let i = 0; i < n; i++) {
         const edge = R.chance(0.6);
-        let x = R.range(s.minX + 0.6, s.maxX - 0.6);
-        let z = R.range(s.minZ + 0.6, s.maxZ - 0.6);
+        const sc = edge ? R.range(0.5, 1.25) : R.range(0.8, 2.0);
+        const m = sc * 1.15 + 0.2; // 岩の半径ぶん内側へ（縁から張り出して浮いて見えないように）
+        if (s.maxX - s.minX < m * 2 + 0.2 || s.maxZ - s.minZ < m * 2 + 0.2) continue;
+        let x = R.range(s.minX + m, s.maxX - m);
+        let z = R.range(s.minZ + m, s.maxZ - m);
         if (edge) {
           // 縁ぞい（歩ける側から見える所）に多めに
           const k = R.int(0, 3);
-          if (k === 0) x = s.minX + R.range(0.4, 1.6);
-          else if (k === 1) x = s.maxX - R.range(0.4, 1.6);
-          else if (k === 2) z = s.minZ + R.range(0.4, 1.6);
-          else z = s.maxZ - R.range(0.4, 1.6);
+          if (k === 0) x = s.minX + m + R.range(0, 0.8);
+          else if (k === 1) x = s.maxX - m - R.range(0, 0.8);
+          else if (k === 2) z = s.minZ + m + R.range(0, 0.8);
+          else z = s.maxZ - m - R.range(0, 0.8);
         }
-        tops.push({ x, y: H - 0.15, z, s: edge ? R.range(0.5, 1.25) : R.range(0.8, 2.0), sy: R.range(0.5, 1.1), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) });
+        tops.push({ x, y: H - 0.15, z, s: sc, sy: R.range(0.5, 1.1), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) });
       }
     }
     if (tops.length) instances(hq, rockGeo(27, { detail: 1, jag: 0.36 }), ctx.mat(T.top ?? C.rock, null, 'rock'), tops, { cast: true, receive: true });
@@ -327,7 +343,7 @@ export function dressDoors(ctx, doors, H, C) {
     }
     if (!low) {
       lintels.push({ x: 0, y: DH + 0.05, z: dv.z, sx: dv.gap * 2 + 2.0, sy: 0.55, sz: 1.5 });
-      keys.push({ x: 0, y: DH + 0.05, z: dv.z, sx: 0.7, sy: 0.85, sz: 1.62 });
+      keys.push({ x: 0, y: DH + 0.14, z: dv.z, sx: 0.7, sy: 0.85, sz: 1.62 }); // 横石と底の面を重ねない（ちらつくため）
     }
   }
   const box = () => new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);

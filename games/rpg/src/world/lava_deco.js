@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { makeRng, instances, bandedInstances, qualityGroup, tint } from './kit.js';
 import { spireGeo, mountainGeo, rockGeo } from './shapes_nature.js';
 
-const CRACK = 0xff6a1a; // 割れ目の色（飾り）
-const CRACK_GLOW = 0xff4500;
+const CRACK = 0xffc45a; // 割れ目の芯の色（飾り。魔法陣のオレンジより黄色）
+const CRACK_GLOW = 0xff8a1a;
 const ROCK = 0x1c1411; // 黒い岩
 const FALL_GLOW = 0xff5a00;
 
@@ -22,25 +22,33 @@ function edgesAt(solids, b, z) {
 }
 
 /**
- * 床の光る割れ目：あちこちから細い線を折れ曲がりながら伸ばし、ときどき枝分かれさせる（幅 0.06〜0.3m）。
- * 部屋の縁（岩盤ぞい）に多め、真ん中は少なめ。全部を1枚にまとめる
+ * 床の光る割れ目：部屋の縁（岩盤ぞいの 6m 以内）だけから、細かく折れ曲がりながら先細りに伸ばす。
+ * 通り道の真ん中・ボスの魔法陣のまわり・入口通路には置かない（光る線が予兆や技の目印に見えないように）。
+ * 色は芯が黄色、縁が暗い赤（魔法陣のオレンジとは別の色み）。全部を2枚（芯・縁）にまとめる
  */
 function buildCracks(ctx, b, solids) {
   const R = makeRng(8808);
   const pos = [];
   const Y = 0.013; // 床のまだら（0.004・0.008）より上、予兆（0.02〜）より下
-  const ok = (x, z) => x > b.minX + 0.3 && x < b.maxX - 0.3 && z > b.minZ + 0.3 && z < b.maxZ - 0.3 && !inSolid(solids, x, z, 0.1);
+  const circles = (ctx.def.bosses || []).map((bd, i, a) => ({ x: bd.x, z: bd.z, r: (i === a.length - 1 ? ctx.def.big || 1 : 1) * 8.6 + 1.5 }));
+  const ok = (x, z) => {
+    if (!(x > b.minX + 0.3 && x < b.maxX - 0.3 && z > b.minZ + 0.3 && z < b.maxZ - 0.3) || inSolid(solids, x, z, 0.1)) return false;
+    const e = edgesAt(solids, b, z);
+    if (e.inner < 8) return false; // 入口通路
+    if (Math.abs(x) < e.inner - 6) return false; // 縁から 6m より内側
+    return !circles.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
+  };
   const walk = (x, z, ang, w, steps, depth) => {
     let px = x;
     let pz = z;
     let pw = w;
     for (let i = 0; i < steps; i++) {
-      ang += R.range(-0.55, 0.55);
-      const len = R.range(0.45, 0.95);
+      ang += R.range(-0.7, 0.7);
+      const len = R.range(0.25, 0.55);
       const nx = px + Math.cos(ang) * len;
       const nz = pz + Math.sin(ang) * len;
       if (!ok(nx, nz)) break;
-      const nw = Math.max(0.03, pw * R.range(0.82, 0.97));
+      const nw = Math.max(0.012, pw * R.range(0.78, 0.94)); // 先細り
       // 線分 → 太さのある帯（上から見て反時計回り）
       const dx = (nx - px) / len;
       const dz = (nz - pz) / len;
@@ -52,35 +60,27 @@ function buildCracks(ctx, b, solids) {
       const r1 = [nx - ax * nw, nz - az * nw];
       // 並びは [l0, l1, r0, r0, l1, r1]（面が上を向く順）
       pos.push(l0[0], Y, l0[1], l1[0], Y, l1[1], r0[0], Y, r0[1], r0[0], Y, r0[1], l1[0], Y, l1[1], r1[0], Y, r1[1]);
-      if (depth < 2 && R.chance(0.14)) walk(nx, nz, ang + R.sign() * R.range(0.6, 1.2), nw * 0.7, Math.floor(steps * 0.5), depth + 1);
+      if (depth < 2 && R.chance(0.2)) walk(nx, nz, ang + R.sign() * R.range(0.6, 1.3), nw * 0.75, Math.floor(steps * 0.45), depth + 1);
       px = nx;
       pz = nz;
       pw = nw;
     }
   };
-  // 始まりの点：岩盤の内側の面ぞい（部屋の縁）と、部屋の中にまばらに。幅は半分の値（帯の太さはこの2倍）。
-  // 入口通路（幅 10m）は細いので少なめ（光る網のようになって、溶岩溜まりの技と見分けにくくならないように）
-  for (let z = b.maxZ - 2; z > b.minZ + 2; z -= R.range(3.5, 6.5)) {
+  // 始まりの点：岩盤の内側の面ぞい（部屋の縁）。幅は半分の値（帯の太さはこの2倍）
+  for (let z = b.maxZ - 2; z > b.minZ + 2; z -= R.range(2.5, 5)) {
     const wallX = edgesAt(solids, b, z).inner;
-    const narrow = wallX < 8;
     for (const sd of [-1, 1]) {
-      if (narrow ? !R.chance(0.3) : !R.chance(0.75)) continue;
-      const x = sd * (wallX - R.range(0.3, 1.8));
-      if (ok(x, z)) walk(x, z, sd > 0 ? Math.PI + R.range(-0.8, 0.8) : R.range(-0.8, 0.8), R.range(0.05, 0.11), R.int(narrow ? 3 : 6, narrow ? 6 : 12), 0);
+      if (!R.chance(0.7)) continue;
+      const x = sd * (wallX - R.range(0.2, 1.2));
+      if (ok(x, z)) walk(x, z, sd > 0 ? Math.PI + R.range(-0.9, 0.9) : R.range(-0.9, 0.9), R.range(0.06, 0.12), R.int(8, 18), 0);
     }
-  }
-  for (let i = 0; i < Math.round(((b.maxX - b.minX) * (b.maxZ - b.minZ)) / 140); i++) {
-    const x = R.range(b.minX + 2, b.maxX - 2);
-    const z = R.range(b.minZ + 2, b.maxZ - 2);
-    if (edgesAt(solids, b, z).inner < 8) continue;
-    if (ok(x, z)) walk(x, z, R.range(0, Math.PI * 2), R.range(0.04, 0.09), R.int(5, 10), 1);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, ctx.mat(CRACK, { emissive: CRACK_GLOW, emissiveIntensity: 1.6 }, 'lavaCrack'));
+  const mesh = new THREE.Mesh(g, ctx.mat(CRACK, { emissive: CRACK_GLOW, emissiveIntensity: 1.4 }, 'lavaCrack'));
   ctx.group.add(mesh);
-  // 割れ目のまわりの焼けた縁（同じ線を 2.2 倍の太さで、少し下に暗い赤で）
+  // 割れ目のまわりの焼けた縁（同じ線を 2.6 倍の太さで、少し下に暗い赤で）
   const halo = g.clone();
   const p = halo.attributes.position;
   for (let i = 0; i < p.count; i += 6) {
@@ -89,11 +89,11 @@ function buildCracks(ctx, b, solids) {
     const cz0 = (p.getZ(i) + p.getZ(i + 2)) / 2;
     const cx1 = (p.getX(i + 1) + p.getX(i + 5)) / 2;
     const cz1 = (p.getZ(i + 1) + p.getZ(i + 5)) / 2;
-    const k2 = 2.2;
+    const k2 = 2.6;
     for (const k of [0, 2, 3]) p.setXYZ(i + k, cx0 + (p.getX(i + k) - cx0) * k2, Y - 0.002, cz0 + (p.getZ(i + k) - cz0) * k2);
     for (const k of [1, 4, 5]) p.setXYZ(i + k, cx1 + (p.getX(i + k) - cx1) * k2, Y - 0.002, cz1 + (p.getZ(i + k) - cz1) * k2);
   }
-  const haloMesh = new THREE.Mesh(halo, ctx.mat(0x2e0e06, { emissive: 0x3a0a00, emissiveIntensity: 0.35 }, 'lavaCrack'));
+  const haloMesh = new THREE.Mesh(halo, ctx.mat(0x3a0802, { emissive: 0x7a1200, emissiveIntensity: 0.55 }, 'lavaCrack'));
   ctx.group.add(haloMesh);
 }
 
@@ -159,7 +159,7 @@ export function buildLavaExtras(ctx, b, solids) {
     }
   }
   for (let v = 0; v < 3; v++) {
-    bandedInstances(hq, spireGeo(70 + v, { h: 4 + v * 1.6, r: 1.3, top: 0.18, lean: 0.5, jag: 0.45 }), ctx.mat(ROCK, null, 'lavaRock'), spikes.filter((_, i) => i % 3 === v), { cast: true, band: 160 });
+    bandedInstances(hq, spireGeo(70 + v, { h: 4 + v * 1.6, r: 1.3, top: 0.18, lean: 0.5, jag: 0.45 }), ctx.mat(ROCK, null, 'lavaRock'), spikes.filter((_, i) => i % 3 === v), { cast: false, band: 160 }); // 影は落とさない（長い影が床の穴に見えるため）
   }
   // 壁ぎわの黒い岩（部屋の中の縁。床から 1m 以内）
   const boulders = [];
@@ -171,6 +171,21 @@ export function buildLavaExtras(ctx, b, solids) {
     }
   }
   bandedInstances(hq, rockGeo(81, { detail: 1, jag: 0.4 }), ctx.mat(ROCK, null, 'lavaRock'), boulders, { cast: true, band: 160 });
+  // 岩盤の部屋側の縁の上の岩（まっすぐな上の線を崩す。縁から張り出さないよう岩の大きさぶん内側）と、
+  // 面に半分うまった縦長の岩（平らな面を崩す。部屋の側へは 0.6m まで）
+  const rim = [];
+  const facing = [];
+  for (const s of solids) {
+    const inner = s.minX > 0 ? s.minX : s.maxX;
+    const sd = s.minX > 0 ? 1 : -1;
+    for (let z = s.minZ + 1.5; z < s.maxZ - 1.5; z += R.range(2.2, 4)) {
+      const sc = R.range(0.7, 1.5);
+      rim.push({ x: inner + sd * (sc * 0.95 + 0.1), y: H - 0.25, z, s: sc, sy: R.range(0.9, 1.6), ry: R.range(0, 6), c: tint(R, 0.1, 0.03) });
+      if (R.chance(0.7)) facing.push({ x: inner - sd * 0.1, y: R.range(0.3, 1.2), z: z + R.range(-1, 1), sx: R.range(0.45, 0.6), sy: R.range(1.4, 2.4), sz: R.range(1.0, 2.0), ry: R.range(-0.3, 0.3), c: tint(R, 0.1, 0.03) });
+    }
+  }
+  bandedInstances(hq, rockGeo(83, { detail: 1, jag: 0.38 }), ctx.mat(ROCK, null, 'lavaRock'), rim, { cast: false, band: 160 });
+  bandedInstances(hq, rockGeo(85, { detail: 1, jag: 0.3, squash: 1 }), ctx.mat(ROCK, null, 'lavaRock'), facing, { cast: false, band: 160 });
 
   // 溶岩の滝の崖：岩盤の上（部屋の左右）に大きな岩の柱と、その前を落ちる滝
   const tex = fallTexture();
@@ -195,7 +210,7 @@ export function buildLavaExtras(ctx, b, solids) {
       const h = 15 + ((i + (sd > 0 ? 1 : 0)) % 3) * 4;
       cliffs.push({ x, y: base - 0.7, z, s: 1, sy: h / 16, ry: R.range(0, 6) });
       // 滝は崖の部屋側の面、上から足もと（岩盤の上）まで
-      const fw = R.range(2.2, 3.4);
+      const fw = i === 0 && sd > 0 ? 6.5 : R.range(3, 4.8); // いちばん手前の右の滝を主役に大きく
       const fh = h * 0.85 - 1;
       const fx = x - sd * 5.6;
       falls.push({ x: fx, y: base, z: z + R.range(-1, 1), sx: fw / 3, sy: fh / 12, ry: sd > 0 ? -Math.PI / 2 : Math.PI / 2 });
