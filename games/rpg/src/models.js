@@ -69,21 +69,46 @@ function surfParams(color, extra, base, wood = false) {
  * 共有の材質（色＋extra ごとに1つ。dispose しない）。extra は MeshStandardMaterial の引数に surface を足したもの
  *   surface：{ kind: 'cloth' | 'drape' | 'leather' | 'metal' | 'chain' | 'skin' | 'wood' | 'hair' | 'fur' | 'hide' | 'stone' | 'bone' | 'gel', ... }
  *   （省くと autoSurface で決める。null で質感なし）
+ * 頂点の色（vertexColors）を使う：部品の下ほど少し暗い陰（shadeByHeight）。形は part() で付けるか、geo() で作った物を使うこと
+ * （color の無い形に new THREE.Mesh で直接使うと黒くなる）
  */
 export function mat(color, extra = null) {
   const key = color + (extra ? JSON.stringify(extra) : '');
   let m = mats.get(key);
   if (!m) {
-    m = new SurfaceMaterial(surfParams(color, extra, { roughness: 0.8 }));
+    m = new SurfaceMaterial(surfParams(color, extra, { roughness: 0.8, vertexColors: true }));
     mats.set(key, m);
   }
   return m;
 }
 
-/** 個体ごとの材質（色・emissive をあとで書く。使い終わったら dispose）。extra の surface を省くと獣の皮（hide） */
+/** 個体ごとの材質（色・emissive をあとで書く。使い終わったら dispose）。extra の surface を省くと獣の皮（hide）。頂点の色を使う（mat と同じ） */
 export function ownMat(color, extra = null) {
   const e = extra && extra.surface !== undefined ? extra : { ...(extra || {}), surface: { kind: 'hide' } };
-  return new SurfaceMaterial(surfParams(color, e, { roughness: 0.75 }));
+  return new SurfaceMaterial(surfParams(color, e, { roughness: 0.75, vertexColors: true }));
+}
+
+/** 部品の下端の明るさ（頂点の色。上端は 1）。重なった部品の下・すそ・あご・手首などの陰のかわり */
+const AO_LO = 0.74;
+
+/**
+ * 形の頂点に「下ほど暗い」色を入れる（形ごとに1回。共有の形なので、どの部品にも同じ陰が付く）。lo：下端の明るさ
+ * 下の方ほど早く明るくなる（√）ので、暗いのは接する所の近くだけ
+ */
+export function shadeByHeight(g, lo = AO_LO) {
+  const p = g.attributes.position;
+  g.computeBoundingBox();
+  const y0 = g.boundingBox.min.y;
+  const span = Math.max(1e-4, g.boundingBox.max.y - y0);
+  const col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const c = lo + (1 - lo) * Math.sqrt(Math.max(0, (p.getY(i) - y0) / span));
+    col[i * 3] = c;
+    col[i * 3 + 1] = c;
+    col[i * 3 + 2] = c;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
 }
 
 export const box = (w, h, d) => geo(`box${w}_${h}_${d}`, () => new THREE.BoxGeometry(w, h, d));
@@ -107,6 +132,7 @@ export const cyl = (rt, rb, h, s = 8) => geo(`cyl${rt}_${rb}_${h}_${s}`, () => n
 export const cone = (r, h, s = 6) => geo(`cone${r}_${h}_${s}`, () => new THREE.ConeGeometry(r, h, s));
 
 export function part(g, m, x = 0, y = 0, z = 0, parent = null) {
+  if (m && m.vertexColors && !g.attributes.color) shadeByHeight(g); // 頂点の色を使う材質には陰の色を用意する
   const o = new THREE.Mesh(g, m);
   o.position.set(x, y, z);
   o.castShadow = true;
@@ -141,7 +167,9 @@ export function humanoid({ skin = 0xf1c27d, cloth = 0x3366aa, pants = 0x2d2d3a, 
   const cm = clothMat || mat(cloth, { surface: { kind: 'cloth' } });
   const sm = skinMat || mat(skin, { surface: { kind: 'skin' } });
   const torso = part(rbox(0.7, 0.75, 0.42, 0.05, [1, 1], [0.9, 0.94]), cm, 0, 1.2, 0, root);
-  const head = part(rbox(0.5, 0.5, 0.5, 0.09, [1, 1], [0.93, 0.95]), sm, 0, 1.85, 0, root); // high：丸めて、あごを少し細く
+  // 頭（high：丸めて、あごを少し細く）。顔が暗くならないように、下ほど暗い陰は弱く
+  const headGeo = isHigh() ? geo('head_hi', () => shadeByHeight(chamferBoxGeometry(0.5, 0.5, 0.5, 0.09, [1, 1], [0.93, 0.95]), 0.9)) : geo('head_lo', () => shadeByHeight(new THREE.BoxGeometry(0.5, 0.5, 0.5), 0.9));
+  const head = part(headGeo, sm, 0, 1.85, 0, root);
   const em = eyeMat(eye);
   part(box(0.08, 0.1, 0.02), em, -0.12, 1.88, 0.26, root);
   part(box(0.08, 0.1, 0.02), em, 0.12, 1.88, 0.26, root);
@@ -190,14 +218,14 @@ export function animateWalk(m, phase, amount, withRightArm = true) {
  * 職業（data/jobs.js）ごとに色と武器が変わる。swordMat・armorMat は個体ごと（dispose はしない：プレイヤーは数人だけ）
  */
 export function makeHero(look) {
-  const swordMat = new SurfaceMaterial({ color: look.swordColor, metalness: METALNESS, roughness: 0.3, flatShading: true, emissive: 0x000000, surface: { kind: 'metal' } });
+  const swordMat = new SurfaceMaterial({ color: look.swordColor, metalness: METALNESS, roughness: 0.3, flatShading: true, vertexColors: true, emissive: 0x000000, surface: { kind: 'metal' } });
   // 衣装スキン（costumes.js）がある職業は、服の色・髪・マントを衣装側に任せる
   const costume = COSTUMES[look.jobId] || null;
   // 服（体と腕）の材質。衣装の bodyLook で質感を変えられる（鎖かたびらの騎士など）
   // 省くと色から（上半身が裸の職業は肌、茶色は革、それ以外は布）
   const bodyColor = costume?.body ?? look.armorColor;
   const { kind: bodyKind = autoSurface(bodyColor)?.kind ?? 'cloth', ...bodyRest } = costume?.bodyLook || {};
-  const armorMat = new SurfaceMaterial({ color: bodyColor, roughness: KIND_ROUGH[bodyKind] ?? 0.8, flatShading: true, emissive: 0x000000, ...bodyRest, surface: { kind: bodyKind } });
+  const armorMat = new SurfaceMaterial({ color: bodyColor, roughness: KIND_ROUGH[bodyKind] ?? 0.8, flatShading: true, vertexColors: true, emissive: 0x000000, ...bodyRest, surface: { kind: bodyKind } });
   armorMat.userData.own = true;
   const h = humanoid({ clothMat: armorMat, pants: costume?.pants ?? 0x3e2f23, skin: costume?.skin });
   const hair = mat(0x5a3a1a, { surface: { kind: 'hair' } });

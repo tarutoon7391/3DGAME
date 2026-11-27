@@ -261,4 +261,39 @@ defineSurface('gcloth', {
   },
 });
 
-export const GEAR_KINDS = ['gsteel', 'giron', 'ggold', 'ggrip', 'gwood', 'gplain', 'gplate', 'gglove', 'gcloth'];
+// ---------------- 向きの無い木（弓の曲がった枝・玉など、木目の向きを決められない曲がった部品） ----------------
+// 輪や球に木目（まっすぐな筋）を貼ると、投影する面が変わる所で筋が折れてジグザグになるので、まだらと細かい導管だけにする
+defineSurface('gwoodn', {
+  size: 256,
+  defaults: { space: 'object', scale: 4, normal: 0.35 },
+  gen(n) {
+    const mott = fbm(n, 6, 4, 291);
+    const fine = fbm(n, 48, 2, 292);
+    const pore = worley(n, 64, 293, 1);
+    const pores = field(n, (x, y, i) => 1 - smoothstep(0.0, 0.12, pore.f1[i]));
+    const lum = field(n, (x, y, i) => (0.88 + 0.2 * mott[i] + 0.06 * (fine[i] - 0.5)) * (1 - 0.12 * pores[i]));
+    const mask = field(n, (x, y, i) => smoothstep(0.6, 0.85, mott[i]) * 0.5);
+    const cav = field(n, (x, y, i) => 1 - 0.25 * pores[i]);
+    const rough = field(n, (x, y, i) => 1 + 0.12 * (fine[i] - 0.5) + 0.1 * pores[i]);
+    const height = field(n, (x, y, i) => mott[i] * 0.3 + fine[i] * 0.2 - pores[i] * 0.3);
+    return { lum, mask, cav, rough, height, normal: 1.0 };
+  },
+});
+
+// ---------------- 向きの無い磨いた金属（刃以外の曲がった金具：輪・玉など） ----------------
+defineSurface('gpolish', {
+  size: 256,
+  defaults: { space: 'object', scale: 3, normal: 0.25, rough: 0.9, cav: 0.6 },
+  gen(n) {
+    const mott = fbm(n, 5, 4, 295);
+    const fine = perlin(n, 48, 296);
+    const scr = scratches(n, 60, 297, { minLen: 5, maxLen: 26 });
+    const lum = field(n, (x, y, i) => 0.95 + 0.08 * (mott[i] - 0.5) + 0.04 * (fine[i] - 0.5) + 0.06 * scr[i]);
+    const rough = field(n, (x, y, i) => 1 + 0.4 * (mott[i] - 0.5) + 0.1 * (fine[i] - 0.5) - 0.3 * scr[i]);
+    const mask = field(n, (x, y, i) => smoothstep(0.62, 0.88, mott[i]) * 0.7);
+    const height = blur(field(n, (x, y, i) => fine[i] * 0.3 + mott[i] * 0.3 - scr[i] * 0.3), n, 1);
+    return { lum, mask, rough, height, normal: 1 };
+  },
+});
+
+export const GEAR_KINDS = ['gsteel', 'giron', 'ggold', 'ggrip', 'gwood', 'gplain', 'gplate', 'gglove', 'gcloth', 'gwoodn', 'gpolish'];

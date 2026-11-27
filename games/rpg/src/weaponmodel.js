@@ -54,7 +54,7 @@ const LOOKS = {
   m: { kind: 'gsteel', metal: 0.82, rough: 0.3, tint: 0x8a96a0, tintAmt: 0.25 },
   s: { kind: 'gsteel', metal: 0.85, rough: 0.28, tint: 0x8a96a0, tintAmt: 0.25 },
   d: { kind: 'giron', metal: 0.7, rough: 0.46, tint: 0x5a3b26, tintAmt: 0.3 },
-  au: { kind: 'ggold', metal: 0.9, rough: 0.3, tint: 0x6b5020, tintAmt: 0.3 },
+  au: { kind: 'ggold', metal: 0.9, rough: 0.42, tint: 0x6b5020, tintAmt: 0.3 }, // 磨きすぎると小さな玉の照り返しが光のにじみで電球のように光る
   g: { kind: 'ggrip', metal: 0, rough: 0.72, tint: 0x8d6e63, tintAmt: 0.3 },
   w: { kind: 'gwood', metal: 0, rough: 0.62, tint: 0x4a2f1c, tintAmt: 0.45 },
   W: { kind: 'gwood', metal: 0, rough: 0.58, tint: 0x2e1c10, tintAmt: 0.45 },
@@ -65,18 +65,25 @@ const LOOKS = {
 const PLAIN = { kind: 'gplain', metal: 0, rough: 0.55 };
 const METAL_CODES = new Set(['m', 's', 'd', 'au']);
 
+// 曲がった部品（輪・球）用の、向きの無い質感（木目・ヘアライン・巻きの帯は投影の面が変わる所で折れてジグザグになる）
+const ISO_KIND = { gwood: 'gwoodn', gsteel: 'gpolish', ggrip: 'gglove' };
+
 /**
- * 刃（variant 'blade'・'edge'）は色の記号に関係なく鋼の質感にする（白い聖剣・赤黒い呪いの剣も金属）
- * 平らな面と樋（blade）は少し暗く粗い研ぎ上げ、刃の縁（edge）は明るく磨いた面にして、縁の線がくっきり見えるようにする
- * （平らな面が明るく磨いてあると、空の映り込みで刃全体が一色の板に見える）
+ * 色の記号と部品の種類（variant）→ 質感
+ *   ''：色の記号どおり／'iso'：曲がった部品（向きの無い質感に替える）
+ *   刃（'blade' 平らな面・'fuller' 樋・'edge' 刃の縁）は色の記号に関係なく鋼の質感にする（白い聖剣・赤黒い呪いの剣も金属）。
+ *   平らな面は少し暗く粗い研ぎ上げ、樋はくすんだ溝、刃の縁は明るく磨いた面にして、縁の線と樋がくっきり見えるようにする
+ *   （平らな面が明るく磨いてあると、空の映り込みで刃全体が一色の板に見える）
  */
 function lookFor(c, variant) {
   const base = (typeof c === 'string' && LOOKS[c]) || PLAIN;
   if (!variant) return base;
+  if (variant === 'iso') return { ...base, kind: ISO_KIND[base.kind] || base.kind };
   const metal = Math.max(0.7, base.metal);
   const rough = base.kind === 'gsteel' ? base.rough : 0.34;
   if (variant === 'edge') return { kind: 'gsteel', metal: Math.min(1, metal + 0.12), rough: rough * 0.45, lighten: 0.3 };
-  return { kind: 'gsteel', metal, rough: rough * 1.35, darken: 0.8, tint: 0x6f7a84, tintAmt: 0.25 };
+  if (variant === 'fuller') return { kind: 'gsteel', metal, rough: Math.min(0.75, rough * 1.9), darken: 0.5, tint: 0x4a4038, tintAmt: 0.35 }; // 樋：くすんだ溝（汚れがたまる）
+  return { kind: 'gsteel', metal, rough: rough * 1.15, darken: 0.68, tint: 0x6f7a84, tintAmt: 0.25 };
 }
 
 /** 色の記号の画質 high での金属感 */
@@ -129,7 +136,7 @@ function geo(kind, a, scl) {
   let g = geoCache.get(key);
   if (g) return g;
   g = makeGeo(kind, a, hi);
-  if (scl) for (const x of g.core ? [g.core, g.edge] : [g]) x.scale(scl[0], scl[1], scl[2]);
+  if (scl) for (const x of g.core ? [g.core, g.edge, g.fuller] : [g]) x?.scale(scl[0], scl[1], scl[2]);
   geoCache.set(key, g);
   return g;
 }
@@ -138,7 +145,32 @@ function geo(kind, a, scl) {
 // 質感の向きが変わるのでまとめない（金・黒鉄・塗りなど向きの無い質感は、回した物もまとめる）
 const mergedCache = new Map();
 const ANISO = new Set(['m', 's', 'g', 'w', 'W']);
+// 向きのある質感の部品は、長い向きを形の +Y にそろえて貼る（横向きの箱の木目・ヘアライン・巻きの帯が、部品の長い向きに通る）。
+// 形を TURN で回して作り、メッシュを UNTURN で回し戻す（見た目の位置は同じ。質感を貼る座標だけが変わる）
+const TURN = { z: new THREE.Matrix4().makeRotationX(-Math.PI / 2), x: new THREE.Matrix4().makeRotationZ(Math.PI / 2) };
+const UNTURN = { z: new THREE.Euler(Math.PI / 2, 0, 0), x: new THREE.Euler(0, 0, -Math.PI / 2) };
+/** 部品の形の長い向き（'' ＝ Y がいちばん長い・どれも同じくらい） */
+function longAxis(g) {
+  if (!g.boundingBox) g.computeBoundingBox();
+  const b = g.boundingBox;
+  const sx = b.max.x - b.min.x;
+  const sy = b.max.y - b.min.y;
+  const sz = b.max.z - b.min.z;
+  if (sy >= 0.8 * Math.max(sx, sz)) return '';
+  return sz >= sx ? 'z' : 'x';
+}
+const turnCache = new Map();
+function turned(g, ax) {
+  const key = `${g.uuid}${ax}`;
+  let t = turnCache.get(key);
+  if (!t) {
+    t = g.clone().applyMatrix4(TURN[ax]);
+    turnCache.set(key, t);
+  }
+  return t;
+}
 const tmpObj = new THREE.Object3D();
+const _q = new THREE.Quaternion();
 function placedClone(g, pos, rot) {
   tmpObj.position.set(pos[0], pos[1], pos[2]);
   tmpObj.rotation.set(rot ? rot[0] : 0, rot ? rot[1] : 0, rot ? rot[2] : 0);
@@ -147,7 +179,7 @@ function placedClone(g, pos, rot) {
   return g.clone().applyMatrix4(tmpObj.matrix);
 }
 
-/** 部品の並び → [{ c, variant, geo, pos, rot }]（まとめられる物は材質ごとに1つ） */
+/** 部品の並び → [{ c, variant, geo, pos, rot, turn }]（まとめられる物は材質ごとに1つ。turn：形を回した向き） */
 function layout(id, spec) {
   const key = `${id}|${isHigh() ? 'h' : 'l'}`;
   let out = mergedCache.get(key);
@@ -156,23 +188,27 @@ function layout(id, spec) {
   out = [];
   const matKey = (c, v) => (typeof c === 'object' && c !== null ? `G${c.c}` : `${c}|${v}`);
   const put = (c, variant, g, pos, rot) => {
-    const aniso = !!variant || (typeof c === 'string' && ANISO.has(c));
+    const aniso = (!!variant && variant !== 'iso') || (!variant && typeof c === 'string' && ANISO.has(c));
+    const turn = aniso && !variant ? longAxis(g) : ''; // 刃はもともと +Y が長い向き
     const free = !aniso || !rot || (Math.abs(rot[0]) < 0.3 && Math.abs(rot[2]) < 0.3);
-    if (!free) { out.push({ c, variant, geo: g, pos, rot }); return; }
-    const k = matKey(c, variant);
-    if (!groups.has(k)) groups.set(k, { c, variant, list: [] });
-    groups.get(k).list.push(placedClone(g, pos, rot));
+    if (!free) { out.push({ c, variant, geo: turn ? turned(g, turn) : g, pos, rot, turn }); return; }
+    const k = `${matKey(c, variant)}|${turn}`;
+    if (!groups.has(k)) groups.set(k, { c, variant, turn, list: [] });
+    const placed = placedClone(g, pos, rot);
+    groups.get(k).list.push(turn ? placed.applyMatrix4(TURN[turn]) : placed);
   };
   for (const [kind, args, c, pos, rot, scl] of spec.parts) {
     const g = geo(kind, args, scl);
-    if (g.core) {
+    if ((kind === 't' || kind === 's') && typeof c === 'string' && ANISO.has(c)) put(c, 'iso', g, pos, rot);
+    else if (g.core) {
       put(c, 'blade', g.core, pos, rot);
       put(c, 'edge', g.edge, pos, rot);
+      if (g.fuller) put(c, isHigh() ? 'fuller' : 'blade', g.fuller, pos, rot); // 画質 low は樋も平らな面と同じ材質（描く回数を増やさない）
     } else put(c, '', g, pos, rot);
   }
   for (const gr of groups.values()) {
     const g = gr.list.length === 1 ? gr.list[0] : merge(gr.list);
-    out.push({ c: gr.c, variant: gr.variant, geo: g, pos: [0, 0, 0], rot: null });
+    out.push({ c: gr.c, variant: gr.variant, geo: g, pos: [0, 0, 0], rot: null, turn: gr.turn });
   }
   mergedCache.set(key, out);
   return out;
@@ -221,13 +257,14 @@ export function buildWeapon(id, colors, makeMat) {
     if (!glow) trackMetal(m, L_METAL(c, variant));
     matCache.set(key, m);
     mats.push(m);
-    if (!glow && (METAL_CODES.has(c) || c === 'a' || variant)) flashMats.push(m);
+    if (!glow && (METAL_CODES.has(c) || c === 'a' || (variant && variant !== 'iso'))) flashMats.push(m);
     return m;
   };
   for (const p of layout(id in WEAPONS ? id : 'swordsman', spec)) {
     const mesh = new THREE.Mesh(p.geo, getMat(p.c, p.variant));
     mesh.position.set(p.pos[0], p.pos[1], p.pos[2]);
     if (p.rot) mesh.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+    if (p.turn) mesh.quaternion.multiply(_q.setFromEuler(UNTURN[p.turn])); // 回して作った形を回し戻す
     group.add(mesh);
   }
   if (spec.scale) group.scale.setScalar(spec.scale);

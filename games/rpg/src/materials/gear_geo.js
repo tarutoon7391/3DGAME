@@ -216,9 +216,19 @@ function edgeFlags(count, single) {
   }
   return flags;
 }
+// 断面の辺ごとの「樋（溝）の中か」（上半分は辺 2〜7、下半分も同じ並び）
+function fullerFlags(count) {
+  const half = count / 2;
+  const flags = [];
+  for (let k = 0; k < count; k++) {
+    const kk = k < half ? k : k - half;
+    flags.push(kk >= 2 && kk <= half - 4);
+  }
+  return flags;
+}
 
 /**
- * 刃の形 { core, edge }。y は -len/2〜+len/2（中心が原点。tipLen があれば先がさらに上へ伸びる）、幅は x、厚みは z
+ * 刃の形 { core, edge, fuller }（fuller は樋の中。樋が無ければ null）。y は -len/2〜+len/2（中心が原点。tipLen があれば先がさらに上へ伸びる）、幅は x、厚みは z
  * taper：根元に対する先の幅、fuller：樋の深さ（厚みに対する割合。0 で樋なし）、single：片刃（-X が棟）
  * len = 0 にすると切っ先だけ（-tipLen/2〜+tipLen/2）
  */
@@ -247,8 +257,10 @@ export function bladeGeometry(len, w, th, taper = 1, fuller = 0, tipLen = 0, sin
   const secs = rows.map(([, a, b, fd]) => section(a, b, fd, single));
   const count = secs[0].length;
   const flags = edgeFlags(count, single);
+  const fflags = fullerFlags(count);
   const core = [];
   const edge = [];
+  const ful = [];
   const push = (arr, p) => arr.push(p[0], p[1], p[2]);
   for (let r = 0; r < rows.length - 1; r++) {
     const ya = rows[r][0];
@@ -258,7 +270,7 @@ export function bladeGeometry(len, w, th, taper = 1, fuller = 0, tipLen = 0, sin
     const point = rows[r + 1][1] === 0;
     for (let k = 0; k < count; k++) {
       const k1 = (k + 1) % count;
-      const arr = flags[k] ? edge : core;
+      const arr = flags[k] ? edge : fflags[k] && (rows[r][3] > 0 || rows[r + 1][3] > 0) ? ful : core; // 樋の溝がある段だけ
       const pa = [A[k][0], ya, A[k][1]];
       const pb = [A[k1][0], ya, A[k1][1]];
       const pc = [Bs[k1][0], yb, Bs[k1][1]];
@@ -279,5 +291,5 @@ export function bladeGeometry(len, w, th, taper = 1, fuller = 0, tipLen = 0, sin
   };
   cap(secs[0], rows[0][0], true);
   if (rows[rows.length - 1][1] > 0) cap(secs[secs.length - 1], rows[rows.length - 1][0], false);
-  return { core: fromTris(core), edge: fromTris(edge) };
+  return { core: fromTris(core), edge: fromTris(edge), fuller: ful.length ? fromTris(ful) : null };
 }

@@ -134,6 +134,65 @@ export function pleatGeometry(rt, rb, h, n = 16, dt = 0.02, db = 0.08) {
   return g;
 }
 
+/**
+ * なめらかなひだの筒（画質 high のローブ・スカート）。上の半径 rt・下の半径 rb・高さ h、ひだの山の数 n、ひだの深さ（上 dt・下 db）
+ * 頂点を共有して法線をなめらかにし、すそは山の所が少し長く垂れる。頂点の色に陰を焼く（谷・すそを暗く。材質は vertexColors）
+ * 上はふた（上から見たときに中が見えないように）
+ */
+export function softPleatGeometry(rt, rb, h, { n = 10, dt = 0.02, db = 0.09, rows = 4, v0 = 0, v1 = 1, puff = 0 } = {}) {
+  const seg = n * 4; // 山と谷のあいだを2つに分ける
+  const pos = [];
+  const col = [];
+  const idx = [];
+  for (let r = 0; r <= rows; r++) {
+    const v = v0 + (r / rows) * (v1 - v0); // 0＝上、1＝すそ（v0〜v1 だけ作る：すその縁取りを重ねるとき）
+    const rad = (rt + (rb - rt) * Math.pow(v, 1.3)) * (1 + puff);
+    const dep = dt + (db - dt) * v;
+    for (let i = 0; i <= seg; i++) {
+      const th = (i / seg) * Math.PI * 2;
+      const f = 0.5 + 0.5 * Math.cos(th * n); // 1＝山、0＝谷
+      const k = 1 + dep * (f - 0.6);
+      const hem = 0.03 * f * smooth01(0.85, 1, v); // 山のすそは少し長く垂れる
+      pos.push(Math.sin(th) * rad * k, h / 2 - v * h - hem, Math.cos(th) * rad * k);
+      const c = (1 - 0.32 * (1 - f) * (0.3 + 0.7 * v)) * (1 - 0.12 * smooth01(0.7, 1, v));
+      col.push(c, c, c);
+    }
+  }
+  for (let r = 0; r < rows; r++) {
+    for (let i = 0; i < seg; i++) {
+      const a = r * (seg + 1) + i;
+      const b = a + 1;
+      const d = a + seg + 1;
+      const e = d + 1;
+      idx.push(a, d, b, b, d, e);
+    }
+  }
+  // ふた（上の輪の中心。上端から作るときだけ）
+  if (v0 === 0) {
+    const c0 = pos.length / 3;
+    pos.push(0, h / 2, 0);
+    col.push(1, 1, 1);
+    for (let i = 0; i < seg; i++) idx.push(c0, i, i + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  // 側面の向き：外向きか確かめて、逆なら側面の並びだけ裏返す（ふたは上向きのまま）
+  g.computeVertexNormals();
+  const nrm = g.attributes.normal;
+  const probe = Math.floor(rows / 2) * (seg + 1); // th=0（+Z）の頂点
+  if (nrm.getZ(probe) < 0) {
+    const side = rows * seg * 6;
+    for (let i = 0; i < side; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+    g.setIndex(idx);
+    g.computeVertexNormals();
+  }
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  return g;
+}
+
 /** 筒の形用：側面は軸から外向き、ふた（y が上端の三角形）は上向きにそろえる */
 function fromTrisAxis(pos, yTop) {
   const n = pos.length / 9;
@@ -363,6 +422,37 @@ export function hairSheetGeometry(h = 0.66, top = [0.33, 0.33, 0], bot = [0.25, 
   }
   g.computeBoundingSphere();
   return g;
+}
+
+/**
+ * 曲線に沿って細くなる管（房飾り・しっぽ・髪の束など）。pts：[[x,y,z], ...]（3点以上）、r0→r1：太さ（根元→先）、
+ * flat：横（X）の厚みの倍率（1 で丸、0.5 でうすい板）。なめらかな陰影
+ */
+export function taperTubeGeometry(pts, r0, r1, flat = 1, radial = 7, segs = 18) {
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
+  const g = new THREE.TubeGeometry(curve, segs, 1, radial, false);
+  const pos = g.attributes.position;
+  const c = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    curve.getPointAt(t, c);
+    const r = r0 + (r1 - r0) * t;
+    for (let j = 0; j <= radial; j++) {
+      const k = i * (radial + 1) + j;
+      v.fromBufferAttribute(pos, k).sub(c).multiplyScalar(r);
+      v.x *= flat;
+      pos.setXYZ(k, c.x + v.x, c.y + v.y, c.z + v.z);
+    }
+  }
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** 前を開けた筒の帯（兜の目のすき間など）。半径 r・高さ h、角度 a0〜a0+len（0＝正面 +Z） */
+export function arcBandGeometry(r, h, a0, len, seg = 14) {
+  return new THREE.CylinderGeometry(r, r, h, seg, 1, true, a0, len);
 }
 
 /**

@@ -219,14 +219,19 @@ function fingerLame(r, i, s0, s1, lift = 0) {
   };
   const top = list[0];
   const bot = list[list.length - 1];
+  // 上の縁は人差し指の上へ折り返す（上＝刃の側から見ても板が見える）
+  row(top, top.y + top.t * 1.5 + 0.0016, -top.t * 0.75);
   row(top, top.y + top.t * 1.08 + 0.0012, -0.0006);
   for (const f of list) row(f, f.y, 0.0012);
   row(bot, bot.y - bot.t * 1.08 - 0.0012, -0.0006);
   return shell(rows, nrm, THK);
 }
 
-/** 節（a → b、太さ rad）の外側半分を覆う板（親指）。out：外の向きの目安 */
-function segLame(a, b, rad0, rad1, out, s0 = 0.12, s1 = 0.9, span = 1.7) {
+/**
+ * 節（a → b、太さ rad）の外側を覆う板（親指）。out：外の向きの目安、span：覆う角度（片側）、lift：浮かせる量（重ねる板の上下）
+ * rim を渡すと、先の縁に沿った点（縁取りの金具を置く所）を入れて返す
+ */
+function segLame(a, b, rad0, rad1, out, s0 = 0.12, s1 = 0.9, span = 1.7, lift = 0, rim = null) {
   const u = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
   const o = new THREE.Vector3(...out);
   o.addScaledVector(u, -o.dot(u)).normalize();
@@ -239,14 +244,28 @@ function segLame(a, b, rad0, rad1, out, s0 = 0.12, s1 = 0.9, span = 1.7) {
     const nr = [];
     for (const s of [s0, (s0 + s1) / 2, s1]) {
       const p = lerp3(a, b, s);
-      const rr = rad0 + (rad1 - rad0) * s + GAP + THK;
+      const rr = rad0 + (rad1 - rad0) * s + GAP + THK + lift;
       pr.push([p[0] + n.x * rr, p[1] + n.y * rr, p[2] + n.z * rr]);
       nr.push([n.x, n.y, n.z]);
+    }
+    if (rim) {
+      const p = lerp3(a, b, s1 - 0.03);
+      const rr = rad0 + (rad1 - rad0) * s1 + GAP + THK * 0.6 + lift;
+      rim.push([p[0] + n.x * rr, p[1] + n.y * rr, p[2] + n.z * rr]);
     }
     rows.push(pr);
     nrm.push(nr);
   }
   return shell(rows, nrm, THK);
+}
+
+/** 点の並びに沿った細い管（板の縁取り・稜線）。両端は丸める */
+function tube(pts, rad, list) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    list.push(limb(pts[i], pts[i + 1], rad, rad, 8, null, true));
+    list.push(blob(rad, ...pts[i + 1], 1, 1, 1, 8));
+  }
+  list.push(blob(rad, ...pts[0], 1, 1, 1, 8));
 }
 
 /** 手の甲の丸い板（手首の方は細く）。z0〜z1 の範囲、幅 hw、盛り上がり dome */
@@ -347,12 +366,15 @@ function fistGeo(kit, r) {
     const out = [(a[0] + b[0]) / 2, 0.6, (a[2] + b[2]) / 2];
     parts.glove.push(limb(a, b, tr[i], tr[i + 1], 10, out));
     parts.glove.push(blob(tr[i + 1] * 1.03, ...b, 1, 1, 1, 10));
-    if (metal && i > 0) {
-      // 親指の板：爪の側（握りから外・少し上）を覆う
+    if (metal) {
+      // 親指の板3枚：爪の側（握りから外・少し上）を、付け根から先まで瓦のように重ねて覆う
       const rx = (a[0] + b[0]) / 2;
       const rz = (a[2] + b[2]) / 2;
       const rl = Math.hypot(rx, rz) || 1;
-      parts.plate.push(segLame(a, b, tr[i], tr[i + 1], [rx / rl, 0.8, rz / rl], 0.1, i === 2 ? 1.05 : 0.92));
+      const [s0, s1, lift] = [[0.38, 1.06, 0.0014], [-0.06, 1.04, 0.0007], [-0.06, 1.1, 0]][i];
+      const rim = [];
+      parts.plate.push(segLame(a, b, tr[i], tr[i + 1], [rx / rl, 0.8, rz / rl], s0, s1, 1.45, lift, rim));
+      if (i < 2) tube(rim, 0.0017, parts.trim); // 板の先の縁の真鍮（逆光でも縁が光って板の重なりが読める）
     }
   }
   if (metal) {

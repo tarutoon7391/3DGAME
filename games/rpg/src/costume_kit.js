@@ -6,11 +6,14 @@
 import * as THREE from 'three';
 import { rbox, pleat, cone, cyl, sphere, geo, mat, part } from './models.js';
 import { SurfaceMaterial } from './materials/surface.js';
-import { softCapeGeometry, domeGeometry, hairSheetGeometry } from './materials/char_shapes.js';
+import { softCapeGeometry, domeGeometry, hairSheetGeometry, softPleatGeometry } from './materials/char_shapes.js';
 import { isHigh } from './quality.js';
 
-/** 金属の材質（へこみ・傷・くすみの質感。環境マップが入ると映り込みで明るくなる） */
-export const metal = (c) => mat(c, { metalness: 0.65, roughness: 0.38, surface: { kind: 'metal' } });
+/**
+ * 金属の材質（へこみ・傷・くすみの質感。環境マップが入ると映り込みで明るくなる）
+ * 粗さは少し高め：暗いエリアの手元のランタン（真上から）で兜・肩当ての上の面が白く飛んで光のにじみが出ないように
+ */
+export const metal = (c) => mat(c, { metalness: 0.65, roughness: 0.46, surface: { kind: 'metal' } });
 /** 光る材質（暗い所でも色が見える。質感なし） */
 export const glow = (c) => mat(c, { emissive: c, emissiveIntensity: 0.8 });
 /** 質感を決めた材質（c が材質ならそのまま） */
@@ -82,7 +85,7 @@ export function kit(h) {
     /** 弾を撃ったときに呼ばれる処理（fn(color)：弾の色。双子の色の切り替え） */
     onShot: null,
     /** 個体ごとの材質（色をあとで変えるもの） */
-    own: (c) => new SurfaceMaterial({ color: c, roughness: 0.85, flatShading: true, surface: { kind: 'cloth' } }),
+    own: (c) => new SurfaceMaterial({ color: c, roughness: 0.85, flatShading: true, vertexColors: true, surface: { kind: 'cloth' } }),
     arms: [h.armL, h.armR], // [左腕, 右腕（武器を持つ側）]
     /** 色以外も指定した材質（{ color, transparent, opacity, emissive, surface … }） */
     mat: ({ color, ...rest }) => mat(color, rest),
@@ -264,13 +267,22 @@ export function kit(h) {
     },
 
     // ---------------- 服 ----------------
-    /** すそ（ローブ・スカート）。top から bottom まで。flare：すその広がり（high はひだのある筒） */
-    skirt(c, top = 1.0, bottom = 0.12, flare = 0.12, front = true) {
+    /**
+     * すそ（ローブ・スカート）。top から bottom まで。flare：すその広がり
+     * high は、なめらかなひだの筒（谷とすその陰を頂点の色に焼いたもの）。hem：すその縁取りの色（high のとき、同じひだの形で重ねる）
+     */
+    skirt(c, top = 1.0, bottom = 0.12, flare = 0.12, front = true, hem = null) {
       const hh = top - bottom;
-      const o = part(pleat(0.4, 0.4 + flare, hh, 16, 0.02, 0.07), surf(c, 'drape'), 0, bottom + hh / 2, 0, R);
+      const smooth = hi && typeof c === 'number';
+      const g = smooth ? geo(`spleat_${flare}_${hh}`, () => softPleatGeometry(0.4, 0.4 + flare, hh)) : pleat(0.4, 0.4 + flare, hh, 16, 0.02, 0.07);
+      const o = part(g, smooth ? shadedCloth(c) : surf(c, 'drape'), 0, bottom + hh / 2, 0, R);
       o.rotation.y = Math.PI / 8;
       o.scale.z = 0.7;
       if (!front) o.position.z = -0.04;
+      if (smooth && hem != null) {
+        const v0 = 1 - Math.min(0.5, 0.07 / hh);
+        part(geo(`spleat_hem_${flare}_${hh}`, () => softPleatGeometry(0.4, 0.4 + flare, hh, { v0, v1: 1, rows: 1, puff: 0.014 })), shadedCloth(hem, 'cloth'), 0, 0, 0, o);
+      }
       return o;
     },
     /** 腰巻き（前後の垂れ布） */
