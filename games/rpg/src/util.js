@@ -2,7 +2,15 @@
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
-export const rand = (a, b) => a + Math.random() * (b - a);
+
+/**
+ * ゲーム（ロジック）用の乱数 0〜1。見た目のコードが使う Math.random とは別の列にしてある。
+ * ボスの技選び・敵の動き・技の散らばりなどはこれを使う（凍結のファイル）。見た目の担当が Math.random の使い方
+ * （粒の数など）を変えても、ゲームの動きはずれない＝撮影の場面が同じになる（docs/visual-plan.md §4）。
+ * 種は起動ごとにばらばら。撮影ツール（scripts/shots/lib.mjs）は window.__rpgSeed を先に置いて固定する
+ */
+export const grand = seeded(typeof window !== 'undefined' && Number.isFinite(window.__rpgSeed) ? window.__rpgSeed : Math.floor(Math.random() * 4294967296));
+export const rand = (a, b) => a + grand() * (b - a);
 export const randInt = (a, b) => Math.floor(rand(a, b + 1));
 
 /** a→b の最短の角度差（-π〜π） */

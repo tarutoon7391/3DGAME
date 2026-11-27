@@ -3,6 +3,7 @@
 // ドーナツは見た目だけ（当たり判定はホストのボスがする）
 import * as THREE from 'three';
 import { hurtPlayer } from './combat.js';
+import { grand } from './util.js'; // ゲーム用の乱数（見た目の Math.random とは別の列）
 
 export function createHazards(game) {
   const walls = [];
@@ -43,6 +44,7 @@ export function createHazards(game) {
     safe.position.set(d.x, 0.06, d.z);
     game.scene.add(mesh, safe);
     donuts.push({ mesh, safe, geo, mat, safeGeo, safeMat, t: d.dur, age: 0, x: d.x, z: d.z, rIn: d.rIn, rOut: d.rOut });
+    game.enemyFx?.dressDonut?.(donuts[donuts.length - 1]); // 見た目を足す口（src/enemyfx.js。W4 が作る。消えたかは mesh.parent で分かる）
   }
 
   /** 引き寄せの渦：t 秒間、自分のプレイヤーを (x,z) へ引っぱる */
@@ -77,7 +79,7 @@ export function createHazards(game) {
             hurtPlayer(game, p, w.frac, p.pos.x - s, p.pos.z - c);
           }
         }
-        if (Math.random() < 0.5) game.fx.burst(w.group.position.x, 0.5, w.group.position.z, w.color, 2, { speed: 2, up: 3, life: 0.4 });
+        if (grand() < 0.5) game.fx.burst(w.group.position.x, 0.5, w.group.position.z, w.color, 2, { speed: 2, up: 3, life: 0.4 });
       }
       if (w.off > w.max) {
         game.scene.remove(w.group);
@@ -106,9 +108,9 @@ export function createHazards(game) {
           game.world.collide(p.pos, p.radius);
         }
       }
-      if (Math.random() < 0.7) {
-        const a = Math.random() * Math.PI * 2;
-        const r = 3 + Math.random() * 9;
+      if (grand() < 0.7) {
+        const a = grand() * Math.PI * 2;
+        const r = 3 + grand() * 9;
         game.fx.burst(pull.x + Math.sin(a) * r, 0.4, pull.z + Math.cos(a) * r, pull.color ?? 0x80deea, 1, { speed: 1, up: 1, life: 0.5, grav: 0 });
       }
       if (pull.t <= 0) pull = null;

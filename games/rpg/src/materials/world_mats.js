@@ -6,7 +6,12 @@
 // role ごとに質感を分けるなら、キーに role を足すこと（材質の数と作る順番が変わるので絵も変わる）
 import * as THREE from 'three';
 
-export function createWorldMats() {
+/**
+ * @param area { id, def }：作っているエリア（id は data/areas.js のキー、def はエリア定義）。今は使っていない
+ * テクスチャは UV ではなくワールド座標で貼ること（箱・地面・迷路の壁の UV は大きさに関係なく 0〜1 で、
+ * 同じ色の材質を大小の物が共有しているため。docs/visual-plan.md §2 W2）
+ */
+export function createWorldMats(area) { // eslint-disable-line no-unused-vars
   const cache = new Map();
   return {
     /** エリア内で使い回す material（dispose はエリア破棄時にまとめて） */

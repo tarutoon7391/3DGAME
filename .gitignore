@@ -5,3 +5,5 @@ node_modules/
 
 # 見た目改善：目標作品（モンスターハンター）のスクショは著作物なのでリポジトリに入れない
 reference/target-*
+# 見た目改善：ワーカーが自分で撮る確認用のスクショ（評価用は screenshots/round-N/ に manager が撮る）
+screenshots/local/

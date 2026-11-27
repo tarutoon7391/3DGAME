@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { BOSSES, BOSS_HP_MUL } from './data/enemies.js';
 import { makeBossModel } from './models.js';
-import { angleDiff, lerpAngle, yawTo, rand } from './util.js';
+import { angleDiff, lerpAngle, yawTo, rand, grand } from './util.js';
 import { hurtPlayer, bossTarget } from './combat.js';
 import { HIT } from './data/player.js';
 import { createMoveRunner, poseSeq } from './bossmoves.js';
@@ -208,7 +208,7 @@ export function createBoss(game, key, x, z, idx = 0, { puppet = false, scale = 1
   /** 追尾する赤円：follow 秒間 標的の足元を追い、止まって delay 秒後に噴き上がる */
   function spawnStalker(p) {
     const alive = game.players.filter((o) => o.alive);
-    const tgt = alive.length ? alive[Math.floor(Math.random() * alive.length)] : bossTarget(game, b);
+    const tgt = alive.length ? alive[Math.floor(grand() * alive.length)] : bossTarget(game, b);
     if (!tgt) return;
     const dur = p.follow + p.delay;
     b.stalkers.push({ tgt, x: tgt.pos.x, z: tgt.pos.z, t: 0, follow: p.follow, delay: p.delay, r: p.radius, color: p.color,
@@ -281,7 +281,7 @@ export function createBoss(game, key, x, z, idx = 0, { puppet = false, scale = 1
     const table = d < C.nearRange ? C.near : C.far;
     const total = Object.values(table).reduce((a, c) => a + c, 0);
     const pick = () => {
-      let r = Math.random() * total;
+      let r = grand() * total;
       for (const [k, w] of Object.entries(table)) {
         r -= w;
         if (r <= 0) return k;
@@ -289,7 +289,7 @@ export function createBoss(game, key, x, z, idx = 0, { puppet = false, scale = 1
       return Object.keys(table)[0];
     };
     let name = pick();
-    if (name === b.lastPattern && Math.random() < 0.7) name = pick();
+    if (name === b.lastPattern && grand() < 0.7) name = pick();
     b.lastPattern = name;
     return name;
   }
@@ -702,17 +702,17 @@ export function createBoss(game, key, x, z, idx = 0, { puppet = false, scale = 1
       case 'rage':
         m.armL.rotation.set(-2.6, 0, 0.4);
         m.armR.rotation.set(-2.6, 0, -0.4);
-        if (Math.random() < 0.4) game.fx.burst(b.pos.x, 3, b.pos.z, b.raged ? 0xff1744 : 0xffab40, 2, { speed: 5, up: 3, life: 0.6 });
+        if (grand() < 0.4) game.fx.burst(b.pos.x, 3, b.pos.z, b.raged ? 0xff1744 : 0xffab40, 2, { speed: 5, up: 3, life: 0.6 });
         if (b.t > 1.6) { b.state = 'rest'; b.t = 0.6; }
         break;
       case 'stun':
         poseStun();
-        if (Math.random() < 0.3) game.fx.burst(b.pos.x + rand(-1, 1), C.hpY * 0.9, b.pos.z + rand(-1, 1), 0xffee58, 1, { speed: 1, up: 1, life: 0.5, grav: 0 });
+        if (grand() < 0.3) game.fx.burst(b.pos.x + rand(-1, 1), C.hpY * 0.9, b.pos.z + rand(-1, 1), 0xffee58, 1, { speed: 1, up: 1, life: 0.5, grav: 0 });
         if (b.t > (b.stunFor ?? BREAK.stun)) { b.state = 'rest'; b.t = 0; m.root.position.y = 0; m.root.rotation.x = 0; }
         break;
       case 'frozen':
         // 時間停止：その場で固まる（被ダメの増加はない）
-        if (Math.random() < 0.3) game.fx.burst(b.pos.x + rand(-1.5, 1.5), rand(1, C.hpY), b.pos.z + rand(-1.5, 1.5), 0xb388ff, 1, { speed: 0.5, up: 0.5, life: 0.6, grav: 0 });
+        if (grand() < 0.3) game.fx.burst(b.pos.x + rand(-1.5, 1.5), rand(1, C.hpY), b.pos.z + rand(-1.5, 1.5), 0xb388ff, 1, { speed: 0.5, up: 0.5, life: 0.6, grav: 0 });
         if (b.t > b.frozenFor) { b.state = 'rest'; b.t = 0; }
         break;
       case 'rest':
@@ -892,7 +892,7 @@ export function createBoss(game, key, x, z, idx = 0, { puppet = false, scale = 1
             for (const s of [-1, 1]) shot(b.pos.x, b.pos.z, b.yaw + (s * Math.PI) / 2, p.trailSpeed, p.color);
           }
         }
-        if (Math.random() < 0.6) game.fx.burst(b.pos.x, 0.5, b.pos.z, p.color, 2, { speed: 2, up: 2, life: 0.4 });
+        if (grand() < 0.6) game.fx.burst(b.pos.x, 0.5, b.pos.z, p.color, 2, { speed: 2, up: 2, life: 0.4 });
         // 壁にぶつかったら止まる
         const px = b.pos.x;
         const pz = b.pos.z;
@@ -1016,7 +1016,7 @@ export function createBoss(game, key, x, z, idx = 0, { puppet = false, scale = 1
   function poseDead() {
     m.root.rotation.x = Math.min(1.5, b.t * 1.2);
     m.group.position.y = -Math.max(0, b.t - 1.2) * 0.8;
-    if (Math.random() < 0.5) game.fx.burst(b.pos.x + rand(-2, 2), rand(1, 4), b.pos.z + rand(-2, 2), 0xff6e40, 3, { speed: 3, up: 4, life: 0.7 });
+    if (grand() < 0.5) game.fx.burst(b.pos.x + rand(-2, 2), rand(1, 4), b.pos.z + rand(-2, 2), 0xff6e40, 3, { speed: 3, up: 4, life: 0.7 });
   }
   function poseWalk(walking) {
     const ph = b.t * 6;

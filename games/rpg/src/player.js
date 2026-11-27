@@ -9,7 +9,7 @@ import { makeHero, animateWalk } from './models.js';
 const SHIFT_TINT = 0xe1bee7;
 import { PLAYER, STAMINA, CLOSE } from './data/player.js';
 import { JOBS, DEFAULT_JOB, GAUGE, REVIVE } from './data/jobs.js';
-import { lerpAngle, lerpAngle as la } from './util.js';
+import { lerpAngle, lerpAngle as la, grand } from './util.js';
 import { meleeArc, strike, forEachTarget, radiusHit } from './combat.js';
 import { castQ, castE, castC, castR, basicShot, fireDeadeye } from './jobs.js';
 
@@ -473,7 +473,7 @@ export function createPlayer(game, index = 0, { job = DEFAULT_JOB, remote = fals
       if (p.dashing) {
         speedMul *= PLAYER.dashMul;
         p.useStamina(STAMINA.dashPerSec * dt);
-        if (Math.random() < 0.3) game.fx.burst(p.pos.x, 0.15, p.pos.z, 0xd7ccc8, 1, { speed: 1, up: 0.6, life: 0.3 });
+        if (grand() < 0.3) game.fx.burst(p.pos.x, 0.15, p.pos.z, 0xd7ccc8, 1, { speed: 1, up: 0.6, life: 0.3 });
       } else if (p.action !== 'dodge') {
         p.staminaWait = Math.max(0, p.staminaWait - dt);
         if (p.staminaWait <= 0) {

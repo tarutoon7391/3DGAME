@@ -4,8 +4,8 @@
 // 見た目の値は担当ごとの別ファイルにあり、このファイルの最後でエリア定義に合流させる（読む側は AREAS[id].sky などのまま）：
 //   空・霧・太陽・松明の光の色 → lighting/area_light.js（W1）
 //   地面・迷路の壁・城系の表面の色 → materials/area_surface.js（W2）
-//   木や岩の数・飾りの種類・絨毯 → world/area_deco.js（W3）
-// ここに残っているのは配置・ゲームの値（当たり判定のある柱・松明・岩盤の位置、ボス、扉など）と、
+//   木や岩の数・飾りの種類・絨毯・松明の位置 → world/area_deco.js（W3）
+// ここに残っているのは配置・ゲームの値（当たり判定のある柱・岩盤の位置、ボス、扉など）と、
 // 複数の担当が読むフラグ（dark・outdoor・wallH・big・room）。ボスの魔法陣の色（bosses[].circle）もここ
 //
 // 迷路（maze）：cols×rows マスの完全迷路をシードから生成する（同じシードなら毎回同じ形）。
@@ -72,9 +72,6 @@ function bossHall(o) {
   };
 }
 
-/** 縦横2倍の回廊のたいまつ（壁ぞいに並べる） */
-const TORCH2 = [[-4.6, 40], [4.6, 40], ...[10, -30, -70, -110, -150, -190, -230, -270, -310, -350].flatMap((z) => [[-43.5, z], [43.5, z]])];
-
 export const AREAS = {
   forest: mazeArea({
     name: '1-1　迷いの森', stage: 1, bgm: 'village', next: 'canyon', nextLabel: '岩の迷宮へ',
@@ -117,7 +114,6 @@ export const AREAS = {
     ],
     pillars: [[-10, 20], [10, 20], [-10, 4], [10, 4], [-15, -24], [15, -24], [-15, -42], [15, -42]],
     divider: { z: -14.5, gap: 3 }, // ボス部屋との仕切り壁と扉
-    torches: [[-4.6, 38], [4.6, 38], [-21.5, 12], [21.5, 12], [-21.5, -10], [21.5, -10], [-4, -15.5], [4, -15.5]],
     enemies: [
       ['skeleton', -6, 24], ['skeleton', 8, 22], ['wraith', 0, 12], ['golem', -14, 8], ['skeleton', 15, 4],
       ['wraith', -16, -4], ['golem', 10, -6], ['skeleton', -4, -6], ['wraith', 16, 26],
@@ -141,7 +137,6 @@ export const AREAS = {
     // 扉（z の位置と、開口部の半分の幅）。0 は最初から開いている
     doors: [{ z: 30, gap: 3 }, { z: -2, gap: 3 }, { z: -36, gap: 3.5 }],
     pillars: [], // 柱なし（弾幕をよけやすいように部屋は広いまま）
-    torches: [[-4.6, 40], [4.6, 40], [-19.5, 14], [19.5, 14], [-19.5, -19], [19.5, -19], [-19.5, -50], [19.5, -50], [-19.5, -68], [19.5, -68]],
     bosses: [
       { key: 'ignis', x: 0, z: 12, triggerZ: 25, door: 0, respawn: { x: 0, z: 44 }, circle: 0xff6d00 },
       { key: 'frosga', x: 0, z: -22, triggerZ: -7, door: 1, respawn: { x: 0, z: 3 }, circle: 0x00b8d4 },
@@ -162,7 +157,6 @@ export const AREAS = {
     ],
     doors: [{ z: 30, gap: 3 }, { z: -4, gap: 3 }, { z: -38, gap: 3 }, { z: -72, gap: 3.5 }, { z: -114, gap: 3.5 }],
     pillars: [],
-    torches: [[-4.6, 40], [4.6, 40], [-21.5, 13], [21.5, 13], [-21.5, -21], [21.5, -21], [-21.5, -55], [21.5, -55], [-21.5, -86], [21.5, -86], [-21.5, -102], [21.5, -102], [-21.5, -130], [21.5, -130], [-21.5, -150], [21.5, -150]],
     bosses: [
       { key: 'golgoth', x: 0, z: 13, triggerZ: 25, door: 0, respawn: { x: 0, z: 44 }, circle: 0x90a4ae, label: '第1の間' },
       { key: 'sylpha', x: 0, z: -21, triggerZ: -9, door: 1, respawn: { x: 0, z: -0.5 }, circle: 0x26a69a, label: '第2の間' },
@@ -187,7 +181,6 @@ export const AREAS = {
     ],
     doors: [{ z: 30, gap: 3 }, { z: -4, gap: 3 }, { z: -38, gap: 3 }, { z: -72, gap: 3.5 }, { z: -114, gap: 3.5 }],
     pillars: [],
-    torches: [],
     bosses: [
       { key: 'wyvern', x: 0, z: 12, triggerZ: 25, door: 0, respawn: { x: 0, z: 44 }, circle: 0xff7043, label: '第1の原' },
       { key: 'behemoth', x: 0, z: -22, triggerZ: -9, door: 1, respawn: { x: 0, z: -0.5 }, circle: 0x8d6e63, label: '第2の原' },
@@ -211,7 +204,6 @@ export const AREAS = {
     ],
     doors: [{ z: 30, gap: 3 }, { z: -4, gap: 3 }, { z: -38, gap: 3 }, { z: -72, gap: 3.5 }, { z: -114, gap: 3.5 }],
     pillars: [],
-    torches: [],
     bosses: [
       { key: 'cerberus', x: 0, z: 12, triggerZ: 25, door: 0, respawn: { x: 0, z: 44 }, circle: 0xff3d00, label: '第1の戦場' },
       { key: 'basilisk', x: 0, z: -22, triggerZ: -9, door: 1, respawn: { x: 0, z: -0.5 }, circle: 0x689f38, label: '第2の戦場' },
@@ -235,7 +227,6 @@ export const AREAS = {
     ],
     doors: [{ z: 30, gap: 3 }, { z: -4, gap: 3 }, { z: -38, gap: 3 }, { z: -72, gap: 3.5 }, { z: -114, gap: 3.5 }],
     pillars: [],
-    torches: [],
     bosses: [
       { key: 'fenrir', x: 0, z: 12, triggerZ: 25, door: 0, respawn: { x: 0, z: 44 }, circle: 0x80deea, label: '第1の氷原' },
       { key: 'celsia', x: 0, z: -22, triggerZ: -9, door: 1, respawn: { x: 0, z: -0.5 }, circle: 0x4fc3f7, label: '第2の氷原' },
@@ -250,7 +241,6 @@ export const AREAS = {
   // ステージ7：蒼海の神殿（海の底の神殿）。最後の部屋は縦横2倍で、クラーケンも2倍
   sea: bossHall({
     name: 'ステージ7　蒼海の神殿', stage: 9, bgm: 'castle', dark: true, wallH: 7, big: 2,
-    torches: [[-4.6, 40], [4.6, 40], [-21.5, 13], [21.5, 13], [-21.5, -21], [21.5, -21], [-21.5, -55], [21.5, -55], [-21.5, -90], [21.5, -90], [-43.5, -140], [43.5, -140], [-43.5, -190], [43.5, -190]],
     bosses: [
       { key: 'siren', circle: 0x4dd0e1, label: '第1の間' },
       { key: 'kingcrab', circle: 0xff7043, label: '第2の間' },
@@ -304,7 +294,6 @@ export const AREAS = {
   // ステージ11：機械要塞（金属の屋内）
   machine: bossHall({
     name: 'ステージ11　機械要塞', stage: 13, bgm: 'castle', dark: true, wallH: 9, room: 2,
-    torches: TORCH2,
     bosses: [
       { circle: 0xff1744, label: '迎撃区画（2体）', pair: [{ key: 'turret', dx: -14 }, { key: 'hornet', dx: 14, dz: -6 }] },
       { circle: 0xff8f00, label: '整備区画（2体）', pair: [{ key: 'cerbmk', dx: -14 }, { key: 'rivet', dx: 14, dz: -6 }] },
@@ -318,7 +307,6 @@ export const AREAS = {
   // ステージ12：冥界（暗い地下の宮殿）
   hell: bossHall({
     name: 'ステージ12　冥界', stage: 14, bgm: 'castle', dark: true, wallH: 9, room: 2,
-    torches: TORCH2,
     bosses: [
       { circle: 0xff3d00, label: '冥府の門（2体）', pair: [{ key: 'hellhound', dx: -14 }, { key: 'necro', dx: 14, dz: -8 }] },
       { circle: 0x76ff03, label: '処刑場（2体）', pair: [{ key: 'thanatos', dx: -12 }, { key: 'dullahan', dx: 14, dz: -6 }] },

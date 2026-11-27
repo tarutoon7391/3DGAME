@@ -3,7 +3,7 @@
 // 当たり判定は自分のブラウザだけ（local）。見た目はボスと同じ bossVfx を全員の画面で出す
 import { BOSSES } from './data/enemies.js';
 import { strike, forEachTarget } from './combat.js';
-import { angleDiff, yawTo } from './util.js';
+import { angleDiff, yawTo, grand } from './util.js';
 import { GAUGE } from './data/jobs.js';
 
 const SPEED = 0.6; // ボスより早く出す（予兆がいらないので）
@@ -113,8 +113,8 @@ export function useCopiedMove(game, p, d, local) {
       case 'zones': {
         const n = s.o === 'rand' ? Math.min(5, s.n || 3) : s.o === 'fan' ? s.n || 3 : 1;
         for (let i = 0; i < n; i++) {
-          const ox = i ? (Math.random() - 0.5) * 6 : 0;
-          const oz = i ? (Math.random() - 0.5) * 6 : 0;
+          const ox = i ? (grand() - 0.5) * 6 : 0;
+          const oz = i ? (grand() - 0.5) * 6 : 0;
           const x = tgt.x + ox;
           const z = tgt.z + oz;
           if (s.fx === 'meteor') vfx('meteor', { x, z, r: s.r, color, fall: 0.45 });

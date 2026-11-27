@@ -29,7 +29,7 @@ try { meta.commit = execSync('git rev-parse --short HEAD').toString().trim(); } 
 let failed = 0;
 try {
   for (const sc of scenes) {
-    const { ctx, page, errors } = await openGame(browser, base, { seed: sc.seed, fakeClock: true, freezeCss: set === 'verify', quality });
+    const { ctx, page, errors } = await openGame(browser, base, { seed: sc.seed, gameSeed: sc.gameSeed, fakeClock: true, freezeCss: set === 'verify', quality });
     if (!meta.renderer) {
       meta.renderer = await page.evaluate(() => {
         const gl = window.rpg.renderer.getContext();

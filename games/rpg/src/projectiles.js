@@ -11,6 +11,7 @@ import { ENEMY_SHOTS } from './data/enemyshots.js';
 import { ENEMY_SHOT_SIZE } from './data/enemyfx.js';
 import { pickShotLook } from './data/shots_map.js';
 import { slashTexture } from './fxtex.js';
+import { grand } from './util.js'; // ゲーム用の乱数（見た目の Math.random とは別の列）
 
 const MAX_SHOTS = 360; // ステージ2の弾幕に足りる数
 const MAX_PSHOTS = 120;
@@ -37,7 +38,7 @@ export function createProjectiles(game) {
     s.life = 4;
     s.frac = frac;
     s.color = color;
-    s.spin = Math.random() * 6;
+    s.spin = grand() * 6;
     const L = game.enemyFx?.shotLook(color);
     s.look = L?.look || 'orb';
     s.lscale = L?.scale || 1;
@@ -221,7 +222,7 @@ export function createProjectiles(game) {
       if (dead) {
         killShot(i);
         // 弾幕が壁で一斉に消えるとパーティクルが多すぎるので、壁で消えるときは間引く
-        if (hit || Math.random() < 0.25) game.fx.burst(s.x, 1.1, s.z, s.color, 5, { speed: 2, up: 2, life: 0.3 });
+        if (hit || grand() < 0.25) game.fx.burst(s.x, 1.1, s.z, s.color, 5, { speed: 2, up: 2, life: 0.3 });
       }
     }
     drawShots();
@@ -240,7 +241,7 @@ export function createProjectiles(game) {
           if (w.o.local !== false) strike(game, w.owner, e, w.o.mult, { knock: 1.4, color: w.o.color, melee: !!w.o.melee, gauge: 0 });
         }
       });
-      if (Math.random() < 0.6) game.fx.burst(w.x, 1, w.z, w.o.color ?? 0x80d8ff, 1, { speed: 1, up: 0.5, life: 0.3, grav: 0 });
+      if (grand() < 0.6) game.fx.burst(w.x, 1, w.z, w.o.color ?? 0x80d8ff, 1, { speed: 1, up: 0.5, life: 0.3, grav: 0 });
       if (w.dist > w.o.range || game.world.blocked(w.x, w.z, true)) {
         game.scene.remove(w.mesh);
         w.mat.dispose();

@@ -66,6 +66,7 @@ export function buildCastle(ctx) {
     inner.position.set(bd.x, 0.02, bd.z);
     group.add(outer, inner);
     circles.push(inner);
+    ctx.extra.glows.push({ kind: 'circle', x: bd.x, y: 0.02, z: bd.z, color: bd.circle, w: 0, d: 0, r: 8.6 * k });
   });
   ctx.updaters.push((dt) => {
     for (const c of circles) c.rotation.z += dt * 0.4;
@@ -113,6 +114,7 @@ export function buildCastle(ctx) {
     f.position.set(x, 2.45, z);
     group.add(f);
     flames.push({ f, p: torchLights.add(x, 2.8, z) }); // 光を足して、同じ揺らぎの位相で炎も揺らす
+    ctx.extra.glows.push({ kind: 'torch', x, y: 2.45, z, color: C.flameGlow, w: 0, d: 0, r: 0.22 });
   }
   ctx.updaters.push((dt, t) => {
     for (const o of flames) o.f.scale.y = 1 + Math.sin(t * 12 + o.p) * 0.2;
@@ -161,6 +163,7 @@ function buildLavaDeco(ctx, b) {
     river.rotation.x = -Math.PI / 2;
     river.position.set(side * (b.maxX + 9), 0.03, (b.minZ + b.maxZ) / 2);
     ctx.group.add(river);
+    ctx.extra.glows.push({ kind: 'lava', x: side * (b.maxX + 9), y: 0.03, z: (b.minZ + b.maxZ) / 2, color: 0xff3d00, w: 6, d: len, r: 0 });
   }
   // 遠くの火山（円すい）
   const cone = new THREE.ConeGeometry(30, 40, 9);
@@ -171,6 +174,7 @@ function buildLavaDeco(ctx, b) {
   const glowCap = new THREE.Mesh(new THREE.ConeGeometry(8, 6, 9), ctx.mat(0xff6d00, { emissive: 0xff3d00, emissiveIntensity: 2 }, 'volcanoGlow'));
   glowCap.position.set(0, 38, b.minZ - 70);
   ctx.group.add(glowCap);
+  ctx.extra.glows.push({ kind: 'volcano', x: 0, y: 38, z: b.minZ - 70, color: 0xff3d00, w: 0, d: 0, r: 8 });
 }
 
 /** 宇宙：星空（点）と、囲いの外に浮かぶ光る結晶 */
@@ -198,6 +202,7 @@ function buildSpaceDeco(ctx, b) {
     for (const side of [-1, 1]) crystals.push({ x: side * (b.maxX + 3 + rnd() * 14), y: 1 + rnd() * 6, z: z + rnd() * 3, s: 0.6 + rnd() * 1.6, sy: 1.5 + rnd(), ry: rnd() * 6 });
   }
   ctx.instanced(new THREE.OctahedronGeometry(1, 0), ctx.mat(0x7c4dff, { emissive: 0x651fff, emissiveIntensity: 1.2 }, 'crystal'), crystals, { cast: false });
+  for (const c of crystals) ctx.extra.glows.push({ kind: 'crystal', x: c.x, y: c.y, z: c.z, color: 0x651fff, w: 0, d: 0, r: c.s });
   // 遠くの惑星
   const planet = new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), ctx.mat(0x5e35b1, { emissive: 0x311b92, emissiveIntensity: 0.6, fog: false }, 'planet'));
   planet.position.set(-120, 70, b.minZ - 120);

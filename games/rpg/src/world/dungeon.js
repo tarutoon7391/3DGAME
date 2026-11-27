@@ -31,6 +31,7 @@ export function buildDungeon(ctx) {
   circle.rotation.x = -Math.PI / 2;
   circle.position.set(def.bosses[0].x, 0.02, def.bosses[0].z);
   group.add(circle);
+  ctx.extra.glows.push({ kind: 'circle', x: def.bosses[0].x, y: 0.02, z: def.bosses[0].z, color: D.circle, w: 0, d: 0, r: 9.6 });
   const tiles = [];
   for (let x = b.minX + 2; x < b.maxX; x += 4) for (let z = b.minZ + 2; z < b.maxZ; z += 4) tiles.push({ x, z, y: 0.004, s: 1 });
   const tileGeo = new THREE.PlaneGeometry(3.8, 3.8);
@@ -71,6 +72,7 @@ export function buildDungeon(ctx) {
     f.position.set(x, 2.45, z);
     group.add(f);
     flames.push({ f, p: torchLights.add(x, 2.8, z) }); // 光を足して、同じ揺らぎの位相で炎も揺らす
+    ctx.extra.glows.push({ kind: 'torch', x, y: 2.45, z, color: D.flameGlow, w: 0, d: 0, r: 0.22 });
   }
   ctx.updaters.push((dt, t) => {
     for (const o of flames) o.f.scale.y = 1 + Math.sin(t * 12 + o.p) * 0.2;

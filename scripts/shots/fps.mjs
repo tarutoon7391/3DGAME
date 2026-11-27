@@ -31,7 +31,7 @@ try {
     const rows = [];
     let renderer = '';
     for (const sc of scenes) {
-      const { ctx, page, errors } = await openGame(browser, base, { seed: sc.seed, fakeClock: false, quality });
+      const { ctx, page, errors } = await openGame(browser, base, { seed: sc.seed, gameSeed: sc.gameSeed, fakeClock: false, quality });
       if (!renderer) {
         renderer = await page.evaluate(() => {
           const gl = window.rpg.renderer.getContext();

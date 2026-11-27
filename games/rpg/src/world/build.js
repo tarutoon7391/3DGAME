@@ -18,7 +18,7 @@ import { createCollision } from './collision.js';
 export function createWorld(areaId, game) {
   const def = AREAS[areaId];
   const group = new THREE.Group();
-  const mats = createWorldMats();
+  const mats = createWorldMats({ id: areaId, def });
   const ctx = {
     id: areaId,
     def,
@@ -28,7 +28,9 @@ export function createWorld(areaId, game) {
     interactables: [], // { x, z, r, label, action(game), active }
     updaters: [], // (dt, time) => void
     gates: [], // { ...gateDef, portalMat }
-    extra: {}, // エリア固有の状態（ダンジョンの扉・迷路の結界など）
+    // エリア固有の状態（ダンジョンの扉・迷路の結界など）。glows は光る物の一覧（W1 の照り返し・W4 の火の粉などが読む。docs/visual-plan.md §3）
+    //   { kind, x, y, z, color, w, d, r }：w・d は広がりのある物の幅と奥行き、r は半径（無いものは 0）
+    extra: { glows: [] },
     extraDispose: [], // エリア破棄時に呼ぶ後片付け
     /** エリア内で使い回す material（materials/world_mats.js。dispose はエリア破棄時にまとめて）。role は何の面か */
     mat: mats.mat,
@@ -141,6 +143,7 @@ function buildGate(ctx, g) {
   ctx.group.add(ring);
   const gate = { ...g, portalMat, portal };
   ctx.gates.push(gate);
+  ctx.extra.glows.push({ kind: 'portal', x: g.x, y: 2.05, z: g.z, color: 0x4fc3f7, w: w - 0.8, d: 0, r: 0 });
   ctx.updaters.push((dt, t) => {
     portalMat.opacity = 0.3 + Math.sin(t * 3) * 0.12;
   });

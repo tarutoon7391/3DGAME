@@ -23,6 +23,7 @@
 
 - `shared/`・`server.js`・`public/`（ハブ）はフェーズ1中は凍結
 - ワーカーは自分の `games/<slug>/` だけ編集。例外として `docs/requests/<ワーカー名>-*.md` の新規作成は可
+- 見た目改善（ブランチ `visual-upgrade`・`visual-upgrade-w1`〜`w5`）の間は **`docs/visual-plan.md` が正本**。`games/rpg` の中を担当ごとに分けてあり、所有権・呼び出し口・画質・完了と報告のルールはそれに従う（00 計画書の「push する」「manager に完了を送る」「README に書く」は使わない。push はしない）
 
 ## 完了条件
 

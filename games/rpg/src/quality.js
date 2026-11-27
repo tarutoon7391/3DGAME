@@ -4,6 +4,7 @@
 //   1. URL の ?q=low / ?q=high（撮影・fps 計測用）
 //   2. セーブの settings.opts.quality（設定画面で選んだ値。設定画面に項目を足すのは W5）
 //   3. 既定は 'high'
+// URL で決めているときは setQuality では変わらない（撮影・計測の画質を守るため）
 //
 // 目標：既定 GPU のノート PC（1920x1080）で 'low' なら 60fps 以上。
 // それを下回る重い見た目は、必ず isHigh() のときだけ有効にする。
@@ -33,11 +34,15 @@ export function initQuality(saved) {
 /** 'high' のときだけ true。重い見た目はこれで分ける */
 export const isHigh = () => QUALITY.level === 'high';
 
-/** 画質を変える（設定画面から）。変わったら onQualityChange の登録先を呼ぶ */
+/**
+ * 画質を変える（設定画面で人が切り替えたときだけ。W5）。変わったら onQualityChange の登録先を呼ぶ。
+ * URL の ?q= で決めているとき（撮影・fps 計測）は変えない。戻り値は変えたかどうか
+ */
 export function setQuality(level) {
-  if (!LEVELS.includes(level) || level === QUALITY.level) return;
+  if (QUALITY.fromUrl || !LEVELS.includes(level) || level === QUALITY.level) return false;
   QUALITY.level = level;
   for (const fn of listeners) fn(level);
+  return true;
 }
 
 /** 画質が変わったときに呼ばれる関数を登録する。戻り値を呼ぶと解除 */

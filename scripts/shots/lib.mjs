@@ -44,9 +44,13 @@ const QUANTIZE_SCRIPT = `(() => {
   performance.now = () => Math.floor(now() / 16) * 16;
 })();`;
 
-/** Math.random を種つきの乱数（mulberry32）に置き換えるスクリプト */
-function seedScript(seed) {
+/**
+ * Math.random（見た目用）を種つきの乱数（mulberry32）に置き換え、ゲーム用の乱数（util.js の grand）の種も固定するスクリプト
+ * 見た目用とゲーム用は別の列なので、見た目のコードの乱数の使い方が変わっても、ボスや敵の動き（＝撮る場面）は変わらない
+ */
+function seedScript(seed, gameSeed) {
   return `(() => {
+    window.__rpgSeed = ${(gameSeed ?? (seed ^ 0x5bd1e995)) >>> 0};
     let s = ${seed >>> 0};
     Math.random = function () {
       s |= 0; s = (s + 0x6D2B79F5) | 0;
@@ -61,8 +65,9 @@ function seedScript(seed) {
  * ゲームを開く（?debug で window.rpg を使えるようにする）
  * fakeClock = true なら時計を止めた状態で開き、page.clock.runFor() で進めた分だけゲームが動く
  * quality = 'low' | 'high' なら ?q= を付けて画質を固定する（省略時はゲームの既定＝high）
+ * gameSeed：ゲーム用の乱数（ボスの技選び・敵の動き）の種。省略時は seed から決める（場面ごとに scenes.mjs で指定できる）
  */
-export async function openGame(browser, base, { seed = 1, fakeClock = true, freezeCss = false, quality = '' } = {}) {
+export async function openGame(browser, base, { seed = 1, gameSeed, fakeClock = true, freezeCss = false, quality = '' } = {}) {
   const ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   if (freezeCss) {
@@ -77,7 +82,7 @@ export async function openGame(browser, base, { seed = 1, fakeClock = true, free
   page.on('response', (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url()}`); });
   // ファビコンは無いので 404 をコンソールに出さない（ゲームの見た目には関係ない）
   await page.route('**/favicon.ico', (r) => r.fulfill({ status: 204, body: '' }));
-  await page.addInitScript(seedScript(seed));
+  await page.addInitScript(seedScript(seed, gameSeed));
   if (fakeClock) {
     // 撮影時だけ：WebGL の描画バッファを保持して、最後に描いたフレームが確実に写るようにする（描画結果そのものは変わらない）
     await page.addInitScript(PRESERVE_SCRIPT);

@@ -43,7 +43,7 @@ import { hurtPlayer } from './combat.js';
 import { createEraser } from './erase.js';
 import { createRaid } from './raid.js';
 import { createTouch, isTouchDevice } from './ui/touch.js';
-import { fmtTime, clamp } from './util.js';
+import { fmtTime, clamp, grand } from './util.js';
 
 const TITLE = '3DRPG 〜魔窟の主〜';
 const CONTROLS = [
@@ -195,7 +195,7 @@ export function createGame() {
     if (me.shift.t > 0) return;
     me.shift.t = JOBS.shifter.shiftEvery;
     const pool = JOB_ORDER.filter((j) => j !== 'shifter' && j !== me.jobId);
-    changeMyJob(pool[Math.floor(Math.random() * pool.length)], { shift: true });
+    changeMyJob(pool[Math.floor(grand() * pool.length)], { shift: true });
   }
   /** 職業を選べるステージか（ステージ1 は剣士固定） */
   const canChangeJob = () => courseOf(game.state.progress.area) !== COURSES[0];
