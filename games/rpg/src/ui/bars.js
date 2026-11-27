@@ -50,8 +50,9 @@ export function createBars(scene) {
   const bgGeo = new THREE.PlaneGeometry(1.28, 0.2);
   const fillGeo = new THREE.PlaneGeometry(1.16, 0.105);
   fillGeo.translate(0.58, 0, 0); // 左端を原点に（scale.x で減らす）
+  // どちらも transparent にして同じ描く順の列に入れる（renderOrder で 枠 → 帯 の順に重なる）
   const bgMat = new THREE.MeshBasicMaterial({ map: frameTexture(), transparent: true, depthTest: false, depthWrite: false });
-  const fillMat = new THREE.MeshBasicMaterial({ map: fillTexture(), depthTest: false, depthWrite: false });
+  const fillMat = new THREE.MeshBasicMaterial({ map: fillTexture(), transparent: true, depthTest: false, depthWrite: false });
   const items = new Set();
 
   return {

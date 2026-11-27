@@ -59,7 +59,7 @@ export function createStatus(root, game) {
     setText(jobEl, J.name || '');
     const shiftT = me.shift ? Math.max(0, Math.ceil(me.shift.t)) : -1;
     setShown(shiftEl, shiftT >= 0, 'inline-flex');
-    if (shiftT >= 0) setText(shiftEl, `変化まで ${shiftT}秒`);
+    if (shiftT >= 0) setText(shiftEl, `あと ${shiftT} 秒で変化`);
     const [no, name] = splitName(game.world?.def.name);
     setText(areaNo, no);
     setText(areaName, name);

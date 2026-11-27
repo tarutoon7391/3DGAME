@@ -140,6 +140,7 @@
 /* ================= 上の真ん中：ボスの HP ================= */
 .hud-bosses{position:absolute;left:50%;top:12px;width:min(700px,48vw);transform:translateX(-50%);display:flex;flex-direction:column;gap:9px}
 .hud-boss{display:none;position:relative}
+.hud-boss::before{content:"";position:absolute;inset:-8px -60px -6px;z-index:-1;background:radial-gradient(ellipse at 50% 50%,rgba(6,6,9,.5) 0%,rgba(6,6,9,.28) 55%,rgba(6,6,9,0) 72%)}
 .hud-boss-hd{display:flex;align-items:center;justify-content:center;gap:12px;height:26px;white-space:nowrap}
 .hud-boss-name{font:700 21px/1 var(--f-title);letter-spacing:.24em;padding-left:.24em;color:#f8eed8;text-shadow:0 2px 3px #000,0 0 14px rgba(0,0,0,.9),0 0 24px rgba(150,24,12,.45)}
 .hud-boss-hd .hud-dia{width:8px;height:8px;background:linear-gradient(135deg,#ff8a6c,#9c1a10)}
@@ -278,7 +279,7 @@
 
 /* ================= トースト（shared の .g3-toast を上書き）：両端が消える黒の帯＋上下に金の細線 ================= */
 body .g3-toasts{bottom:40px;gap:8px}
-body .g3-toast{position:relative;padding:10px 72px 11px;border-radius:0;font:600 17px/1.4 var(--f-ui);letter-spacing:.06em;color:var(--ui-ink);text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.6);
+body .g3-toast{position:relative;max-width:min(780px,70vw);padding:10px 72px 11px;border-radius:0;text-align:center;font:600 17px/1.4 var(--f-ui);letter-spacing:.06em;color:var(--ui-ink);text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.6);
   background:linear-gradient(90deg,rgba(6,6,9,0),rgba(6,6,9,.86) 20%,rgba(6,6,9,.86) 80%,rgba(6,6,9,0))}
 body .g3-toast::before,body .g3-toast::after{content:"";position:absolute;left:7%;right:7%;height:1px;background:linear-gradient(90deg,transparent,rgba(210,173,98,.55) 22%,var(--ui-gold-hi) 50%,rgba(210,173,98,.55) 78%,transparent)}
 body .g3-toast::before{top:0}
