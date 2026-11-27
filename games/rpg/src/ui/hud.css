@@ -41,16 +41,18 @@
 .hud-crest::before{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px solid rgba(210,173,98,.5)}
 .hud-crest::after{content:"";position:absolute;left:50%;bottom:-11px;width:8px;height:8px;margin-left:-4px;background:linear-gradient(135deg,#f4dfa2,#8c6a2f);transform:rotate(45deg);box-shadow:0 0 0 1px #000}
 .hud-crest span{font:900 32px/1 var(--f-title);color:var(--ui-gold-hi);text-shadow:0 2px 2px #000,0 0 12px rgba(0,0,0,.85);transform:translateY(-1px)}
-/* 札の地：右端の手前まで濃いまま、最後の 48px だけで消す（明るい空の上でも端がにじんで汚れて見えない） */
+/* 札の地：右端まで濃いまま、端は斜めに切って金の細い縁（明るい空の上でも、端がにじんで汚れて見えない） */
 .hud-plate{position:relative;margin-left:-36px;padding:9px 44px 10px 48px;min-width:var(--hud-plate);
-  background:linear-gradient(90deg,rgba(8,8,11,.9) 0,rgba(8,8,11,.84) calc(100% - 48px),rgba(8,8,11,0) 100%)}
-.hud-plate::before,.hud-plate::after{content:"";position:absolute;left:34px;right:0;height:1px;background:linear-gradient(90deg,rgba(210,173,98,.9),rgba(210,173,98,.5) calc(100% - 48px),rgba(210,173,98,0))}
-.hud-plate::before{top:0}.hud-plate::after{bottom:0}
+  background:linear-gradient(to bottom right,transparent calc(50% - 2px),rgba(210,173,98,.75) calc(50% - 1.3px),rgba(210,173,98,.75) calc(50% - .3px),transparent 50%) 100% 0/24px 100% no-repeat,
+    linear-gradient(90deg,rgba(8,8,11,.9),rgba(8,8,11,.82));
+  clip-path:polygon(0 0,100% 0,calc(100% - 24px) 100%,0 100%)}
+.hud-plate::before,.hud-plate::after{content:"";position:absolute;left:34px;right:0;height:1px;background:linear-gradient(90deg,rgba(210,173,98,.9),rgba(210,173,98,.6))}
+.hud-plate::before{top:0}.hud-plate::after{bottom:0;right:24px}
 .hud-id{display:flex;align-items:center;gap:10px;height:22px;white-space:nowrap}
 .hud-job{font:700 19px/1 var(--f-title);letter-spacing:.14em;color:var(--ui-gold-hi)}
 .hud-shift{display:none;align-items:center;padding:3px 8px;font:600 12px/1 var(--f-ui);letter-spacing:.06em;color:#f3e3f7;background:rgba(66,34,78,.7);box-shadow:0 0 0 1px rgba(225,190,231,.55)}
 .hud-row{position:relative;display:flex;align-items:center;gap:8px;margin-top:5px}
-.hud-lbl{flex:none;width:20px;font:600 11px/1 var(--f-num);font-style:normal;letter-spacing:.06em;color:var(--ui-ink3)}
+.hud-lbl{flex:none;width:20px;font:600 12px/1 var(--f-num);font-style:normal;letter-spacing:.04em;color:var(--ui-ink2)}
 .hud-sh .hud-lbl{font-family:var(--f-ui);font-size:12px}
 .hud-bar{position:relative;flex:none;overflow:hidden;background:linear-gradient(180deg,rgba(0,0,0,.82),rgba(20,18,20,.82));box-shadow:0 0 0 1px rgba(0,0,0,.9),0 0 0 2px rgba(210,173,98,.32)}
 .hud-bar>i{position:absolute;inset:0;transform-origin:0 50%}
@@ -83,10 +85,13 @@
 .hud-st.tired .hud-tag,.hud-sh.broken .hud-tag{color:#fff;background:linear-gradient(180deg,#e2452f,#8e1d12);animation:hud-blink .5s infinite}
 .hud-sh.guard .hud-tag{color:#0b2230;background:linear-gradient(180deg,#d9f2ff,#7cc6ee)}
 /* 目標の札 */
-.hud-goal{position:relative;margin-left:10px;padding:7px 40px 8px 14px;max-width:470px;background:linear-gradient(90deg,rgba(8,8,11,.86) 0,rgba(8,8,11,.78) calc(100% - 40px),rgba(8,8,11,0) 100%)}
+.hud-goal{position:relative;margin-left:10px;padding:7px 34px 8px 14px;max-width:470px;
+  background:linear-gradient(to bottom right,transparent calc(50% - 2px),rgba(210,173,98,.6) calc(50% - 1.3px),rgba(210,173,98,.6) calc(50% - .3px),transparent 50%) 100% 0/16px 100% no-repeat,
+    linear-gradient(90deg,rgba(8,8,11,.86),rgba(8,8,11,.76));
+  clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%)}
 .hud-goal::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:linear-gradient(180deg,var(--ui-gold-hi),var(--ui-gold-lo))}
-.hud-goal-h{display:flex;align-items:center;gap:8px;font:700 12px/1 var(--f-title);letter-spacing:.24em;color:var(--ui-gold)}
-.hud-goal-h em{font:400 10px/1 var(--f-latin);font-style:normal;letter-spacing:.34em;color:rgba(210,173,98,.6)}
+.hud-goal-h{display:flex;align-items:center;gap:8px;font:700 13px/1 var(--f-title);letter-spacing:.24em;color:var(--ui-gold)}
+.hud-goal-h em{font:400 11px/1 var(--f-latin);font-style:normal;letter-spacing:.3em;color:rgba(210,173,98,.62)}
 .hud-goal-t{margin:5px 0 0;font:600 15px/1.45 var(--f-ui);letter-spacing:.03em;color:var(--ui-ink)}
 .hud-goal-t .ui-num{font-size:17px;font-weight:600;color:var(--ui-gold-hi);padding:0 1px}
 .hud-goal.boss::before{background:linear-gradient(180deg,#ff8a6c,#8e1d12)}
@@ -181,7 +186,7 @@
 /* エリア名・ボス名の帯：画面の上から 22% の高さ（真ん中に立つ敵の体にかぶらないよう上寄り）。左右へ消える黒い帯を下地に敷き、上下に金の細線。
    出入りの濃さは JS（ゲームの時間）で */
 .rpg-banner{display:none;position:absolute;left:50%;top:22%;transform:translate(-50%,-50%);flex-direction:column;align-items:center;gap:2px;
-  width:min(1040px,86vw);padding:10px 0 12px;white-space:nowrap;text-align:center;pointer-events:none;
+  width:min(1040px,86vw,calc(100vw - 2 * (var(--hud-m) + 300px)));padding:10px 0 12px;white-space:nowrap;text-align:center;pointer-events:none;
   background:linear-gradient(90deg,rgba(6,6,9,0),rgba(6,6,9,.56) 24%,rgba(6,6,9,.56) 76%,rgba(6,6,9,0))}
 .rpg-banner::before,.rpg-banner::after{content:"";position:absolute;left:14%;right:14%;height:1px;background:linear-gradient(90deg,transparent,var(--ui-line) 22%,var(--ui-gold-hi) 50%,var(--ui-line) 78%,transparent)}
 .rpg-banner::before{top:0}.rpg-banner::after{bottom:0}
@@ -349,7 +354,7 @@ body.rpg-touch-on canvas{touch-action:none}
   .hud-boss-bar,.hud-bosses.multi .hud-boss-bar{height:9px;margin-top:3px}
   .hud-boss-brk,.hud-bosses.multi .hud-boss-brk{height:10px;margin-top:3px}
   .hud-boss-brk em{font-size:10px}
-  .rpg-banner{top:30%;gap:2px;padding:7px 0 9px}
+  .rpg-banner{top:30%;width:min(560px,70vw);gap:2px;padding:7px 0 9px}
   .hud-bn-main{font-size:26px}
   .rpg-banner.alert .hud-bn-main{font-size:22px}
   .hud-bn-over{font-size:12px}
