@@ -160,7 +160,9 @@ export function createSky(scene, renderer) {
       uniforms.uTop.value.copy(lin(o.top));
       uniforms.uHorizon.value.copy(lin(def.sky));
       uniforms.uBelow.value.copy(lin(def.sky));
-      uniforms.uSunDir.value.copy(sunDir);
+      // 空の光の向き：ふつうは太陽の向き。glowDir があればそちら（火山の地平線の光など、太陽とは別の所を光らせる）
+      if (o.glowDir) uniforms.uSunDir.value.set(o.glowDir.x, o.glowDir.y, o.glowDir.z).normalize();
+      else uniforms.uSunDir.value.copy(sunDir);
       uniforms.uSunCol.value.copy(lin(o.sunColor ?? def.sun.color));
       uniforms.uGlow.value = o.glow;
       uniforms.uDisk.value = o.disk;
