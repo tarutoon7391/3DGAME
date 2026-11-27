@@ -152,6 +152,8 @@ manager が下の5場面を `screenshots/round-N/` に撮り（**画質 high＝�
 
 `ground` 地面／`wall` 壁・仕切り・梁／`wallTop` 迷路の笠石／`rock` 岩盤・飾りの岩／`pillar` 柱／`trim` 柱の帯／`tileA`・`tileB`・`tile` 床のタイル／`carpet` 絨毯／`circle` ボスの魔法陣／`door` 扉／`torchPost` 松明の柱／`flame` 松明の炎／`gateStone` ゲートの柱と梁／`gatePost` 迷路の入口の門柱／`signPost`・`signBoard` 看板／`trunk`・`leaf` 木／`lavaRock` 火山の岩／`lava` 溶岩の川／`volcano`・`volcanoGlow` 遠くの火山／`crystal` 宇宙の結晶／`planet` 惑星／`cloud` 雲／`isleRock`・`isleTop` 浮き島
 
+Round 1 で W3 が足した role（13個）：`grass` 草／`path` 土の道／`groundPatch` 屋外の地面の大きなまだら（市松の代わり）／`banner` 旗／`metal` 金属の飾り／`snow` 雪／`ice` 氷／`scorch` 焼け跡／`flower` 花／`ruin` 遺跡の石／`coral` さんご／`bone` 骨／`lavaCrack` 溶岩の割れ目。床の石畳とまだらは `instanceColor` で明るさを少しずらしている（材質の色に掛け算）
+
 - 今は role を材質のキャッシュのキーに入れていない。同じ色＋opts なら別の物でも同じ材質を共有している（例：森の迷路の壁と木の葉、火山の地面・岩・遠くの火山）。role ごとに質感を分けるなら、W2 がキーに role を足す
 - W3 が新しい物を足すときも role を付ける。W2 は知らない role に「色から決める既定の質感」を当てる作りにしておく（W3 の新しい role は統合まで分からないため）。W3 は報告に新しい role を書く
 
@@ -164,6 +166,16 @@ W3 は光る物を `ctx.extra.glows` に載せる。W1 はそれを読んで照�
 ```
 
 今入っている kind：`torch`（松明の炎）・`lava`（溶岩の川）・`volcano`（火山の光る頂）・`crystal`（宇宙の結晶）・`portal`（ゲートの膜）・`circle`（ボスの魔法陣）。
+
+- Round 1 で W3 が灼熱の火山に足した分（画質 high で読み込んだときだけ載る）：溶岩の滝の `lava` が10個と、横の火山の `volcano` が2個。**滝の `lava` は空中の縦の帯**（y＝滝の高さの中ほど、`w`＝1 が x 方向の厚み、`d`＝滝の幅で z 方向）で、地面の川（y≒0 の横の帯）とは向きが違う
+
+### W1 が決めた描画の約束（Round 1）
+
+- 空のドームは renderOrder 1・深度テストあり。不透明で深度を書かない物は renderOrder 2 以上か transparent にする
+- 画質 high の環境マップ（空を PMREM に焼いたもの）は MeshStandardMaterial にだけ効く。Lambert などは半球ライトだけを受ける（high でも半球ライトは半分残してある）
+- 画質 high の光のにじみは、露出をかけた後の色成分がしきい値を超えた分だけにじむ。しきい値は昼が約 1.7、暗いエリアが約 1.1〜1.4（`area_light.js` の `bloom`）。光らせたい物は emissive をそれより明るくする
+- 画質 high は画面全体を最後にトーンマッピングするので、材質の `toneMapped: false` は効かない
+- 松明の点光源は、自分に近い6本だけ作り、近い松明へ動かしている（`lighting/torch.js`）
 
 ## 4. 担当をまたぐ約束と注意
 
