@@ -56,7 +56,7 @@ function fitTalk(el) {
     if (!r || r.width < 2 || r.height < 2 || r.bottom < H * 0.6) continue; // 出ていない・下に無い物は気にしない
     const room = r.right <= cx ? cx - r.right - gap : r.left >= cx ? r.left - cx - gap : -1;
     if (room * 2 >= TALK_MIN) half = Math.min(half, room);
-    else lift = Math.max(lift, H - r.top + 14);
+    else lift = Math.max(lift, H - r.top + 26); // 上にはみ出すキーの札（Q・E・R…）の分も空ける
   }
   el.style.width = `${Math.floor(half * 2)}px`;
   if (lift) el.style.bottom = `${Math.ceil(lift)}px`;
