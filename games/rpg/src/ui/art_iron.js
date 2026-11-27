@@ -164,7 +164,7 @@ function trims(P, bands) {
 function core(P) {
   const g = P.g;
   const { x, y, r: R } = CORE;
-  lightPass(P, [[x, y, 440, '#3ad8ff', 0.42, 0.9], [x, y, 160, '#c8faff', 0.45]]);
+  lightPass(P, [[x, y, 440, '#3ad8ff', 0.32, 0.9], [x, y, 160, '#c8faff', 0.4]]);
   const gr = g.createRadialGradient(x, y, 0, x, y, R);
   gr.addColorStop(0, '#ffffff');
   gr.addColorStop(0.22, '#d8fcff');

@@ -67,6 +67,8 @@
 .rpg-help{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;padding:24px;
   background:radial-gradient(70% 70% at 50% 50%,rgba(6,5,8,.7),rgba(4,3,6,.9))}
 .rpg-help[hidden]{display:none}
+/* あそびかたを開いている間はロゴとメニューを隠す（パネルの地から金のロゴが透けて、表が読みにくくなるため） */
+.rpg-title.help-on .ttl-body{visibility:hidden}
 .ttl-help{width:min(1080px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 36px 28px}
 .ttl-help-head{display:flex;flex-direction:column;align-items:center;gap:2px}
 .ttl-help .ui-title{margin:0;font-size:30px}

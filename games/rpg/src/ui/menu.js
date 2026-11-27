@@ -123,8 +123,13 @@ export function openTitleMenu({ subtitle, onPlay, onContinue, continueLabel, con
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'play') onPlay();
     else if (act === 'cont') { closeMenu(); onContinue(); }
-    else if (act === 'help') help.hidden = false;
-    else if (act === 'close' || e.target === help) help.hidden = true;
+    else if (act === 'help') {
+      help.hidden = false;
+      el.classList.add('help-on');
+    } else if (act === 'close' || e.target === help) {
+      help.hidden = true;
+      el.classList.remove('help-on');
+    }
   });
 }
 

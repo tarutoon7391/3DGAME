@@ -167,20 +167,64 @@ function paintFrost(P) {
   snowG.addColorStop(1, '#1e3a5e');
   g.fillStyle = snowG;
   g.fillRect(-20, HZ + 8, DW + 40, DH - HZ);
+  // 凍った湖：岸は不揃いな楕円。氷の面（奥ほど暗い）に峰が映り、斜めの光沢とひび、岸に雪の縁
+  const lakeP = new Path2D();
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * TAU;
+    const k = 1 + Math.sin(a * 3 + 1.3) * 0.05 + Math.sin(a * 7) * 0.03;
+    const x = 960 + Math.cos(a) * 540 * k;
+    const y = 742 + Math.sin(a) * 60 * k;
+    if (i) lakeP.lineTo(x, y);
+    else lakeP.moveTo(x, y);
+  }
+  lakeP.closePath();
   g.save();
-  g.beginPath();
-  g.ellipse(960, 740, 520, 58, 0, 0, TAU);
-  g.clip();
-  const lake = g.createLinearGradient(0, 682, 0, 800);
-  lake.addColorStop(0, '#0e2a4a');
-  lake.addColorStop(1, '#2a5a86');
+  g.clip(lakeP);
+  const lake = g.createLinearGradient(0, 678, 0, 808);
+  lake.addColorStop(0, '#16365a');
+  lake.addColorStop(0.5, '#2e5e8a');
+  lake.addColorStop(1, '#6a9cc4');
   g.fillStyle = lake;
-  g.fillRect(400, 680, 1120, 130);
+  g.fillRect(400, 676, 1120, 136);
+  g.save();
   g.translate(0, (HZ + 30) * 2);
   g.scale(1, -1);
-  g.globalAlpha = 0.35;
+  g.globalAlpha = 0.4;
   for (const [x, h, w] of peaks.slice(2)) icePeak(P, r, x, HZ + 30, w * 0.9, h * 0.35, { lit: '#a8d8f0', shade: '#1a3a60', base: '#3a6a94' });
   g.restore();
+  g.globalCompositeOperation = 'lighter';
+  for (const [x0, w] of [[600, 150], [900, 90], [1170, 170]]) {
+    const sg = g.createLinearGradient(x0 - 40, 0, x0 + w + 60, 0);
+    sg.addColorStop(0, 'rgba(200,240,255,0)');
+    sg.addColorStop(0.5, 'rgba(200,240,255,.13)');
+    sg.addColorStop(1, 'rgba(200,240,255,0)');
+    g.fillStyle = sg;
+    g.beginPath();
+    g.moveTo(x0 + 60, 680);
+    g.lineTo(x0 + w + 60, 680);
+    g.lineTo(x0 + w - 40, 808);
+    g.lineTo(x0 - 40, 808);
+    g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+  g.strokeStyle = 'rgba(220,245,255,.42)';
+  g.lineWidth = 1.2;
+  for (let i = 0; i < 9; i++) {
+    let x = rr(r, 560, 1360);
+    let y = rr(r, 714, 790);
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 0; k < 4; k++) {
+      x += rr(r, -60, 60);
+      y += rr(r, -7, 7);
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  g.restore();
+  g.strokeStyle = 'rgba(236,248,255,.7)';
+  g.lineWidth = 3;
+  g.stroke(lakeP);
   soft(P, { f: 0.25, blur: 6, mode: 'lighter', alpha: 0.6 }, (lg) => {
     lg.fillStyle = 'rgba(90,255,190,.4)';
     for (let i = 0; i < 26; i++) {
