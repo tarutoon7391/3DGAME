@@ -9,7 +9,7 @@
 import { GAUGE } from '../data/jobs.js';
 import { esc } from '../util.js';
 import { supportCount } from './supportinfo.js';
-import { skillLook, iconSvg } from './hud_icons.js';
+import { jobLooks, iconSvg } from './hud_icons.js';
 import { el, setText, setStyle, setClass, setShown, deg } from './hud_util.js';
 
 const NAME_W = { sk: 70, ult: 66, mv: 58 }; // 名前を置ける幅（px）
@@ -55,9 +55,8 @@ export function createSkills(root, game) {
   let builtKey = '';
   let S = {}; // k → 枠の部品
 
-  /** Q・E・C の枠 */
-  function cdSlot(k, label, sk) {
-    const L = skillLook(sk);
+  /** Q・E・C の枠（L：紋章と系統。同じ職業の中で紋章は重ならない） */
+  function cdSlot(k, label, sk, L) {
     return `<div class="hud-sk t-${L.type}" data-k="${k}"><i class="ui-key hud-key">${label}</i>
       <span class="hud-ico">${iconSvg(L.icon)}</span>${nameHtml(sk.name, NAME_W.sk)}
       <div class="hud-sk-cd"><i class="hud-hand"></i><b class="ui-num"></b></div><em class="rpg-who"></em></div>`;
@@ -66,8 +65,9 @@ export function createSkills(root, game) {
   function build(me, key) {
     builtKey = key;
     const J = me.job;
-    const R = skillLook(J.r);
-    bar.innerHTML = `${cdSlot('q', 'Q', J.q)}${cdSlot('e', 'E', J.e)}${J.c ? cdSlot('c', 'C', J.c) : ''}
+    const L = jobLooks(J);
+    const R = L.r;
+    bar.innerHTML = `${cdSlot('q', 'Q', J.q, L.q)}${cdSlot('e', 'E', J.e, L.e)}${J.c ? cdSlot('c', 'C', J.c, L.c) : ''}
       <div class="hud-sk hud-ult t-${R.type}" data-k="r"><i class="hud-ring"></i><i class="hud-core"></i><i class="ui-key hud-key">R</i>
         <span class="hud-ico">${iconSvg(R.icon)}</span>${nameHtml(J.r.name, NAME_W.ult)}<small class="hud-ult-tag ui-num"></small><em class="rpg-who"></em></div>
       <div class="hud-sk hud-mv" data-k="dodge"><i class="ui-key hud-key">Space</i><span class="hud-ico">${iconSvg('dodge')}</span>${nameHtml('回避', NAME_W.mv)}</div>

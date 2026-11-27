@@ -8,7 +8,7 @@
 import { VIEW } from '../data/view.js';
 import { GAUGE } from '../data/jobs.js';
 import { showBadge } from './hud_skills.js';
-import { skillLook, iconSvg } from './hud_icons.js';
+import { jobLooks, iconSvg } from './hud_icons.js';
 import { setText, setStyle, setClass, deg } from './hud_util.js';
 
 /** タッチ端末か（?touch を付けると PC でもマウスで試せる） */
@@ -179,12 +179,14 @@ export function createTouch({ onPause, onView, allowMouse = false }) {
   const dodgeBtn = btn('dodge');
   const interactBtn = btn('interact');
   let slowT = 0; // 人数の札は 0.1 秒ごと
+  const KEY = { skillQ: 'q', skillE: 'e', skillC: 'c', skillR: 'r' };
 
-  /** 技が替わったら紋章・系統の色・名前（aria-label）を付け替える */
-  function skinBtn(p, sk) {
-    if (p.sk === sk) return;
+  /** 技が替わったら紋章・系統の色・名前（aria-label）を付け替える（紋章は同じ職業の中で重ならない） */
+  function skinBtn(p, sk, J, k) {
+    if (p.sk === sk && p.J === J) return;
     p.sk = sk;
-    const L = skillLook(sk);
+    p.J = J;
+    const L = jobLooks(J)[k];
     p.ico.innerHTML = iconSvg(L.icon);
     if (p.type) p.el.classList.remove(`t-${p.type}`);
     p.type = L.type;
@@ -195,7 +197,7 @@ export function createTouch({ onPause, onView, allowMouse = false }) {
   /** Q・E・C のボタン：クールダウンの扇と残り秒数・人数の札 */
   function cdBtn(game, me, slow, k, sk, cd) {
     const p = parts[k];
-    skinBtn(p, sk);
+    skinBtn(p, sk, me.job, KEY[k]);
     if (cd > p.prev + 0.05 || !p.max) p.max = Math.max(cd, sk.cd * (me.job.cdMul || 1), 0.1);
     if (cd > p.max) p.max = cd;
     p.prev = cd;
@@ -235,7 +237,7 @@ export function createTouch({ onPause, onView, allowMouse = false }) {
       const r = parts.skillR;
       const used = !!(J.r.oncePerRun && game.state.progress.usedOnce?.[J.r.id]);
       const full = !used && me.gauge >= GAUGE.max;
-      skinBtn(r, J.r);
+      skinBtn(r, J.r, J, 'r');
       setClass(r.el, 'off', !full);
       setClass(r.el, 'ready', full);
       setClass(r.el, 'used', used);

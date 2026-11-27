@@ -95,6 +95,9 @@ const P = {
   up: '<path class="w" d="M8 16L16 8L24 16M8 24L16 16L24 24"/>',
   down: '<path class="w" d="M8 8L16 16L24 8M8 16L16 24L24 16"/>',
   dodge: '<path d="M22.5 8.5A9 9 0 1 0 25 16"/><path class="f" d="M27.5 9L25.8 17.5L19.8 12.8Z"/><path class="t" d="M3 28.5H29"/>',
+  wall: '<path d="M4 10H28V28H4Z"/><path class="m" d="M4 16H28M4 22H28M12 10V16M20 10V16M8 16V22M16 16V22M24 16V22M12 22V28M20 22V28"/><path class="f" d="M4 4.5H9.5V10H4ZM13.25 4.5H18.75V10H13.25ZM22.5 4.5H28V10H22.5Z"/>',
+  javelin: '<path class="m" stroke-dasharray="2 3" d="M3 29C5 19 10 12 17 9"/><path class="w" d="M11.5 21L23.5 9"/><path class="f" d="M29.5 2.5L21 5.5L26.5 11Z"/><path class="t" d="M8 26L11 23"/>',
+  skyspear: '<path class="w" d="M16 29.5V12"/><path class="f" d="M16 2L20.5 12H11.5Z"/><path d="M11.5 23.5H20.5"/><path class="t" d="M8.5 5.5L5 3M23.5 5.5L27 3M8 11H3.5M24 11H28.5"/>',
   // タッチの上のボタン（視点・全画面・ポーズ）
   view: '<path d="M3 16C7.5 9 24.5 9 29 16C24.5 23 7.5 23 3 16Z"/><circle class="f" cx="16" cy="16" r="4"/>',
   full: '<path class="w" d="M4 11V4H11M21 4H28V11M28 21V28H21M11 28H4V21"/>',
@@ -113,6 +116,10 @@ export const ICON_DEFS = '<svg class="hud-ico-defs" width="0" height="0" aria-hi
 const RULES = [
   // ほかの規則に先に当たってしまう言葉（固有の技）
   [/燕返し|天割り|瞬影斬|次元斬|乱舞|十字斬り/, 'slash'],
+  [/居合|抜刀/, 'sword'],
+  [/鉄壁|城壁|難攻/, 'wall'],
+  [/天穿|天突/, 'skyspear'],
+  [/槍投げ|投げ槍|投擲/, 'javelin'],
   [/暗黒剣|呪剣|魔剣|研ぎ/, 'sword'],
   [/鎧割り|打ち直し|修理/, 'hammer'],
   [/跳び退き/, 'leap'],
@@ -261,6 +268,47 @@ export function skillLook(sk) {
   else if (!sk.kind && MOV_WORD.test(name)) type = 'mov';
   v = { icon, type };
   cache.set(sk, v);
+  return v;
+}
+
+/** 同じ職業の中で絵が重ならないように選ぶときの、系統ごとの代わりの絵 */
+const TYPE_ALT = {
+  atk: ['burst', 'star', 'slash', 'shot', 'gem'], def: ['ward', 'shield', 'shell', 'rune'], mov: ['dash', 'leap', 'blink', 'wind'],
+  sup: ['sparkle', 'heal', 'up', 'heart'], buf: ['up', 'sparkle', 'star', 'rage'], dbf: ['down', 'curse', 'skull', 'eye'],
+};
+const ANY = ['star', 'gem', 'rune', 'sparkle', 'burst', 'compass', 'wave', 'eye'];
+
+/** 技の絵の候補（当たった規則の順 → 種類 → 系統の代わり → 何でも） */
+function candidates(sk, type) {
+  const name = String(sk.name || '');
+  const out = [];
+  const add = (ic) => { if (ic && P[ic] && !out.includes(ic)) out.push(ic); };
+  for (const [re, ic] of RULES) if (re.test(name)) add(ic);
+  add(KIND_ICON[sk.kind]);
+  for (const ic of TYPE_ALT[type] || []) add(ic);
+  for (const ic of ANY) add(ic);
+  return out;
+}
+
+/**
+ * 職業の Q・E・C・R の見た目 { q, e, c, r: { icon, type } }。同じ職業の中では絵が重ならないようにする
+ * （太鼓の職業の4つの技がみな太鼓、のようにならないよう、先の技から順に、まだ使っていない候補を選ぶ）
+ */
+const jobCache = new WeakMap();
+export function jobLooks(J) {
+  let v = jobCache.get(J);
+  if (v) return v;
+  v = {};
+  const used = new Set();
+  for (const k of ['q', 'e', 'c', 'r']) {
+    const sk = J?.[k];
+    if (!sk) continue;
+    const base = skillLook(sk);
+    const icon = used.has(base.icon) ? candidates(sk, base.type).find((ic) => !used.has(ic)) || base.icon : base.icon;
+    used.add(icon);
+    v[k] = { icon, type: base.type };
+  }
+  jobCache.set(J, v);
   return v;
 }
 
