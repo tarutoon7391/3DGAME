@@ -1,9 +1,11 @@
 // 拳銃使いのデッドアイ（構えている間の見た目。自分の画面だけ）
 //   ・狙うボスにドクロつきの照準（溜まるほど赤く・速く回る）
-//   ・画面はシネマ調（上下の黒帯・セピア・粒子のノイズ・周りを暗く）
+//   ・画面はシネマ調（上下の黒帯・セピア・粒子のノイズ・周りを暗く）。見た目は ui/hud.css の .rpg-deadeye
 //   ・画面下に溜めのゲージと、いま撃ったときの1発の威力の目安
+//   ・粒子は大きめの板を transform でずらして揺らす（描き直しなし。mix-blend-mode は使わない）
 import * as THREE from 'three';
 import { skullTexture, starTexture } from '../fxtex.js';
+import { setText, setStyle, setClass, scaleX } from './hud_util.js';
 
 export function createDeadeyeView(game) {
   // ---- 照準（ドクロと回る輪） ----
@@ -61,10 +63,10 @@ export function createDeadeyeView(game) {
       const r = me.job.r;
       const k = Math.min(1, de.t / r.full);
       const est = Math.round(60 + 140 * k);
-      txt.textContent = `${Math.floor(k * 100)}%　1発 約${est} × 6`;
-      fill.style.width = `${(k * 100).toFixed(1)}%`;
-      fill.style.background = k >= 1 ? '#ff1744' : 'linear-gradient(90deg,#ffb300,#ff5252)';
-      grain.style.backgroundPosition = `${Math.floor(Math.random() * 200)}px ${Math.floor(Math.random() * 200)}px`;
+      setText(txt, `${Math.floor(k * 100)}%　1発 約${est} × 6`);
+      setStyle(fill, 'transform', scaleX(k));
+      setClass(fill, 'full', k >= 1);
+      grain.style.transform = `translate(${Math.floor(Math.random() * 96) - 48}px,${Math.floor(Math.random() * 96) - 48}px)`;
       // 狙うボス（一番近い戦闘中のボス）
       let best = null;
       let bd = r.range;

@@ -31,20 +31,27 @@ export function inRange(game, me, r) {
   return game.players.filter((p) => p.alive && !p.downed && (!r || Math.hypot(p.pos.x - me.pos.x, p.pos.z - me.pos.z) <= r));
 }
 
-/** スキル欄に付ける札（人数）。回復・強化の技でなければ '' */
-export function supportBadge(game, me, sk) {
+/** 回復・強化の技なら { type: 'heal' | 'buff', n（届く人数） }、違えば null（スキル欄・タッチのボタンの札に使う） */
+export function supportCount(game, me, sk) {
   const s = supportOf(sk);
-  if (!s) return '';
-  const n = inRange(game, me, s.r).length;
-  return `<em class="rpg-who ${s.type}">${s.type === 'heal' ? '✚' : '▲'}${n}人</em>`;
+  if (!s) return null;
+  return { type: s.type, n: inRange(game, me, s.r).length };
 }
 
-/** 届く仲間の足元の輪（使える回復・強化の技があるときだけ。回復は緑・強化は黄） */
+/** スキル欄に付ける札（人数）の HTML。回復・強化の技でなければ ''（今の HUD は hud_skills.js の showBadge で数字だけ書き換える） */
+export function supportBadge(game, me, sk) {
+  const c = supportCount(game, me, sk);
+  if (!c) return '';
+  const who = '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="9" r="6"/><path d="M4 29C4 21 9 17 16 17C23 17 28 21 28 29Z"/></svg>';
+  return `<em class="rpg-who ${c.type}" style="display:flex" title="${c.type === 'heal' ? '回復' : '強化'}が届く人数">${who}<b class="ui-num">${c.n}</b></em>`;
+}
+
+/** 届く仲間の足元の輪（使える回復・強化の技があるときだけ。回復は緑・強化は黄。HUD の色に合わせて少し落ち着かせる） */
 export function createSupportMarks(game) {
-  const geo = new THREE.RingGeometry(0.75, 0.95, 32).rotateX(-Math.PI / 2);
+  const geo = new THREE.RingGeometry(0.78, 0.94, 40).rotateX(-Math.PI / 2);
   const mats = {
-    heal: new THREE.MeshBasicMaterial({ color: 0x69f0ae, transparent: true, opacity: 0.85, depthWrite: false }),
-    buff: new THREE.MeshBasicMaterial({ color: 0xffee58, transparent: true, opacity: 0.85, depthWrite: false }),
+    heal: new THREE.MeshBasicMaterial({ color: 0x5fd68f, transparent: true, opacity: 0.8, depthWrite: false }),
+    buff: new THREE.MeshBasicMaterial({ color: 0xf0cf5a, transparent: true, opacity: 0.8, depthWrite: false }),
   };
   const rings = [];
   return {

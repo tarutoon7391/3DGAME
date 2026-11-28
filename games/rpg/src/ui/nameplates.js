@@ -1,18 +1,23 @@
 // 頭上の名前と HP バー（HTML を画面上の位置に重ねる）
-//   ・近くの味方（自分以外・NEAR m 以内）：名前・職業の色・HP バー。倒れていたら「ダウン」
+//   ・近くの味方（自分以外・NEAR m 以内）：職業の色の印・名前・職業・HP バー。倒れていたら「ダウン」
 //   ・回復ができる職業（JOBS の healer）で遊んでいるときは、HP が PINCH 以下の味方を赤く光らせる
-//   ・戦闘中のボス：名前と HP バー（2体同時の部屋は2体とも）
+//   ・戦闘中のボス：名前と HP バー（2体同時の部屋は2体とも。名前の印はボスの体の色＝上の HP バーの印と同じ色）
+//   ・上のボスの HP バー（hud_boss.js）と重なる高さでは出さない（バーに近づくほど薄くなって消える）
+// 札は1回だけ作り、毎フレーム位置（transform）だけを書く。中身は変わったときだけ
 import * as THREE from 'three';
-import { esc } from '../util.js';
+import { bossBarsBottom, bossColor } from './hud_boss.js';
+import { setText, setStyle, setClass, scaleX } from './hud_util.js';
 
 const NEAR = 30; // 味方の名前を出す距離
 const PINCH = 0.35; // ピンチとみなす HP の割合
+const PLATE_H = { ally: 34, boss: 40 }; // 札の高さの目安（px。上のバーと重なるかの判定）
+const FADE_PX = 26; // 上のバーにこれだけ近づくと消える
 
 export function createNameplates(game) {
   const layer = document.createElement('div');
   layer.className = 'rpg-plates';
   document.body.appendChild(layer);
-  const plates = new Map(); // key → { el, name, fill, last }
+  const plates = new Map(); // key → { el, ... }
   const v = new THREE.Vector3();
   let visible = true;
 
@@ -21,27 +26,48 @@ export function createNameplates(game) {
     if (!p) {
       const el = document.createElement('div');
       el.className = boss ? 'rpg-plate boss' : 'rpg-plate';
-      el.innerHTML = '<div class="nm"></div><div class="bar"><div></div></div>';
+      el.innerHTML = boss
+        ? '<div class="nm"><i class="hud-dia"></i><b></b></div><div class="bar"><i></i></div>'
+        : '<div class="nm"><i class="dot"></i><b></b><small></small><span class="dn">ダウン</span></div><div class="bar"><i></i></div>';
       layer.appendChild(el);
-      p = { el, name: el.querySelector('.nm'), fill: el.querySelector('.bar>div'), last: '' };
+      p = { el, name: el.querySelector('.nm b'), job: el.querySelector('.nm small'), dot: el.querySelector('.nm .dot'), fill: el.querySelector('.bar i'), h: boss ? PLATE_H.boss : PLATE_H.ally, shown: false };
       plates.set(key, p);
     }
     p.seen = true;
     return p;
   }
 
-  function place(p, x, y, z, clampTop = false) {
+  function hide(p) {
+    if (!p.shown) return;
+    p.shown = false;
+    p.el.style.display = 'none';
+  }
+
+  /** 画面上の位置に置く。上のボスの HP バーと重なる高さなら出さない */
+  function place(p, x, y, z) {
     v.set(x, y, z).project(game.camera);
-    // カメラの後ろや左右の画面外なら出さない
-    if (v.z > 1 || v.x < -1.2 || v.x > 1.2 || v.y < -1.2 || (!clampTop && v.y > 1.2)) {
-      p.el.style.display = 'none';
+    // カメラの後ろや画面外なら出さない
+    if (v.z > 1 || v.x < -1.2 || v.x > 1.2 || v.y < -1.2 || v.y > 1.2) {
+      hide(p);
       return false;
     }
-    // 大きなボスは頭の上が画面の上にはみ出すので、はみ出す分は上端に寄せる
-    let sy = ((1 - v.y) / 2) * innerHeight;
-    if (clampTop) sy = Math.max(sy, 64);
-    p.el.style.display = 'block';
-    p.el.style.transform = `translate(${((v.x + 1) / 2) * innerWidth}px, ${sy}px) translate(-50%, -100%)`;
+    const sx = ((v.x + 1) / 2) * innerWidth;
+    const sy = ((1 - v.y) / 2) * innerHeight;
+    let op = 1;
+    const top = bossBarsBottom();
+    if (top > 0) {
+      op = (sy - p.h - top - 6) / FADE_PX;
+      if (op <= 0) {
+        hide(p);
+        return false;
+      }
+    }
+    if (!p.shown) {
+      p.shown = true;
+      p.el.style.display = 'block';
+    }
+    setStyle(p.el, 'opacity', Math.min(1, op).toFixed(2));
+    p.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
     return true;
   }
 
@@ -57,27 +83,29 @@ export function createNameplates(game) {
         const p = plate('p:' + o.id, false);
         if (!place(p, o.pos.x, 2.75, o.pos.z)) continue;
         const ratio = Math.max(0, o.hp / o.maxHp);
-        const pinch = healer && (o.downed || ratio <= PINCH);
-        const label = `${o.name || '仲間'}|${o.job.name}|${o.downed ? 1 : 0}`;
-        if (p.last !== label) {
-          p.last = label;
-          p.name.innerHTML = `<b style="color:${o.job.color}">${esc(o.name || '仲間')}</b> <small>${esc(o.job.name)}</small>${o.downed ? ' <span class="dn">ダウン</span>' : ''}`;
-        }
-        p.fill.style.width = `${(ratio * 100).toFixed(0)}%`;
-        p.fill.style.background = ratio < 0.3 ? '#ff5252' : '#66bb6a';
-        p.el.classList.toggle('pinch', pinch);
+        setText(p.name, o.name || '仲間');
+        setText(p.job, o.job.name);
+        setStyle(p.name, 'color', o.job.color);
+        setStyle(p.dot, 'background', o.job.color);
+        setClass(p.el, 'down', !!o.downed);
+        setClass(p.el, 'low', ratio < 0.3);
+        setClass(p.el, 'pinch', healer && (o.downed || ratio <= PINCH));
+        setStyle(p.fill, 'transform', scaleX(ratio));
       }
-      // ボス
+      // ボス（2体以上なら、名前の印をボスの体の色に）
+      let many = 0;
+      for (const b of game.bosses) if (b.active && b.alive) many++;
       for (const b of game.bosses) {
         if (!b.active || !b.alive) continue;
         const p = plate(`b:${b.idx}:${b.sub}`, true);
-        if (!place(p, b.pos.x, b.pos.y + b.hpY + 0.9, b.pos.z, true)) continue;
-        if (p.last !== b.name) {
-          p.last = b.name;
-          p.name.textContent = b.name;
+        if (!place(p, b.pos.x, b.pos.y + b.hpY + 0.9, b.pos.z)) continue;
+        setText(p.name, b.name);
+        if (p.many !== many > 1) {
+          p.many = many > 1;
+          setStyle(p.el, '--boss-c', p.many ? bossColor(b) : '');
         }
-        p.fill.style.width = `${((b.hp / b.maxHp) * 100).toFixed(1)}%`;
-        p.el.classList.toggle('stun', b.state === 'stun');
+        setStyle(p.fill, 'transform', scaleX(b.hp / b.maxHp));
+        setClass(p.el, 'stun', b.state === 'stun');
       }
     }
     // 今回使わなかった札は消す
@@ -96,3 +124,4 @@ export function createNameplates(game) {
     },
   };
 }
+
