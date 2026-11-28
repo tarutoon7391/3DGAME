@@ -259,6 +259,7 @@ export function buildWeapon(id, colors, makeMat) {
       extra = { metalness: gearMetal(L.metal), roughness: L.rough, emissive: 0x000000, flatShading: false, surface };
     }
     m = makeMat(color, extra);
+    m.userData.gear = glow ? 'glow' : `${typeof c === 'string' ? c : '#'}${variant ? `:${variant}` : ''}`; // 部品の目印（確認用）
     if (!glow) trackMetal(m, L_METAL(c, variant));
     matCache.set(key, m);
     mats.push(m);

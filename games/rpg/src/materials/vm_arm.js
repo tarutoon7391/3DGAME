@@ -48,6 +48,7 @@ function makeRoleMats(kit, look, makeMat) {
     const { color, surface, metalness = 0, ...rest } = v;
     out[role] = makeMat(color, { ...rest, metalness: gearMetal(metalness), emissive: 0x000000, flatShading: false, surface: { space: 'object', ...surface } });
     trackMetal(out[role], metalness);
+    out[role].userData.gear = `arm:${role}`; // 部品の目印（確認用）
     if (out[role].color) out[role].userData.vmBase = out[role].color.getHex();
   }
   return out;
