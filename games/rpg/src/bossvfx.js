@@ -54,6 +54,16 @@ export function createBossVfx(game) {
       game.mirroring = prev;
     }
   }
+  /**
+   * 60fps のとき毎フレーム確率 p で出していた粒を、時間あたりの数に直す（fps が高くても粒が増えすぎない）。
+   * st は効果ごとの状態（{} を渡す）。戻り値はこのフレームに出す回数
+   */
+  function emitN(st, p, dt) {
+    st.acc = (st.acc || 0) + p * 60 * dt;
+    const n = Math.floor(st.acc);
+    st.acc -= n;
+    return n;
+  }
 
   // ---------------- それぞれの見た目 ----------------
   const T = {
@@ -82,13 +92,17 @@ export function createBossVfx(game) {
         return { j, side };
       });
       g.scale.setScalar(s * 0.55);
+      let popped = false; // 顎が閉じた瞬間に1回だけ（fps によらない）
       return add(g, 0.42, (k) => {
         const c = k < 0.45 ? 1 - ease(k / 0.45) : 0;
         for (const { j, side } of jaws) j.position.y = side * (0.15 + c * 0.9);
         m.opacity = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
         m2.opacity = m.opacity;
         m2.transparent = true;
-        if (k > 0.45 && k < 0.5) burst(d.x + Math.sin(d.yaw) * s * 0.4, 1, d.z + Math.cos(d.yaw) * s * 0.4, d.color, 12, { speed: 6, up: 3, life: 0.4 });
+        if (!popped && k > 0.45) {
+          popped = true;
+          burst(d.x + Math.sin(d.yaw) * s * 0.4, 1, d.z + Math.cos(d.yaw) * s * 0.4, d.color, 12, { speed: 6, up: 3, life: 0.4 });
+        }
       }, [m, m2]);
     },
 
@@ -171,14 +185,15 @@ export function createBossVfx(game) {
       inner.scale.set(w * 0.5, w * 0.3, len * 0.85);
       g.add(outer, inner);
       const dur = d.dur ?? 0.6;
-      return add(g, dur + 0.25, (k, t) => {
+      const st = {};
+      return add(g, dur + 0.25, (k, t, dt) => {
         const on = t < dur ? Math.min(1, t / 0.12) : 1 - (t - dur) / 0.25;
         m.opacity = 0.55 * on;
         m2.opacity = 0.8 * on;
-        outer.rotation.z += 0.3;
-        inner.rotation.z -= 0.4;
+        outer.rotation.z += 18 * dt; // 60fps で 1 フレーム 0.3（fps によらない速さ）
+        inner.rotation.z -= 24 * dt;
         g.scale.set(1, 1, Math.min(1, t / 0.15));
-        if (t < dur && Math.random() < 0.8) {
+        for (let e = t < dur ? emitN(st, 0.8, dt) : 0; e > 0; e--) {
           const s = Math.random() * len;
           const sp = (Math.random() - 0.5) * w * (s / len) * 1.6;
           burst(d.x + Math.sin(d.yaw) * s + Math.cos(d.yaw) * sp, (d.y ?? 1.6) * (1 - s / len) + 0.4, d.z + Math.cos(d.yaw) * s - Math.sin(d.yaw) * sp, d.color, 2, { speed: 2, up: 2, life: 0.4, size: 0.3 });
@@ -205,12 +220,13 @@ export function createBossVfx(game) {
         g.add(arm);
         parts.push(arm);
       }
-      return add(g, d.dur + 0.3, (k, t) => {
+      const sts = parts.map(() => ({}));
+      return add(g, d.dur + 0.3, (k, t, dt) => {
         const tt = Math.min(t, d.dur);
         parts.forEach((p, i) => {
           const a = d.a0 + (i / d.arms) * Math.PI * 2 + d.speed * tt;
           p.rotation.y = a;
-          if (t < d.dur && Math.random() < 0.6) {
+          for (let e = t < d.dur ? emitN(sts[i], 0.6, dt) : 0; e > 0; e--) {
             const s = 2 + Math.random() * (d.len - 2);
             burst(d.x + Math.sin(a) * s, 0.8, d.z + Math.cos(a) * s, d.colors?.[i] ?? d.color, 2, { speed: 2, up: 3, life: 0.4, size: 0.3 });
           }
@@ -286,15 +302,16 @@ export function createBossVfx(game) {
       b.scale.set(r * 0.7, r * 3.4, r * 0.7);
       g.add(a, b);
       const life = d.life;
-      return add(g, life, (k, t) => {
+      const st = {};
+      return add(g, life, (k, t, dt) => {
         const p = moverPos(d, t);
         g.position.set(p.x, 0, p.z);
-        a.rotation.y += 0.35;
-        b.rotation.y -= 0.5;
+        a.rotation.y += 21 * dt; // 60fps で 1 フレーム 0.35
+        b.rotation.y -= 30 * dt;
         const on = t < 0.25 ? t / 0.25 : t > life - 0.3 ? (life - t) / 0.3 : 1;
         m.opacity = 0.55 * on;
         m2.opacity = 0.4 * on;
-        if (Math.random() < 0.5) burst(p.x + (Math.random() - 0.5) * r, 0.3, p.z + (Math.random() - 0.5) * r, d.color, 1, { speed: 3, up: 4, life: 0.4 });
+        for (let e = emitN(st, 0.5, dt); e > 0; e--) burst(p.x + (Math.random() - 0.5) * r, 0.3, p.z + (Math.random() - 0.5) * r, d.color, 1, { speed: 3, up: 4, life: 0.4 });
       }, [m, m2]);
     },
 
@@ -309,12 +326,13 @@ export function createBossVfx(game) {
       spin.add(handle, blade);
       spin.scale.setScalar((d.r ?? 2) * 0.8);
       g.add(spin);
-      return add(g, d.life, (k, t) => {
+      const st = {};
+      return add(g, d.life, (k, t, dt) => {
         const p = moverPos(d, t);
         g.position.set(p.x, 1.4, p.z);
-        spin.rotation.x += 0.5;
+        spin.rotation.x += 30 * dt; // 60fps で 1 フレーム 0.5
         g.rotation.y = d.yaw ?? 0;
-        if (Math.random() < 0.5) burst(p.x, 1.2, p.z, d.color, 1, { speed: 2, up: 1, life: 0.3 });
+        for (let e = emitN(st, 0.5, dt); e > 0; e--) burst(p.x, 1.2, p.z, d.color, 1, { speed: 2, up: 1, life: 0.3 });
       }, [m, h]);
     },
 
@@ -329,10 +347,11 @@ export function createBossVfx(game) {
       g.scale.setScalar(1.3);
       const len = Math.hypot(d.x1 - d.x0, d.z1 - d.z0);
       g.rotation.y = Math.atan2(d.x1 - d.x0, d.z1 - d.z0);
-      return add(g, d.dur, (k) => {
+      const st = {};
+      return add(g, d.dur, (k, t, dt) => {
         g.position.set(d.x0 + (d.x1 - d.x0) * k, 1.6, d.z0 + (d.z1 - d.z0) * k);
         wing.scale.z = 1 + Math.sin(k * 30) * 0.4;
-        if (len) burst(g.position.x, 1.2, g.position.z, d.color, 3, { speed: 2, up: 2, life: 0.5 });
+        for (let e = len ? emitN(st, 1, dt) : 0; e > 0; e--) burst(g.position.x, 1.2, g.position.z, d.color, 3, { speed: 2, up: 2, life: 0.5 });
       }, [m]);
     },
 

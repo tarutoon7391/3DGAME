@@ -7,6 +7,7 @@
 //   explode 爆発 / bolt 稲妻 / column 光の柱 / pillar 相手に光の柱 / slam 地面の衝撃 / flash 光 / streak 光の筋 / orbit まわりを回るマーク
 //   dome 膜 / burst 火花 / shake 揺れ / confetti 紙吹雪 / fire 吐き出す炎 / bind 鎖で縛る / net 網 / skulls ドクロ / drain 吸い取る風
 //   lob 投げる / clock 時計 / suck 吸い込む渦 / shieldwall 盾の壁 / rewind 時計の縁 / whiteout 画面が光る
+//   castfx 詠唱（杖の先の閃光と足元の魔法陣。r 半径・dur 長さ・sigil:false で魔法陣なし）
 const V = Math.PI / 2;
 const vm = (kind, dur, extra) => ['vm', { kind, dur, extra }];
 const vert = (o = {}) => ['slash', { roll: V, sweep: 1.1, arc: 1.4, y: 1.4, ...o }]; // 縦斬り
@@ -27,6 +28,13 @@ export const SKILL_VIS = {
   hayabusa: { cast: [vm('tsubame', 0.5, { w: 0.04, n: 2, every: 0.13, gap: 0.07 }), ['streak', { where: 'front', dist: 2, color: 0x80d8ff, at: 0.3 }]] },
   // 奥義・乱れ桜：画面が淡い桜色に光り、刀を超高速で振り続ける
   sakura: { cast: [vm('xstorm', 1.2, { every: 0.11 }), ['whiteout', { css: '#f8bbd0', max: 0.35, dur: 0.4 }], ['orbit', { glyph: '❀', color: 0xf8bbd0, n: 12, r: 1.6, h: 2, dur: 1.3, spin: 5, size: 0.45 }]] },
+  // ---- 魔法使い ----
+  // 火球：杖の先が炎で光り、足元に火の魔法陣が一瞬広がる
+  fireball: { cast: [['castfx', { color: 0xff7043, r: 1.5, dur: 0.8 }]] },
+  // 氷の槍：杖の先に冷気の光（魔法陣なし）
+  icelance: { cast: [['castfx', { color: 0x80deea, sigil: false }]] },
+  // メテオ：大きな火の魔法陣
+  meteor: { cast: [['castfx', { color: 0xff7043, r: 2.3, dur: 1.3 }]] },
   // ---- 暗黒騎士 ----
   darkblade: { cast: [vm('iai', 0.4, { glow: 0x5a1a8a }), ['orbit', { color: 0xb388ff, n: 14, r: 0.7, h: 2.2, dur: 0.45, spin: 6, size: 0.3 }], vert({ r: 5, color: 0x9c27b0, at: 0.14 }), vert({ r: 5.4, color: 0x6a1b9a, white: false, at: 0.18, dur: 0.4 }), ['flash', { where: 'front', dist: 3, color: 0xb388ff, size: 5, at: 0.16 }], ['shake', { amt: 0.4, at: 0.14 }]] },
   darkveil: { cast: [vm('raise', 0.7), ['orbit', { tex: 'smoke', color: 0x6a1b9a, n: 12, r: 1, h: 2.4, rise: 0.5, size: 1.2, opacity: 0.7 }], ['dome', { color: 0x4a148c, r: 1.6, dur: 0.8 }]] },
