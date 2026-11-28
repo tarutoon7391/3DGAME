@@ -2,9 +2,12 @@
 //   counterHit 見切り成功（鞘から右へ抜き斬り） / meteors 流れ星・流星群（光る隕石が降る）
 //   cardFx 星のカード（出たカードのマークを画面に散らす） / enchantFx 魔力付与（剣を掲げる）
 //   arcaneStart 魔剣解放（剣を掲げて魔力を溜め、紫の巨大な剣の残影で斬り下ろす）
+// 閃光は GPU の粒（effects/area_fx.js）、着地の輪は地面の光る板。流れ星の中身は effects/area_meteor.js
 import * as THREE from 'three';
-import { geo, glow, hotOf, ease, ringGeo } from './fxkit.js';
+import { geo, glow, hotOf, ease } from './fxkit.js';
 import { starTexture } from './fxtex.js';
+import { glowFlash, groundRing, RING_STYLE } from './effects/area_fx.js';
+import { createMeteorFx } from './effects/area_meteor.js';
 
 const sprite = (map, color, opacity = 1) => new THREE.SpriteMaterial({
   map, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -55,16 +58,9 @@ function bladeGeo() {
 }
 
 export function createSkillFxE({ game, root, add, mesh, slash, streak, column }) {
-  /** まぶしい光の玉 */
+  /** まぶしい光の玉（GPU の光の粒。スプライトを毎回作らない） */
   function flash(x, y, z, color, size, dur) {
-    const m = sprite(starTexture(), color);
-    const sp = new THREE.Sprite(m);
-    sp.position.set(x, y, z);
-    add(sp, dur, (k) => {
-      sp.scale.setScalar(size * (0.6 + 0.8 * ease(Math.min(1, k * 3))));
-      m.opacity = 1 - k;
-      m.rotation = k * 2;
-    }, [m]);
+    glowFlash(game, x, y, z, color, size * 0.55, dur, { grow: 1.5 });
   }
   /** 画面いっぱいの一閃（DOM。自分の画面だけ） */
   function screenSlash(color = '255,255,255', angle = -12) {
@@ -87,86 +83,16 @@ export function createSkillFxE({ game, root, add, mesh, slash, streak, column })
     }, []);
   }
 
-  // ---------------- 流れ星・流星群：光る隕石が降ってくる ----------------
-  function meteors(z) {
-    const big = z.skill === 'meteorshower';
-    const n = 3; // 流れ星は1か所に3つ。流星群は6か所×3つ
-    const fall = big ? 0.5 : 0.55;
-    const total = Math.max(0.05, z.t) + 0.9 + (big ? 0 : 0.2);
-    const g = new THREE.Group();
-    const mats = [];
-    const list = [];
-    const dir = new THREE.Vector3(0.55, 1, 0.3).normalize();
-    for (let i = 0; i < n; i++) {
-      // 流れ星は3つが1つずつ当たる（jobs.js の hits・hitGap）ので、1つ目が当たる時刻から順に落ちる
-      const land = big ? Math.max(0.05, z.t) - (n - 1 - i) * 0.12 - Math.random() * 0.06 : Math.max(0.05, z.t) + i * (z.hitGap || 0.09);
-      const a = Math.random() * Math.PI * 2;
-      const rr = (big ? 0.4 : 0.3) * z.r * Math.sqrt(Math.random()) * (i === n - 1 ? 0.3 : 1);
-      const hit = new THREE.Vector3(z.x + Math.sin(a) * rr, 0.2, z.z + Math.cos(a) * rr);
-      const size = big ? 0.55 + Math.random() * 0.2 : 0.28 + Math.random() * 0.08;
-      const color = big ? (i % 2 ? z.color : 0xff8a65) : z.color;
-      const mRock = new THREE.MeshLambertMaterial({ color: 0x5d4f6a, emissive: hotOf(color, 0.25), flatShading: true });
-      const rock = mesh(geo('meteorRock', () => new THREE.IcosahedronGeometry(1, 0)), mRock);
-      rock.scale.setScalar(size);
-      const mG = sprite(starTexture(), hotOf(color, 0.4));
-      const halo = new THREE.Sprite(mG);
-      const mT = glow(color, 0.8);
-      const trailGeo = geo('meteorTrail', () => new THREE.ConeGeometry(1, 1, 10, 1, true).translate(0, 0.5, 0)); // 太い底が原点（隕石側）、とがった先が +Y
-      const trail = mesh(trailGeo, mT);
-      const mT2 = glow(0xffffff, 0.8);
-      const core = mesh(trailGeo, mT2);
-      const grp = new THREE.Group();
-      grp.add(rock, halo, trail, core);
-      g.add(grp);
-      mats.push(mRock, mG, mT, mT2);
-      list.push({ grp, rock, halo, mG, trail, core, mT, mT2, land, hit, size, color, done: false, spin: new THREE.Vector3(Math.random() * 8, Math.random() * 8, 0) });
-    }
-    const dist = big ? 24 : 18;
-    const qTrail = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); // 尾は来た方向（空）へ伸ばす
-    add(g, total, (k, dt) => {
-      const t = k * total;
-      for (const o of list) {
-        const u = (t - (o.land - fall)) / fall; // 0→1 で地面に着く
-        if (u < 0 || o.done) {
-          o.grp.visible = false;
-          continue;
-        }
-        if (u >= 1) {
-          o.done = true;
-          o.grp.visible = false;
-          // 着弾：光って弾け、小さなクレーターの輪
-          flash(o.hit.x, 0.6, o.hit.z, o.color, big ? 7 : 3.5, big ? 0.5 : 0.35);
-          flash(o.hit.x, 0.6, o.hit.z, 0xffffff, big ? 3.5 : 1.8, 0.25);
-          game.fx?.burst?.(o.hit.x, 0.4, o.hit.z, o.color, big ? 30 : 14, { speed: big ? 10 : 6, up: big ? 8 : 5, life: 0.6, size: big ? 0.22 : 0.14 });
-          crater(o.hit.x, o.hit.z, big ? 2.6 : 1.4, o.color);
-          if (big) game.fx?.shake?.(0.35);
-          continue;
-        }
-        o.grp.visible = true;
-        const e = u * u; // だんだん速く
-        o.grp.position.copy(o.hit).addScaledVector(dir, dist * (1 - e));
-        o.rock.rotation.x += o.spin.x * dt;
-        o.rock.rotation.y += o.spin.y * dt;
-        o.halo.scale.setScalar(o.size * (big ? 6 : 5) * (0.9 + 0.2 * Math.sin(t * 40)));
-        const len = (big ? 7 : 4) * (0.5 + u);
-        o.trail.quaternion.copy(qTrail);
-        o.trail.scale.set(o.size * 0.9, len, o.size * 0.9);
-        o.core.quaternion.copy(o.trail.quaternion);
-        o.core.scale.set(o.size * 0.35, len * 0.7, o.size * 0.35);
-        o.mT.opacity = 0.75;
-        o.mT2.opacity = 0.7;
-      }
-    }, mats);
-  }
+  // ---------------- 流れ星・流星群：光る星の隕石が降ってくる（effects/area_meteor.js） ----------------
+  const { meteors } = createMeteorFx({ game, add, mesh });
+  /** 着地の衝撃：地面の光る輪が広がって消える（エリアと同じ地面の板。縁が明るく、低い光の壁つき） */
   function crater(x, z, r, color) {
-    const m = glow(color, 1);
-    const ring = mesh(ringGeo(), m);
-    ring.position.set(x, 0.1, z);
-    add(ring, 0.5, (k) => {
-      const s = r * (0.4 + 0.8 * ease(k));
-      ring.scale.set(s, 1, s);
-      m.opacity = 1 - k;
-    }, [m]);
+    const ring = groundRing(color, r, RING_STYLE);
+    ring.group.position.set(x, 0, z);
+    add(ring.group, 0.55, (k) => {
+      const e = ease(Math.min(1, k * 1.3));
+      ring.set(Math.max(0.3, r * (0.35 + 0.75 * e)), (1 - k) * (1 - k), (1 - e) * 0.8, 0.9 * (1 - k));
+    }, ring.mats);
   }
 
   // ---------------- 魔剣解放：紫の巨大な剣の残影 ----------------

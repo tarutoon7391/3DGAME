@@ -37,9 +37,26 @@ export function themeOfColor(hex) {
   return 'arcane';
 }
 
+/**
+ * 色 → 細かい属性（技の部品の味付け用。爆発の theme は変えない）
+ *   fire 炎 / blood 暗い赤 / electric 雷（明るい黄） / holy 聖（白・淡い金） / ice 氷・水 / poison 毒（濃い黄緑） / nature 癒し・草（明るい緑）
+ *   arcane 魔（紫・桃） / dark 闇（とても暗い色・濃い紫） / dust 砂・鉄（灰色・茶色）
+ */
+export function elementOfColor(hex) {
+  const [h, s, l] = hsl(hex);
+  if (l < 0.2 || (l < 0.33 && s > 0.3 && h >= 230 && h < 345)) return 'dark';
+  if (s < 0.22) return l > 0.82 ? 'holy' : 'dust';
+  if (h >= 38 && h < 70 && l >= (h < 48 ? 0.74 : 0.8)) return 'holy';
+  if (h >= 48 && h < 70) return l >= 0.55 ? 'electric' : 'fire';
+  if (h < 48 || h >= 345) return l < 0.42 && (h < 12 || h >= 345) ? 'blood' : 'fire';
+  if (h < 165) return s > 0.9 && l < 0.6 ? 'poison' : 'nature';
+  if (h < 250) return 'ice';
+  return 'arcane';
+}
+
 const mixHex = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k).getHex();
 
-/** 色 → { theme, pal（粒の色の組）, hex } 。同じ色は使い回す */
+/** 色 → { theme, el（細かい属性）, pal（粒の色の組）, hex } 。同じ色は使い回す */
 export function fxStyle(hex) {
   hex = hex >>> 0;
   let st = cache.get(hex);
@@ -66,9 +83,17 @@ export function fxStyle(hex) {
       pal = makePalette(mixHex(hex, 0xffffff, 0.7), hex, mixHex(hex, 0x2e2a26, 0.6), mixHex(hex, 0x9a8f80, 0.55));
       break;
   }
-  st = { theme, pal, hex };
+  st = { theme, el: elementOfColor(hex), pal, hex };
   cache.set(hex, st);
   return st;
+}
+
+/** 決まった色の組（銃口の炎・煙・薬莢など、技の色に関係なく使うもの）。キーごとに1回だけ作る */
+const fixed = new Map();
+export function fixedPal(key, hot, mid, cool, smoke = cool) {
+  let p = fixed.get(key);
+  if (!p) fixed.set(key, (p = makePalette(hot, mid, cool, smoke)));
+  return p;
 }
 
 /** 使い回しの設定オブジェクト（粒を出すたびに new しない）。reset してから値を入れて渡す */
@@ -80,7 +105,7 @@ export function scratchOpt() {
   };
   return o.reset();
 }
-const KEYS = ['delay', 'drag', 'acc', 'rot', 'spin', 'stretch', 'alpha', 'tile', 'heat', 'occl', 'fadeIn', 'lit', 'flicker', 'pull'];
+const KEYS = ['delay', 'drag', 'acc', 'rot', 'spin', 'stretch', 'alpha', 'tile', 'heat', 'occl', 'fadeIn', 'lit', 'flicker', 'pull', 'flat'];
 
 /** 単位球の中のばらばらな向き（out に入れる）。up：上向きのかたより */
 export function randDir(out, up = 0) {

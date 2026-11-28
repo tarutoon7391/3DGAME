@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { startServer, launch, openGame, setupScene, runActions, VIEWPORT } from './lib.mjs';
-import { SCENES, VERIFY_SCENES } from './scenes.mjs';
+import { SCENES, VERIFY_SCENES, FX_SCENES } from './scenes.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : def; };
@@ -17,9 +17,9 @@ if (!outDir) {
 }
 const only = opt('only', '').split(',').filter(Boolean);
 const gpu = opt('gpu', 'high');
-const set = opt('set', 'main'); // main = 評価用の5場面、verify = 分割・統合の確認用（全エリアなど）
+const set = opt('set', 'main'); // main = 評価用の5場面、verify = 分割・統合の確認用（全エリアなど）、fx = 技と弾の見た目の確認用（14職×通常攻撃と Q）
 const quality = opt('q', ''); // 画質を固定するとき（low / high）。省略時はゲームの既定
-const scenes = (set === 'verify' ? VERIFY_SCENES : SCENES).filter((s) => !only.length || only.includes(s.id));
+const scenes = (set === 'verify' ? VERIFY_SCENES : set === 'fx' ? FX_SCENES : SCENES).filter((s) => !only.length || only.includes(s.id));
 mkdirSync(outDir, { recursive: true });
 
 const { server, base } = await startServer();

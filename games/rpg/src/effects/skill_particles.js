@@ -7,13 +7,14 @@
 import * as THREE from 'three';
 import { particleAtlas } from './skill_tex.js';
 
-const MAX = 1536;
+const MAX = 3072;
 const STRIDE = 28; // 1粒の float の数（vec4 x 7）
+const FLAT = 32; // 種類コードに足すと「地面に寝かせた板」（光の輪・地面の光など。カメラの方を向かない）
 
-/** 粒の種類。tile：0〜3 で模様を固定、省略で毎回ばらばら */
+/** 粒の種類。tile：0〜3・5〜7 で模様を固定、省略（4）で毎回ばらばら */
 export const KIND = { FIRE: 0, SMOKE: 1, SPARK: 2, GLOW: 3 };
-/** 光の模様（GLOW の tile） */
-export const GLOW_TILE = { soft: 0, star: 1, ring: 2, wisp: 3 };
+/** 光の模様（GLOW の tile）。flare 横に伸びる光の筋 / shard ひし形のかけら / rune 文字の印 */
+export const GLOW_TILE = { soft: 0, star: 1, ring: 2, wisp: 3, flare: 5, shard: 6, rune: 7 };
 
 const VERT = /* glsl */ `
 uniform float uTime;
@@ -43,14 +44,35 @@ void main() {
   float dr = max(aM.x, 0.001);
   vec3 pos = aP.xyz + aV.xyz * ((1.0 - exp(-dr * age)) / dr);
   pos.y += 0.5 * aM.y * age * age;
-  float kind = floor(aM.z / 8.0 + 0.01);
-  float tsel = aM.z - kind * 8.0;
-  float tile = tsel < 3.5 ? tsel : floor(hash(aP) * 3.999);
-  vTile = vec2(mod(tile, 2.0), floor(tile / 2.0)) * 0.5;
+  float isFlat = step(31.5, aM.z);
+  float code = aM.z - isFlat * 32.0;
+  float kind = floor(code / 8.0 + 0.01);
+  float tsel = code - kind * 8.0;
+  float tile = abs(tsel - 4.0) < 0.5 ? floor(hash(aP) * 3.999) : tsel;
+  vTile = vec2(mod(tile, 4.0) * 0.25, floor(tile / 4.0 + 0.01) * 0.5);
   float grow = 1.0 - (1.0 - k) * (1.0 - k);
   float size = mix(aS.x, aS.y, grow);
-  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   vec2 c = position.xy;
+  if (isFlat > 0.5) {
+    // 地面に寝かせた板：世界の XZ 平面で回す（光の輪・地面の光）。地面の近くで薄くしない
+    float rot = aS.z + aS.w * age;
+    float cs = cos(rot);
+    float sn = sin(rot);
+    vec2 o2 = vec2(c.x * cs - c.y * sn, c.x * sn + c.y * cs) * size;
+    vec4 fmv = modelViewMatrix * vec4(pos.x + o2.x, pos.y, pos.z + o2.y, 1.0);
+    gl_Position = projectionMatrix * fmv;
+    vY = 1.0;
+    vUv = c + 0.5;
+    vK = k;
+    vKind = kind;
+    vA = aM.w;
+    vC0 = aC0;
+    vC1 = aC1;
+    vC2 = aC2;
+    vFogD = -fmv.z;
+    return;
+  }
+  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   vec2 off;
   if (kind > 1.5 && kind < 2.5) {
     // 火の粉：画面の上で進む向きに伸ばす（速いほど長い筋）
@@ -70,8 +92,9 @@ void main() {
   vY = pos.y + off.x * viewMatrix[1][0] + off.y * viewMatrix[1][1];
   mv.xy += off;
   // 大きな粒は少しカメラ側へ寄せる（床や体にめり込んで平らに切れるのを減らす）。光は pull（aC0.a）の分だけ寄せる（当たった光が体に隠れない）
-  if (kind < 1.5) mv.xyz += normalize(-mv.xyz) * size * 0.25;
-  else if (kind > 2.5) mv.xyz += normalize(-mv.xyz) * size * aC0.a;
+  vec3 toCam = -mv.xyz / max(length(mv.xyz), 1e-4); // カメラの位置と重なっても NaN にしない
+  if (kind < 1.5) mv.xyz += toCam * size * 0.25;
+  else if (kind > 2.5) mv.xyz += toCam * size * aC0.a;
   gl_Position = projectionMatrix * mv;
   vUv = c + 0.5;
   vK = k;
@@ -109,7 +132,7 @@ vec3 ramp(float h) {
   return h < 0.5 ? mix(vC2.rgb, vC1.rgb, h * 2.0) : mix(vC1.rgb, vC0.rgb, h * 2.0 - 1.0);
 }
 void main() {
-  vec4 t = texture2D(uMap, vTile + clamp(vUv, 0.0, 1.0) * 0.5);
+  vec4 t = texture2D(uMap, vTile + clamp(vUv, 0.0, 1.0) * vec2(0.25, 0.5));
   vec3 add = vec3(0.0);
   vec3 smk = vec3(0.0);
   float a = 0.0;
@@ -119,7 +142,7 @@ void main() {
     float erode = vK * vK * 0.75;
     float m = clamp((t.r - erode) / max(0.08, 1.0 - erode), 0.0, 1.0);
     float heat = clamp(pow(m, 1.4) * (1.12 - vK * 1.05) + vC0.a * 0.25, 0.0, 1.0);
-    float fade = smoothstep(0.0, vC2.a, vK) * (1.0 - smoothstep(0.75, 1.0, vK));
+    float fade = smoothstep(0.0, max(vC2.a, 1e-4), vK) * (1.0 - smoothstep(0.75, 1.0, vK));
     float al = smoothstep(0.0, 0.3, m) * fade * vA * ground;
     add = ramp(heat) * al;
     // 後ろを少し隠す（重なっても真っ白に飛ばない）。冷めるほど煤けて暗くなる
@@ -127,7 +150,7 @@ void main() {
     smk = vC2.rgb * 0.25;
   } else if (vKind < 1.5) {
     // 煙：下の色を隠す。生まれたては下の火に照らされて明るい
-    float fade = smoothstep(0.0, vC2.a, vK) * (1.0 - smoothstep(0.45, 1.0, vK));
+    float fade = smoothstep(0.0, max(vC2.a, 1e-4), vK) * (1.0 - smoothstep(0.45, 1.0, vK));
     float d = smoothstep(0.05 + vK * 0.25, 0.75, t.g);
     a = d * fade * vA * ground;
     smk = mix(vC2.rgb, vC1.rgb, pow(max(1.0 - vK, 0.0), 5.0) * vC0.a); // 底が負だと NaN
@@ -148,7 +171,7 @@ void main() {
     #ifdef FOG_EXP2
       fogF = 1.0 - exp(-fogDensity * fogDensity * vFogD * vFogD);
     #else
-      fogF = smoothstep(fogNear, fogFar, vFogD);
+      fogF = smoothstep(fogNear, max(fogFar, fogNear + 0.01), vFogD); // 両端が同じだと値が決まらない
     #endif
     smk = mix(smk, fogColor, fogF);
   #endif
@@ -241,7 +264,7 @@ function createSystem(scene) {
    * 粒を1つ出す。pal：makePalette の色の組。opt（使い回しの定数オブジェクトで渡す）：
    *   delay 何秒後に出るか / drag 空気抵抗 / acc 上向きの加速（負で落ちる） / rot・spin 回転 / stretch 火の粉の伸び（秒）
    *   alpha 濃さ / tile 模様 / heat 熱さの足し / occl 炎が後ろを隠す強さ / fadeIn 現れる速さ（寿命の割合） / lit 煙が火に照らされる強さ / flicker 火の粉のまたたき
- *   pull 光をカメラ側へ寄せる量（大きさの何倍か）
+ *   pull 光をカメラ側へ寄せる量（大きさの何倍か） / flat 地面に寝かせる（火の粉以外。y がそのまま板の高さ）
    */
   function emit(kind, x, y, z, vx, vy, vz, life, s0, s1, pal, opt = NO_OPT) {
     const i = next;
@@ -262,7 +285,7 @@ function createSystem(scene) {
     data[o + 11] = kind === KIND.SPARK ? opt.stretch ?? 0.03 : opt.spin ?? (Math.random() - 0.5) * 2;
     data[o + 12] = opt.drag ?? 0;
     data[o + 13] = opt.acc ?? 0;
-    data[o + 14] = kind * 8 + (opt.tile ?? 4);
+    data[o + 14] = kind * 8 + (opt.tile ?? 4) + (opt.flat && kind !== KIND.SPARK ? FLAT : 0);
     data[o + 15] = opt.alpha ?? 1;
     const h = pal.hot;
     const m = pal.mid;
