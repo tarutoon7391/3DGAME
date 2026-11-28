@@ -11,10 +11,12 @@ import { el, setText, setStyle, setClass, setShown, scaleX, splitName } from './
 import { bossBarsBottom } from './hud_boss.js';
 
 const WARN_ICO = '<i class="hud-warn-ico" aria-hidden="true">!</i>';
-const BANNER = { in: 0.3, hold: 1.6, out: 0.5 }; // 帯：出始め・保持・消え（秒）
+const BANNER = { in: 0.3, hold: 1.4, out: 0.5 }; // 帯：出始め・保持・消え（秒）
 const QUIET = 0.25; // 順位表を出すときに帯を消す速さ（秒）
 const BANNER_T = BANNER.in + BANNER.hold + BANNER.out;
 const LATE_MAX = 3; // 警告の後に回した帯は、これより古ければ出さない（秒）
+const WARN_BIG = 0.8; // 必殺技の警告は、この秒数だけ大きく出してから小さな札に縮める（ボスの構えを隠さない）
+const GAP = 14; // 帯をボスの HP バー・警告の箱の下に置くときの間（px）
 
 export function createAlerts(root, game) {
   // ---- 調べるの案内（touch.js が style.display === 'block' を読むので display は block / none） ----
@@ -29,7 +31,7 @@ export function createAlerts(root, game) {
   const bnSh = banner.querySelector('.sh');
   const bnTx = banner.querySelector('.tx');
   banner.style.display = 'none';
-  const bn = { t: 0, alert: false, late: '', lateT: 0, h: 60, out: BANNER.out }; // t：出てからの秒（0 なら出ていない）・h：帯の高さ・out：消える長さ
+  const bn = { t: 0, alert: false, late: '', lateT: 0, out: BANNER.out }; // t：出てからの秒（0 なら出ていない）・out：消える長さ
 
   // ---- 必殺技の警告（ボスの HP バーのすぐ下。画面の縁が赤く脈打つ。下の細い帯が残り時間） ----
   const ultWarn = el('rpg-ultwarn', root);
@@ -40,8 +42,9 @@ export function createAlerts(root, game) {
   // ---- 視点操作の案内・照準・被弾・予兆・盾・蘇生・肉薄 ----
   const hint = el('rpg-hint', root);
   hint.innerHTML = '<i class="hud-mouse" aria-hidden="true"></i>クリックで視点操作（マウスでカメラ）';
+  // 照準：4本の短い線（1本ずつ暗い縁）＋真ん中のひし形＋敵に重なったときの輪（.hot は hud_aim.js が付ける）
   const cross = el('rpg-cross', root);
-  cross.innerHTML = '<i></i>';
+  cross.innerHTML = '<b class="t"></b><b class="r"></b><b class="b"></b><b class="l"></b><i></i><u></u>';
   const vignette = el('rpg-vignette', root);
   vignette.style.display = 'none';
   const danger = el('rpg-danger', root);
@@ -89,9 +92,10 @@ export function createAlerts(root, game) {
     setClass(document.body, 'hud-warn-on', on && visible);
   }
 
-  /** 帯を出す（すでに文は書いてある） */
+  /** 帯を出す（すでに文は書いてある）。上の小さな札の番号は「ステージ1-1」の書き方にそろえる（エリア名の「1-1」） */
   function showBanner(text) {
-    const [over, main] = splitName(text);
+    const [label, main] = splitName(text);
+    const over = /^\d+-\d+$/.test(label) ? `ステージ${label}` : label;
     setText(bnOver, over);
     setShown(bnOver, !!over);
     setText(bnSh, main);
@@ -102,7 +106,6 @@ export function createAlerts(root, game) {
     bn.out = BANNER.out;
     setStyle(banner, 'opacity', '0');
     setShown(banner, true, 'flex');
-    if (uw.t > 0) bn.h = banner.offsetHeight || bn.h; // 警告の箱の下へ下げるときに使う（出すときに1回だけ測る）
   }
 
   function hideBanner() {
@@ -134,9 +137,10 @@ export function createAlerts(root, game) {
     const a = Math.min(bn.t / BANNER.in, (BANNER_T - bn.t) / bn.out, 1);
     setStyle(banner, 'opacity', a.toFixed(2));
     const k = bn.t < BANNER.in ? 1 + 0.05 * (1 - bn.t / BANNER.in) : 1;
-    setStyle(banner, 'transform', k > 1 ? `translate(-50%,-50%) scale(${k.toFixed(3)})` : '');
-    // 合図の帯が警告と同時なら、警告の箱の下へ
-    setStyle(banner, 'top', uw.t > 0 && warnBottom > 0 ? `max(22%, ${Math.round(warnBottom + 14 + bn.h / 2)}px)` : '');
+    setStyle(banner, 'transform', k > 1 ? `translateX(-50%) scale(${k.toFixed(3)})` : '');
+    // 帯の上端：ふだんは画面の上寄り（CSS の既定）。ボスの HP バーが出ていればその下、合図の帯が警告と同時なら警告の箱の下
+    const under = uw.t > 0 && warnBottom > 0 ? warnBottom : bossBarsBottom();
+    setStyle(banner, '--bn-top', under > 0 ? `${Math.round(under + GAP)}px` : '0px');
   }
 
   /** 蘇生ゲージ：自分が仲間を蘇生している／自分が仲間に蘇生されている */
@@ -206,6 +210,7 @@ export function createAlerts(root, game) {
         } else {
           setStyle(ultWarn, 'opacity', Math.min(1, uw.t / 0.4).toFixed(2));
           setStyle(uw.bar, 'transform', scaleX(uw.t / uw.dur));
+          setClass(uwBox, 'mini', uw.dur - uw.t > WARN_BIG); // 大きく出した後は、ボスの HP バーの下の小さな札に
           placeWarn();
         }
       }
@@ -253,6 +258,7 @@ export function createAlerts(root, game) {
       setShown(uw.small, !!hint, 'flex');
       uw.t = dur;
       uw.dur = Math.max(0.1, dur);
+      setClass(uwBox, 'mini', false);
       setStyle(uw.bar, 'transform', 'scaleX(1)');
       setStyle(ultWarn, 'opacity', '1');
       setShown(ultWarn, true);

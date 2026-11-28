@@ -1,15 +1,35 @@
 // HUD 右下：ミニマップ（金の縁の枠・北の印・エリア名の札）
-// ・北が上。狭いエリア（迷路）は全体、長いエリア（ボスの部屋が続く）は幅いっぱい（VIEW_MIN〜VIEW_MAX m）を映して、自分について動く
-// ・壁・床・出口（水色）は動かないので、エリアごとに1回だけ下絵に描く。0.1 秒ごとに下絵を切り抜いて、
+// ・北が上。狭いエリア（迷路）は全体（枠の内側に INSET px の余白）、長いエリア（ボスの部屋が続く）は幅いっぱい（VIEW_MIN〜VIEW_MAX m）を映して、自分について動く
+// ・壁・床は動かないので、エリアごとに1回だけ下絵に描く。囲いの外は岩盤と同じ「ほぼ黒に細い斜線」で埋める
+//   （迷路の左右の余り・ボスの部屋の岩盤と同じ見た目。黒い帯が残らない）。0.1 秒ごとに下絵を切り抜いて、
 //   （通れる床は暖かい灰で少し明るく、通れない大きな岩盤はほぼ黒に細い斜線と金の縁。迷路の細い壁は明るい線）
-//   扉・結界（赤）・看板（琥珀のひし形）・雑魚（赤い点）・ボス（大きめの赤いひし形）・仲間（水色）・自分（白い矢印）・一人称の視野の扇を重ねる
+//   扉・結界（赤）・看板（琥珀のひし形）・雑魚（赤い点）・ボス（大きめの赤いひし形）・出口（水色の門。ゆっくり明滅）・
+//   仲間（水色）・自分（白い矢印）・一人称の視野の扇を重ねる
+// ・北の印（N の札）は枠の上の縁に載せ、地図はその下から（札が出口などの印を隠さない）
 import { el, setText, splitName } from './hud_util.js';
 
 const SIZE = 200; // 表示する canvas の大きさ（px）
 const VIEW_M = 74; // 縦横ともこれ以下のエリア（迷路）は全体を映す（m）
+const INSET = 8; // 全体を映すエリアの、枠の内側の余白（px）
 const VIEW_MIN = 40; // 長いエリアは幅いっぱいに合わせる。ただし映す範囲はこれ以上（m）
 const VIEW_MAX = 100; // 広いエリアでも映すのはここまで（m）
 const AHEAD = 0.2; // 長いエリアでは、映す範囲の真ん中を自分よりこの割合だけ奥（北）に
+const ROCK = 'rgba(14,12,11,.96)'; // 岩盤・囲いの外の地
+const HATCH = 'rgba(210,173,98,.13)'; // 岩盤の斜線
+
+/** 出口の門のまわりの光（1回だけ作る小さな下絵。毎回 shadowBlur を使わない） */
+function glowSprite() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(140,226,255,.85)');
+  gr.addColorStop(0.45, 'rgba(100,200,255,.35)');
+  gr.addColorStop(1, 'rgba(100,200,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 32, 32);
+  return c;
+}
 
 /** 0xRRGGBB を暗く沈めた CSS の色に（床の下地。add で暖かい灰を足す） */
 function tint(hex, k, a, add = 0) {
@@ -32,7 +52,17 @@ export function createMinimap(root, game) {
   let baseWorld = null;
   let M = null; // 縮尺と位置 { s, pad, b, view }
   const dyn = []; // 開け閉めする当たり判定（扉）
+  const glow = glowSprite();
   let fps = false;
+
+  /** 下絵の今の範囲（clip）に、岩盤の細い斜線を引く */
+  function hatch() {
+    b2.strokeStyle = HATCH;
+    b2.lineWidth = 1;
+    b2.beginPath();
+    for (let d = -base.height; d < base.width; d += 7) { b2.moveTo(d, 0); b2.lineTo(d + base.height, base.height); }
+    b2.stroke();
+  }
 
   function drawBase(w) {
     baseWorld = w;
@@ -40,7 +70,7 @@ export function createMinimap(root, game) {
     const bw = b.maxX - b.minX;
     const bh = b.maxZ - b.minZ;
     const whole = Math.max(bw, bh) <= VIEW_M;
-    const s = SIZE / (whole ? Math.max(bw, bh) : Math.max(VIEW_MIN, Math.min(VIEW_MAX, bw)));
+    const s = whole ? (SIZE - INSET * 2) / Math.max(bw, bh) : SIZE / Math.max(VIEW_MIN, Math.min(VIEW_MAX, bw));
     const view = SIZE / s; // 映す範囲（m）
     const pad = view / 2;
     M = { s, pad, b, view };
@@ -48,9 +78,12 @@ export function createMinimap(root, game) {
     base.height = Math.ceil((bh + pad * 2) * s);
     const X = (x) => (x - b.minX + pad) * s;
     const Z = (z) => (z - b.minZ + pad) * s;
-    b2.clearRect(0, 0, base.width, base.height);
+    // 囲いの外：岩盤と同じ地に細い斜線（迷路の左右の余り・ボスの部屋の外側）
+    b2.fillStyle = ROCK;
+    b2.fillRect(0, 0, base.width, base.height);
+    hatch();
     // 床（エリアの地面の色を暗く沈め、暖かい灰を少し足す）
-    b2.fillStyle = tint(w.def.ground, w.def.dark ? 0.4 : 0.3, 0.95, 10);
+    b2.fillStyle = tint(w.def.ground, w.def.dark ? 0.4 : 0.3, 1, 10);
     b2.fillRect(X(b.minX), Z(b.minZ), bw * s, bh * s);
     // 方眼（8m ごと）
     b2.strokeStyle = 'rgba(236,228,211,.055)';
@@ -73,17 +106,14 @@ export function createMinimap(root, game) {
     b2.fillStyle = 'rgba(0,0,0,.6)';
     for (const c of walls) b2.fillRect(...rect(c, 1));
     for (const c of walls) {
-      b2.fillStyle = thin(c) ? 'rgba(226,212,182,.9)' : 'rgba(14,12,11,.9)';
+      b2.fillStyle = thin(c) ? 'rgba(226,212,182,.9)' : ROCK;
       b2.fillRect(...rect(c, 0));
     }
     b2.save();
     b2.beginPath();
     for (const c of walls) if (!thin(c)) b2.rect(...rect(c, 0));
     b2.clip();
-    b2.strokeStyle = 'rgba(210,173,98,.13)';
-    b2.beginPath();
-    for (let d = -base.height; d < base.width; d += 7) { b2.moveTo(d, 0); b2.lineTo(d + base.height, base.height); }
-    b2.stroke();
+    hatch();
     b2.restore();
     b2.strokeStyle = 'rgba(210,173,98,.6)';
     for (const c of walls) {
@@ -94,14 +124,24 @@ export function createMinimap(root, game) {
     // 囲いの縁（細い金）
     b2.strokeStyle = 'rgba(210,173,98,.5)';
     b2.strokeRect(Math.round(X(b.minX)) + 0.5, Math.round(Z(b.minZ)) + 0.5, Math.round(bw * s) - 1, Math.round(bh * s) - 1);
-    // 出口（水色の光る門。動かないので下絵にだけ光をかける）
-    b2.save();
-    b2.shadowColor = 'rgba(108,214,255,.9)';
-    b2.shadowBlur = 8;
-    b2.fillStyle = '#7fdcff';
-    for (const gt of w.gates) b2.fillRect(X(gt.x) - 7, Z(gt.z) - 2.5, 14, 5);
-    b2.restore();
     setText(nameEl, splitName(w.def.name)[1] || w.def.name || '');
+  }
+
+  /** 出口：水色の門（2本の柱と笠木）。まわりの光と門の中の幕がゆっくり明滅する（k：0〜1） */
+  function gate(x, y, k) {
+    g2.globalAlpha = 0.4 + 0.6 * k;
+    g2.drawImage(glow, x - 16, y - 16);
+    g2.globalAlpha = 1;
+    g2.fillStyle = 'rgba(0,0,0,.85)'; // 黒い縁
+    g2.fillRect(x - 8, y - 8, 16, 4);
+    g2.fillRect(x - 7, y - 5, 4, 12);
+    g2.fillRect(x + 3, y - 5, 4, 12);
+    g2.fillStyle = `rgba(170,238,255,${(0.3 + 0.4 * k).toFixed(2)})`; // 門の中の光の幕
+    g2.fillRect(x - 3, y - 4, 6, 10);
+    g2.fillStyle = '#9ce9ff';
+    g2.fillRect(x - 7, y - 7, 14, 2); // 笠木
+    g2.fillRect(x - 6, y - 5, 2, 11); // 柱
+    g2.fillRect(x + 4, y - 5, 2, 11);
   }
 
   /** ひし形 */
@@ -214,6 +254,11 @@ export function createMinimap(root, game) {
       diamond(x, z - 1.2, 2.4);
       g2.fillStyle = 'rgba(255,210,190,.85)';
       g2.fill();
+    }
+    // 出口（雑魚・ボスの印より上に。約 1.6 秒でゆっくり明滅）
+    if (w.gates.length) {
+      const k = 0.5 + 0.5 * Math.sin((performance.now() / 1000) * 4);
+      for (const gt of w.gates) gate(X(gt.x), Z(gt.z), k);
     }
     // 一人称：見ている範囲（扇）
     if (fps) {

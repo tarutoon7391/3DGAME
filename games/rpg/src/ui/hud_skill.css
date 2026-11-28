@@ -19,27 +19,32 @@
 .hud-ico .w{stroke-width:3.3}
 
 /* ================= スキル欄（左下） ================= */
+/* 枠の地はほぼ不透明（明るい草原・赤い予兆の上でも後ろの色を拾わない）。系統の色は上のにじみと下の細い線だけ */
 .hud-skills{position:absolute;left:var(--hud-m);bottom:var(--hud-m);display:flex;align-items:flex-end;gap:12px}
-.hud-sk{position:relative;flex:none;width:76px;height:76px;border-radius:2px;border:1px solid rgba(210,173,98,.44);
-  background:radial-gradient(ellipse 95% 72% at 50% 0%,color-mix(in srgb,var(--sk-c,#8c7a5c) 30%,transparent),transparent 74%),linear-gradient(180deg,rgba(30,27,25,.9),rgba(9,9,12,.92));
+.hud-sk{position:relative;flex:none;width:80px;height:80px;border-radius:2px;border:1px solid rgba(210,173,98,.44);
+  background:radial-gradient(ellipse 95% 70% at 50% 0%,color-mix(in srgb,var(--sk-c,#8c7a5c) 20%,transparent),transparent 72%),linear-gradient(180deg,rgba(32,29,26,.97),rgba(10,10,13,.97));
   box-shadow:0 0 0 1px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,236,190,.1),inset 0 -2px 0 color-mix(in srgb,var(--sk-c,#8c7a5c) 62%,transparent),0 6px 14px rgba(0,0,0,.42)}
-/* キーの札：暗い地・金の字・金の細い縁（紋章より控えめ） */
-.rpg-hud-root .hud-key{position:absolute;left:50%;top:-10px;z-index:3;transform:translateX(-50%);height:19px;min-width:21px;padding:0 6px;border-radius:2px;
-  font:700 11px/1 var(--f-num);letter-spacing:.04em;color:var(--ui-gold-hi);text-shadow:none;
+/* キーの札：暗い地・金の字・金の細い縁（紋章より控えめ。字は 13px） */
+.rpg-hud-root .hud-key{position:absolute;left:50%;top:-11px;z-index:3;transform:translateX(-50%);height:21px;min-width:24px;padding:0 6px;border-radius:2px;
+  font:700 13px/1 var(--f-num);letter-spacing:.04em;color:var(--ui-gold-hi);text-shadow:none;
   background:linear-gradient(180deg,#241d15,#110e0a);box-shadow:0 0 0 1px rgba(210,173,98,.66),0 0 0 2px rgba(0,0,0,.8)}
 .hud-sk .hud-ico{position:absolute;left:50%;top:14px;width:36px;height:36px;margin-left:-18px}
-.hud-sk-name{position:absolute;left:-6px;right:-6px;bottom:7px;display:block;text-align:center;white-space:nowrap;font:600 12px/14px var(--f-ui);letter-spacing:0;color:var(--ui-ink);
+.hud-sk-name{position:absolute;left:-6px;right:-6px;bottom:6px;display:block;text-align:center;white-space:nowrap;font:600 14px/16px var(--f-ui);letter-spacing:0;color:var(--ui-ink);
   transform:scaleX(var(--k,1))}
-/* クールダウン：残りの分を暗い扇で覆い（時計回りに減る）、境目に金の針。秒数は真ん中 */
+/* クールダウン：残りの分を 68% の黒の扇で覆い（時計回りに減る）、済んだ分は少し明るく。12 時の起点の細線と、境目の金の針（光る縁）。
+   紋章は色を抜いて暗く、秒数は真ん中に暗い縁取りで（2 秒からは小数） */
 .hud-sk-cd{position:absolute;inset:0;z-index:2;display:none;overflow:hidden;border-radius:2px;
-  background:conic-gradient(rgba(3,3,6,0) 0deg var(--hud-a),rgba(3,3,6,.68) var(--hud-a) 360deg);transition:--hud-a .1s linear}
+  background:conic-gradient(rgba(255,228,170,.16) 0deg var(--hud-a),rgba(2,2,4,.68) var(--hud-a) 360deg);transition:--hud-a .1s linear}
+.hud-sk-cd::before{content:"";position:absolute;left:calc(50% - .5px);top:0;width:1px;height:50%;background:linear-gradient(0deg,rgba(244,223,162,.1),rgba(244,223,162,.6))}
 .hud-hand{position:absolute;left:calc(50% - 1px);bottom:50%;width:2px;height:76%;transform-origin:50% 100%;transform:rotate(var(--hud-a));
-  background:linear-gradient(0deg,rgba(244,223,162,0),rgba(244,223,162,.95) 45%);box-shadow:0 0 3px rgba(0,0,0,.6)}
-.hud-sk-cd b{position:absolute;left:0;right:0;top:50%;margin-top:-15px;text-align:center;font-size:23px;font-weight:600;line-height:1;color:#fff6e2;
-  text-shadow:0 1px 0 #000,0 0 5px rgba(0,0,0,.95),0 0 11px rgba(0,0,0,.85)}
+  background:linear-gradient(0deg,rgba(255,236,184,.15),#fff0c4 40%,#f4d585);box-shadow:0 0 4px rgba(255,214,120,.85),0 0 1px rgba(0,0,0,.9)}
+.hud-sk-cd b{position:absolute;left:0;right:0;top:50%;margin-top:-17px;text-align:center;font-size:27px;font-weight:700;line-height:1;color:#fff8ea;
+  text-shadow:1px 0 0 #000,-1px 0 0 #000,0 1px 0 #000,0 -1px 0 #000,1px 1px 0 #000,-1px -1px 0 #000,0 0 6px rgba(0,0,0,.95)}
 .hud-sk.cool{border-color:rgba(210,173,98,.22)}
 .hud-sk.cool .hud-sk-cd{display:block}
-.hud-sk.cool .hud-ico{opacity:.62}
+.hud-sk.cool .hud-ico{opacity:.5}
+.hud-sk.cool .hud-ico svg{stroke:#8f877b}
+.hud-sk.cool .hud-ico .f{fill:#8f877b}
 .hud-sk.cool .hud-sk-name{z-index:3;opacity:.62}
 /* 使えるようになった瞬間：枠の外へ金の線が広がって消える */
 .hud-sk::after{content:"";position:absolute;inset:-4px;z-index:4;border:2px solid var(--ui-gold-hi);opacity:0;pointer-events:none}
@@ -54,29 +59,30 @@
   box-shadow:0 0 0 1px rgba(0,0,0,.9),0 0 0 2px rgba(210,173,98,.5),inset 0 0 0 1px rgba(0,0,0,.6)}
 .hud-core{position:absolute;inset:6px;border-radius:50%;background:radial-gradient(circle at 50% 22%,color-mix(in srgb,var(--sk-c,#d2ad62) 22%,#2c2722) 0%,#17151a 62%,#0b0b0e 100%);
   box-shadow:0 0 0 1px rgba(0,0,0,.9),inset 0 2px 10px rgba(255,236,190,.07)}
-.hud-ult .hud-key{top:-9px}
-.hud-ult .hud-ico{top:15px;width:36px;height:36px;margin-left:-18px}
-.hud-ult .hud-sk-name{bottom:25px}
-.hud-ult-tag{position:absolute;left:50%;bottom:-9px;z-index:3;transform:translateX(-50%);min-width:38px;height:18px;padding:0 7px;display:flex;align-items:center;justify-content:center;border-radius:2px;
-  font:600 12px/1 var(--f-num);letter-spacing:.04em;white-space:nowrap;color:var(--ui-ink2);background:linear-gradient(180deg,#221c15,#100d0a);box-shadow:0 0 0 1px rgba(210,173,98,.45),0 0 0 2px rgba(0,0,0,.8)}
+.hud-ult .hud-key{top:-10px}
+.hud-ult .hud-ico{top:14px;width:36px;height:36px;margin-left:-18px}
+.hud-ult .hud-sk-name{bottom:24px}
+.hud-ult-tag{position:absolute;left:50%;bottom:-10px;z-index:3;transform:translateX(-50%);min-width:40px;height:20px;padding:0 7px;display:flex;align-items:center;justify-content:center;border-radius:2px;
+  font:600 13px/1 var(--f-num);letter-spacing:.04em;white-space:nowrap;color:var(--ui-ink2);background:linear-gradient(180deg,#221c15,#100d0a);box-shadow:0 0 0 1px rgba(210,173,98,.45),0 0 0 2px rgba(0,0,0,.8)}
 .hud-ult.ready .hud-ring{background:repeating-conic-gradient(rgba(90,60,16,.5) 0deg 1.2deg,transparent 1.2deg 30deg),conic-gradient(#fff3c4,#f4d06a,#c99a3c,#f4d06a,#fff3c4);animation:hud-glow 1.4s ease-in-out infinite}
 .hud-ult.ready .hud-core{background:radial-gradient(circle at 50% 26%,#5c4b2b 0%,#211c16 62%,#0e0d0f 100%)}
 .hud-ult.ready .hud-ult-tag{font-family:var(--f-ui);font-weight:700;letter-spacing:.12em;color:#20170b;background:linear-gradient(180deg,#fbeec4,#e2b95a);box-shadow:0 0 0 1px #1b140a,0 0 10px rgba(244,214,120,.6)}
 .hud-ult.used{opacity:.55}
 .hud-ult.used .hud-ult-tag{font-family:var(--f-ui);color:var(--ui-ink3)}
 /* 回避・ダッシュ（少し小さく。系統の色は付けない） */
-.hud-mv{width:62px;height:62px}
+.hud-mv{width:66px;height:66px}
 .hud-ult+.hud-mv{margin-left:6px}
 .hud-mv .hud-ico{top:11px;width:28px;height:28px;margin-left:-14px}
-.hud-mv .hud-sk-name{bottom:6px;font-size:11px}
-/* 回復・強化の人数の札（枠の右上の内側。人の印＋数字。回復は緑・強化は金）。タッチのボタンでも使う */
-.rpg-who{position:absolute;right:3px;top:3px;z-index:5;display:none;align-items:center;gap:1px;height:15px;padding:0 3px 0 2px;border-radius:2px;
-  font:700 12px/1 var(--f-num);font-style:normal;white-space:nowrap;text-shadow:none;background:rgba(8,8,10,.92);box-shadow:0 0 0 1px currentColor,0 0 0 2px rgba(0,0,0,.75)}
-.rpg-who svg{display:block;width:9px;height:9px;fill:currentColor}
+.hud-mv .hud-sk-name{bottom:6px;font-size:13px}
+/* 回復・強化が届く人数の札（自分のほかに仲間へ届くとき＝2人以上のときだけ。枠の右下の角に掛ける。人の印＋数字。回復は緑・強化は金）。
+   タッチのボタンでも使う */
+.rpg-who{position:absolute;right:-7px;bottom:-7px;z-index:5;display:none;align-items:center;gap:1px;height:17px;padding:0 4px 0 3px;border-radius:2px;
+  font:700 12px/1 var(--f-num);font-style:normal;white-space:nowrap;text-shadow:none;background:rgba(8,8,10,.94);box-shadow:0 0 0 1px currentColor,0 0 0 2px rgba(0,0,0,.75)}
+.rpg-who svg{display:block;width:10px;height:10px;fill:currentColor}
 .rpg-who b{font-weight:700}
 .rpg-who.heal{color:#8fe8b2}
 .rpg-who.buff{color:#f2d37c}
-.hud-ult .rpg-who{right:auto;left:66px;top:14px}
+.hud-ult .rpg-who{right:-2px;bottom:6px}
 
 /* ================= スマホのタッチのボタン（ui/touch.js）：黒鉄の丸いボタン・金の細い縁。技のボタンは紋章とキーの字だけ ================= */
 .rt-btn{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;overflow:visible;border-radius:50%;border:1px solid rgba(210,173,98,.62);
