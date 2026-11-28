@@ -2,15 +2,23 @@
 //   burstStart / burstTick 周囲攻撃（燕返し：溜め→左右の高速斬り→溜めた縦斬り、剣の舞：花びら）
 //   coneFx 扇の技（居合：腕を振り上げて縦の一閃） / counterFx 見切り（刀を鞘に納める）
 //   teamBuffFx 味方強化（情熱のサンバ：踊って音符のオーラ） / dissonance 不協和音（歪んだ暗い旋律）
-//   toss 罠の大地（地雷を投げる） / trapFx トラバサミ・爆薬罠（地雷）の見た目
+//   toss 罠の大地（地雷を投げる） / trapFx トラバサミ・爆薬罠（地雷）の見た目（踏むと発動する範囲は、縁に黄と黒の注意の斜線。effects/area_floor.js）
 import * as THREE from 'three';
-import { geo, glow, hotOf, ease } from './fxkit.js';
+import { geo, ease } from './fxkit.js';
 import { starTexture, noteTexture, petalTexture, brokenNoteTexture } from './fxtex.js';
+import { floorMeshes } from './effects/area_floor.js';
+import { sparks, smoke, pal } from './effects/area_fx.js';
+import { skillParticles, KIND } from './effects/skill_particles.js';
+import { scratchOpt } from './effects/skill_style.js';
+import { isHigh } from './quality.js';
+import { ZONE_STYLE } from './data/auras.js';
 
 const lam = (color, emissive = 0x000000) => new THREE.MeshLambertMaterial({ color, emissive, flatShading: true });
 const sprite = (map, color, opacity = 1, additive = true) => new THREE.SpriteMaterial({
   map, color, transparent: true, opacity, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
 });
+
+const so = scratchOpt();
 
 // ---------------- 罠の形 ----------------
 const M = {};
@@ -26,7 +34,7 @@ const mats = () => {
 };
 
 /** トラバサミ：開いた2枚の歯つきのあご。jaws[0..1] の rotation.x で開き具合（±π/2 で全開、0 で閉じる） */
-function makeBearTrap() {
+export function makeBearTrap() {
   const m = mats();
   const g = new THREE.Group();
   const add = (gg, mm, x, y, z, p = g) => {
@@ -62,7 +70,7 @@ function makeBearTrap() {
 }
 
 /** 地雷：平たい円盤に、とげと赤く点滅する光 */
-function makeMine() {
+export function makeMine() {
   const m = mats();
   const g = new THREE.Group();
   const add = (gg, mm, x, y, z) => {
@@ -234,22 +242,38 @@ export function createSkillFxC(core) {
       slash(p.pos.x, p.pos.z, yaw, range, arc, 0x6a1b9a, { y: 1.2, dur: 0.3, sweep: 0.2 });
     },
 
-    /** 罠の大地：腕を振り上げて地雷を放る（delay 秒後に投げ、0.4 秒で落ちる） */
+    /** 罠の大地：腕を振り上げて地雷を放る（delay 秒後に投げ、0.4 秒で落ちる）。飛んでいる間は赤い光の筋、落ちたら土ぼこり */
     toss(p, x, z, delay) {
       const mine = makeMine();
       mine.g.visible = false;
       const x0 = p.pos.x;
       const z0 = p.pos.z;
-      add(mine.g, delay + 0.4, (k) => {
+      const trail = pal('tossTrail', 0xffffff, 0xff5252, 0x5a0000);
+      let acc = 0;
+      let landed = false;
+      add(mine.g, delay + 0.4, (k, dt) => {
         const t = k * (delay + 0.4) - delay;
         if (t < 0) return;
         mine.g.visible = true;
         const u = Math.min(1, t / 0.4);
         mine.g.position.set(x0 + (x - x0) * u, 1.8 * (1 - u) + Math.sin(u * Math.PI) * 2.2, z0 + (z - z0) * u);
         mine.g.rotation.set(u * 8, u * 3, 0);
-        if (u >= 1) {
+        // 飛んでいる間：点滅する光から火花の筋が残る（時間あたりの数）
+        acc += dt * (isHigh() ? 40 : 15);
+        while (acc >= 1 && u < 1) {
+          acc -= 1;
+          so.reset();
+          so.flicker = 0.6;
+          so.stretch = 0.01;
+          so.drag = 2;
+          skillParticles(game.scene).emit(KIND.SPARK, mine.g.position.x, mine.g.position.y + 0.25, mine.g.position.z, (Math.random() - 0.5) * 0.8, Math.random() * 0.6, (Math.random() - 0.5) * 0.8, 0.25 + Math.random() * 0.15, 0.05, 0.03, trail, so);
+        }
+        if (u >= 1 && !landed) {
+          landed = true;
           mine.g.visible = false;
           game.fx?.burst?.(x, 0.3, z, 0x8d6e63, 10, { speed: 3, up: 3, life: 0.4 });
+          smoke(game, x, 0.25, z, 0x8d6e63, 4, { size: 0.45, grow: 2.4, life: 0.9, alpha: 0.35, rise: 0.4, spread: 0.4, speed: 1.6, palette: pal('tossDust', 0xfff3e0, 0xb7a58f, 0x6d5c4a, 0x9c8b78), lit: 0 });
+          sparks(game, x, 0.2, z, 0xffcc80, 6, { speed: 4, up: 0.7, grav: 9, life: 0.3, size: 0.04 });
         }
       }, [mine.lightMat, mine.halo.material]);
     },
@@ -263,11 +287,11 @@ export function createSkillFxC(core) {
       model.g.scale.setScalar(bear ? 1.35 : 1.2);
       g.add(model.g);
       g.rotation.y = Math.random() * Math.PI;
-      // 踏むと発動する範囲（うっすら）
-      const ringMat = glow(bear ? 0xbcaaa4 : 0xff7043, 0.3);
-      const ring = mesh(geo('trapRing', () => new THREE.RingGeometry(0.95, 1, 40).rotateX(-Math.PI / 2)), ringMat);
-      ring.position.y = 0.04;
-      ring.scale.set(z.trigger || 1.6, 1, z.trigger || 1.6);
+      // 踏むと発動する範囲：縁の内側に黄と黒の注意の斜線（地雷・タレットの罠と同じ見た目。範囲の境目がはっきりわかる）
+      const trig = z.trigger || 1.6;
+      const { floor: ring } = floorMeshes(ZONE_STYLE.trap, bear ? 0xffb300 : 0xff6f00, trig, Math.random());
+      const ringMat = ring.material;
+      const fu = ringMat.uniforms;
       g.add(ring);
       root.add(g);
       if (z.mesh) z.mesh.visible = false; // 前の円柱は隠す
@@ -282,7 +306,10 @@ export function createSkillFxC(core) {
             model.halo.material.opacity = on ? 0.9 : 0;
             model.halo.scale.setScalar(0.5);
           }
-          ringMat.opacity = 0.22 + 0.1 * Math.sin(age * 4);
+          const grow = Math.min(1, Math.max(0, age - (z.appear || 0)) / 0.25);
+          fu.uR.value = trig * (0.55 + 0.45 * grow);
+          fu.uExt.value = fu.uR.value + 0.8;
+          fu.uAlpha.value = (0.7 + 0.2 * Math.sin(age * 4)) * Math.min(1, grow * 2);
         },
         remove() {
           trapSet.delete(rec);

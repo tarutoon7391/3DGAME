@@ -16,6 +16,24 @@ import { trailFn } from './skill_trails.js';
 import { createLaunch } from './shot_fire.js';
 import { impactScale } from './shot_impact.js';
 import { clamp, darkCol, tracerCol, tintOf, findOwner, nearTarget, drawArcs } from './shot_fxlib.js';
+import { MUZZLE_FAMILY } from './area_muzzle.js';
+import { GUN_JOBS } from '../data/skillvis.js';
+import { WEAPONS } from '../weaponmodel.js';
+
+/**
+ * その職業の「撃った瞬間の光・薬莢」を skillFx.muzzle（skillfx_g.js → area_muzzle.js）が出すか。
+ * jobs.js は撃つたびに skillFx.muzzle を呼ぶので、ここでも出すと同じ瞬間に2重になる。判定は skillfx_g.js の muzzle と同じ
+ */
+const muzzled = new Map();
+function hasMuzzle(jobId) {
+  if (!jobId) return false;
+  let v = muzzled.get(jobId);
+  if (v === undefined) {
+    v = !!(MUZZLE_FAMILY[jobId] || WEAPONS[jobId]?.muzzle || GUN_JOBS.includes(jobId));
+    muzzled.set(jobId, v);
+  }
+  return v;
+}
 
 const o = scratchOpt();
 /** 投げ物のきらめき：金属の白い光 */
@@ -83,7 +101,7 @@ export function createShotFx(scene, max) {
     f[b + S.LZ] = own ? sz + fz * 3 : mz;
     c.owner[i] = owner;
     if (own) c.flags[i] |= FL.OWN_FPS;
-    else if (P.fire && P.fire !== 'none' && P.fire !== 'throw') launch(P.fire, mx, my, mz, fx, fz, color, P.fs ?? 1, P.shell || 0);
+    else if (P.fire && P.fire !== 'none' && P.fire !== 'throw' && !hasMuzzle(owner?.jobId)) launch(P.fire, mx, my, mz, fx, fz, color, P.fs ?? 1, P.shell || 0);
   }
 
   /** 光の筋の端（尾）を求める（out に入れる）。撃ってすぐは銃口から伸びる */
