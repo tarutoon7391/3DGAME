@@ -1,5 +1,5 @@
 // 一人称の手（籠手・手袋）の形（W2・一人称の手と武器の担当）。vm_arm.js から使う
-// 板金の籠手：指4本をまとめて覆う小札（ミトン形）・指の付け根の当て金と稜線・手の甲の丸い板・親指の板と真鍮の縁
+// 板金の籠手：指ごとの板（付け根・中・先の3枚）・指の付け根の当て金と稜線・手の甲の丸い板・親指の板と真鍮の縁
 // 革の手袋：指ごとの当て革・拳の当て革・甲のベルト
 // 形はキャッシュして使い回す（dispose しない）。画質 low は分割を減らし、鋲・縁取りの小物を省く
 import * as THREE from 'three';
@@ -13,7 +13,7 @@ const S = (n) => (LOD ? n : Math.max(5, Math.round(n * 0.55)));
 // 指は付け根の関節（手のひらの前の角）から、握りのまわりを前 → 内側 → 後ろへ3つの節で巻く（角度は +X から -Z へ向かって測る）
 // 節の長さを保ったまま巻くので、太い握り（銃）では浅く、細い柄（槍）では深く巻く
 const FINGERS = [[0.0345, 0.0108, 1.0], [0.0118, 0.0114, 1.06], [-0.0112, 0.0107, 0.98], [-0.0335, 0.0094, 0.84]]; // [高さ, 太さ, 長さの倍率]：人差し指〜小指
-const K_AVG = 0.99; // 籠手の小札を合わせる指の長さ（4本の平均より少し長め）
+const K_AVG = 0.99; // 付け根の当て金を合わせる指の長さ（4本の平均より少し長め）
 export const HS = 1.22; // 手（籠手・手袋）の大きさの倍率（握りの太さはそのまま）
 export const PALM = { t: 0.034, h: 0.098, l: 0.088, mz: -0.014 }; // 手のひらの厚み・幅（Y）・長さ（Z）、指の付け根の z
 const fistCache = new Map();
@@ -32,12 +32,13 @@ function fingerJoints(r, y, t, k) {
   const dl = Math.atan2(-mz, mx);
   const c = (R * R + d * d - L1 * L1) / (2 * d * R);
   const p1 = dl + Math.acos(Math.max(-1, Math.min(1, c)));
-  const p2 = p1 + 2 * Math.asin(Math.min(1, (0.027 * k) / (2 * d)));
-  const p3 = p2 + 2 * Math.asin(Math.min(1, (0.022 * k) / (2 * (d - 0.002))));
+  // 中・先の節は少し長め：細い柄でも指先が手前（手首の側）まで回りこみ、後ろから見て柄が手のひらの前に浮かない
+  const p2 = p1 + 2 * Math.asin(Math.min(1, (0.035 * k) / (2 * d)));
+  const p3 = p2 + 2 * Math.asin(Math.min(1, (0.029 * k) / (2 * (d - 0.002))));
   return [[mx, y, mz], at(p1, d, y), at(p2, d, y), at(p3, d - 0.002, y)];
 }
 
-// ---- 板金の籠手の板（手の座標）：指4本をまとめて覆う小札（ミトン形）、指の付け根の当て金、手の甲の丸い板、親指の板 ----
+// ---- 板金の籠手の板（手の座標）：指ごとの板、指の付け根の当て金、手の甲の丸い板、親指の板 ----
 const GAP = 0.0012; // 指と板のすき間
 const THK = 0.0026; // 板の厚み
 
@@ -55,59 +56,7 @@ const lerp3 = (a, b, s) => a.map((v, j) => v + (b[j] - v) * s);
 const addS = (p, n, s) => p.map((v, j) => v + n[j] * s);
 
 /**
- * 指の小札1枚（節 i を覆う）。指ごとの関節の位置に沿わせ、指の間はまっすぐ渡す。
- * 上下の縁（人差し指の上・小指の下）を少し張り出させ、指の上は少し盛り上げる
- */
-function fingerLame(r, i, s0, s1, lift = 0) {
-  const rows = [];
-  const nrm = [];
-  // 関節の位置は4本の平均の指で決める（板がねじれないまっすぐな帯になる）。指ごとに変えるのは高さと太さだけ
-  const list = FINGERS.map(([y, t]) => ({ y, t, J: fingerJoints(r, y, t, K_AVG), rad: [t * 1.06, t, t * 0.94, t * 0.86] }));
-  const SS = [s0, (s0 + s1) / 2, s1];
-  const row = (f, y, crown) => {
-    const { J, rad } = f;
-    const a = J[i];
-    const b = J[i + 1];
-    const pr = [];
-    const nr = [];
-    for (const s of SS) {
-      let p;
-      let n;
-      if (i === 0) {
-        // 付け根の節：手のひらの角から握りへまっすぐ
-        p = lerp3(a, b, s);
-        n = outward(a, b);
-      } else {
-        // 中の節・先の節：握りのまわりの円弧に沿う
-        const pa = Math.atan2(-a[2], a[0]);
-        let pb = Math.atan2(-b[2], b[0]);
-        if (pb < pa) pb += Math.PI * 2;
-        const ph = pa + (pb - pa) * s;
-        const d = Math.hypot(a[0], a[2]) + (Math.hypot(b[0], b[2]) - Math.hypot(a[0], a[2])) * s;
-        p = [d * Math.cos(ph), 0, -d * Math.sin(ph)];
-        n = [Math.cos(ph), 0, -Math.sin(ph)];
-      }
-      const rr = rad[i] + (rad[i + 1] - rad[i]) * s;
-      const q = addS(p, n, rr + GAP + THK + crown + lift);
-      q[1] = y;
-      pr.push(q);
-      nr.push(n);
-    }
-    rows.push(pr);
-    nrm.push(nr);
-  };
-  const top = list[0];
-  const bot = list[list.length - 1];
-  // 上の縁は人差し指の上へ折り返す（上＝刃の側から見ても板が見える）
-  row(top, top.y + top.t * 1.5 + 0.0016, -top.t * 0.75);
-  row(top, top.y + top.t * 1.08 + 0.0012, -0.0006);
-  for (const f of list) row(f, f.y, 0.0012);
-  row(bot, bot.y - bot.t * 1.08 - 0.0012, -0.0006);
-  return shell(rows, nrm, THK);
-}
-
-/**
- * 節（a → b、太さ rad）の外側を覆う板（親指）。out：外の向きの目安、span：覆う角度（片側）、lift：浮かせる量（重ねる板の上下）
+ * 節（a → b、太さ rad）の外側を覆う板（指・親指）。out：外の向きの目安、span：覆う角度（片側）、lift：浮かせる量（重ねる板の上下）
  * rim を渡すと、先の縁に沿った点（縁取りの金具を置く所）を入れて返す
  */
 function segLame(a, b, rad0, rad1, out, s0 = 0.12, s1 = 0.9, span = 1.7, lift = 0, rim = null) {
@@ -225,7 +174,7 @@ export function fistGeo(kit, r) {
       const out = [(a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2];
       parts.glove.push(limb(a, b, rad[i], rad[i + 1], S(10), out));
       parts.glove.push(blob(rad[i + 1] * (i === 2 ? 1 : 1.04), ...b, 1, 1, 1, S(10)));
-      // 革の手袋：付け根の節に当て革（板金の籠手は指4本をまとめた小札で覆う＝下の fingerLame）
+      // 革の手袋：付け根の節に当て革（板金の籠手は指ごとの板で覆う＝下の segLame）
       if (kit === 'leather' && i === 0) {
         const m0 = a.map((v, j) => v + (b[j] - v) * 0.2);
         const m1 = a.map((v, j) => v + (b[j] - v) * 0.75);
@@ -259,11 +208,18 @@ export function fistGeo(kit, r) {
     }
   }
   if (metal) {
-    // 指4本をまとめて覆う小札3枚（先の板ほど前の板の下へもぐる）、付け根の当て金と稜線、手の甲の丸い板と鋲
-    // 小札は瓦のように重ねる（手首側の板が上。先の板は少し低くして前の板の下へもぐらせる）
-    parts.plate.push(fingerLame(r, 0, 0.24, 1.1, 0.0016));
-    parts.plate.push(fingerLame(r, 1, -0.1, 1.08, 0.0008));
-    parts.plate.push(fingerLame(r, 2, -0.08, 1.0, 0));
+    // 指ごとの板（付け根・中・先の3枚を瓦のように重ねる。付け根側の板が上）。4本の指が別々に柄へ巻きつくのが読めるように、
+    // 板の幅は指の間隔より少し狭くし、指の間に革の暗い筋をのぞかせる（4本をまとめて覆う小札だと、暗い塊に見えた）
+    for (const [y, t, k] of FINGERS) {
+      const J = fingerJoints(r, y, t, k);
+      const rad = [t * 1.06, t, t * 0.94, t * 0.86];
+      for (let i = 0; i < 3; i++) {
+        // 隣の板と少し重ねて、曲げた関節の外側の革を隠す（付け根側の板が上）
+        const [s0, s1, lift] = [[0.28, 1.13, 0.0013], [-0.14, 1.12, 0.00065], [-0.14, 1.12, 0]][i];
+        parts.plate.push(segLame(J[i], J[i + 1], rad[i], rad[i + 1], outward(J[i], J[i + 1]), s0, s1, 0.82, lift));
+      }
+    }
+    // 付け根の当て金と稜線、手の甲の丸い板と鋲
     parts.plate.push(knucklePlate(r));
     parts.plate.push(backPlate(r, PALM.mz + 0.012, PALM.mz + PALM.l + 0.008, 0.044, 0.0055));
     // 付け根の稜線：当て金の角に沿った丸い筋（指ごとの角の点を結ぶ）

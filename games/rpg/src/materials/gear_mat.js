@@ -20,8 +20,8 @@ import { SurfaceMaterial } from './surface.js';
  *   uGearTint    照り返しの色（少し青い白＝冷たい鋼に見せる）
  */
 export const GEAR_LIGHT = {
-  uGearStudio: { value: new THREE.Vector4(0.8, 3.0, 0.45, 0.04) },
-  uGearStudio2: { value: new THREE.Vector4(0.85, 1.0, 0.4, 0.5) },
+  uGearStudio: { value: new THREE.Vector4(0.8, 3.0, 0.4, 0.04) },
+  uGearStudio2: { value: new THREE.Vector4(0.85, 1.0, 0.4, 0.25) },
   uGearTint: { value: new THREE.Color(0xd6e8ff) },
 };
 

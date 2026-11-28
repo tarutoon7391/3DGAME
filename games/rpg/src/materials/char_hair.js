@@ -2,11 +2,11 @@
 // 房は根元が暗く毛先が明るい（頂点の色）。上・後ろから見て「とげの球」に見えないよう、房は頭に沿って寝かせ、毛先だけ少し浮かせる
 // 頭（models.js の humanoid）：箱 0.5、中心 (0, 1.85, 0)、顔は +Z
 import * as THREE from 'three';
-import { mergeGeos, tubeAlong } from './char_geo.js';
+import { mergeGeos, tubeAlong, shellGeometry } from './char_geo.js';
 
 /** 髪の外形：頭を少し大きく包む丸い箱（超楕円体）。中心・半径（横・縦・奥）・指数（大きいほど箱に近い） */
 const C = new THREE.Vector3(0, 1.9, -0.02);
-const A = [0.29, 0.265, 0.3];
+const A = [0.278, 0.258, 0.29];
 const PW = 3.2;
 
 /** 髪の外形の上の点：th＝てっぺんからの角度、ph＝まわりの角度（0＝正面 +Z、π＝後ろ）、off＝外へのふくらみ（割合） */
@@ -21,7 +21,7 @@ function scalpDir(dx, dy, dz, off, out) {
 }
 
 /** 生え際（ph ごとの、てっぺんからの角度の限り）：おでこは高く、こめかみ・耳の上、えり足は低い */
-const hairline = (ph, front = 1.12, back = 2.45) => front + (back - front) * Math.pow((1 - Math.cos(ph)) / 2, 0.75);
+const hairline = (ph, front = 1.12, back = 2.45) => front + (back - front) * Math.pow((1 - Math.cos(ph)) / 2, 1.4);
 
 /** 髪の地：生え際までの頭をおおう面（暗め。房のすき間から見える奥の陰） */
 function capGeometry({ front = 1.12, back = 2.45, off = -0.015 } = {}) {
@@ -245,3 +245,39 @@ export function customHairGeometry(locks, cap = null) {
 }
 
 export { ring as hairRing };
+
+/**
+ * 頭に巻く帯（はちまき・額当てなど。画質 high）：髪のある所は髪の外側を、おでこは顔の前を通る輪。y＝帯の中心の高さ、h＝帯の幅
+ * 戻り値の back は後ろの結び目を付ける位置（z）
+ */
+export function headbandGeometry(y = 2.0, h = 0.075) {
+  const radius = (ph, yy) => {
+    // 髪の外形の水平の断面（超楕円）の半径
+    const s = Math.pow(Math.max(0, 1 - Math.abs((yy - C.y) / A[1]) ** PW), 1 / PW);
+    const rh = s / Math.pow(Math.abs(Math.sin(ph) / A[0]) ** PW + Math.abs(Math.cos(ph) / A[2]) ** PW, 1 / PW);
+    // 頭の箱（面取り）の半径（中心は髪の中心より 0.02 前）
+    const cx = Math.abs(Math.sin(ph));
+    const cz = Math.abs(Math.cos(ph));
+    const rb = Math.min(0.25 / Math.max(cx, cz), 0.41 / (cx + cz));
+    // その高さで髪がおおう所か（生え際より上）：髪の外形の上の角度で比べる
+    let lo = 0;
+    let hi = Math.PI;
+    for (let i = 0; i < 24; i++) {
+      const th = (lo + hi) / 2;
+      if (scalp(th, ph, 0, _p).y > yy) lo = th;
+      else hi = th;
+    }
+    const cover = Math.max(0, Math.min(1, (hairline(ph) - lo + 0.1) / 0.2));
+    const rFace = rb + 0.012 + 0.02 * Math.max(0, Math.cos(ph)) ** 4;
+    return rFace + (rh * 1.06 + 0.03 - rFace) * cover * cover * (3 - 2 * cover);
+  };
+  const P = (u, v, o) => {
+    const ph = u * Math.PI * 2;
+    const yy = y + (v - 0.5) * h;
+    const r = radius(ph, yy);
+    o.set(Math.sin(ph) * r, yy, C.z + Math.cos(ph) * r);
+  };
+  const g = shellGeometry(P, { cols: 40, rows: 1, th: 0.014, closeU: true, ref: [0, y, C.z], shade: (u, v) => 0.85 + 0.15 * v });
+  return { g, back: C.z - radius(Math.PI, y) };
+}
+const _p = new THREE.Vector3();

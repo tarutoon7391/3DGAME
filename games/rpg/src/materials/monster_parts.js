@@ -267,8 +267,8 @@ export function mirror(list, it) {
   return list;
 }
 
-/** 明るさの陰の関数：上を向いた面を暗く（背中の濃い色）。k＝強さ */
-export const dorsal = (k) => (nx, ny) => 1 - k * smooth(0.25, 0.9, ny);
+/** 明るさの陰の関数：上を向いた面を暗く（背中の濃い色）。k＝強さ、lo〜hi：暗くなり始める・暗さが最大になる面の上向きの度合い */
+export const dorsal = (k, lo = 0.25, hi = 0.9) => (nx, ny) => 1 - k * smooth(lo, hi, ny);
 /** 下を向いた面を暗く（あごの下・腹の下の陰）。k＝強さ */
 export const under_ = (k) => (nx, ny) => 1 - k * smooth(-0.15, -0.85, ny);
 /** 陰の関数を掛け合わせる */

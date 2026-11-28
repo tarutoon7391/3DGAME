@@ -183,8 +183,10 @@ export const FRAG_COLOR = /* glsl */ `
   // 向きの陰（茂みの塊の下側・横を暗く）：上を向くほど明るい
   if ( uSurfFootH.y > 0.0 ) diffuseColor.rgb *= mix( 1.0 - uSurfFootH.y, 1.0, smoothstep( -0.5, 0.85, sPN.y ) );
   #ifdef SURF_COVER
-    // 覆う物（高台の上の草・雪）：決めた高さ（uSurfCoverP.y）の上向きの面だけ、別の質感で塗る。下の模様は消える
-    vec4 sCA = texture2D( uSurfCA, vSurfPos.xz * uSurfCoverP.x );
+    // 覆う物（高台の上の草・雪）：決めた高さ（uSurfCoverP.y）の上向きの面だけ、別の質感で塗る。下の模様は消える。
+    // 画質 low は覆う物の模様を読まない（色だけ。読む回数を増やさない）
+    vec4 sCA = vec4( 0.5, 0.0, 0.5, 1.0 );
+    if ( uSurfQ > 0.5 ) sCA = texture2D( uSurfCA, vSurfPos.xz * uSurfCoverP.x );
     float sCovH = uSurfCoverP.z > 0.0 ? 1.0 - smoothstep( uSurfCoverP.z * 0.5, uSurfCoverP.z, abs( vSurfPos.y - uSurfCoverP.y ) ) : 1.0;
     float sCovK = uSurfCover.a * smoothstep( 0.6, 0.92, sPN.y ) * sCovH;
     diffuseColor.rgb = mix( diffuseColor.rgb, uSurfCover.rgb * ( sCA.r * 2.0 ) * mix( 1.0, sCA.a, 0.55 ), sCovK );

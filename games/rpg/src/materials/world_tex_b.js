@@ -35,7 +35,8 @@ function splitSpan(R, n, min, max) {
 function masonryGen(n, o) {
   const R = rng(o.seed);
   const k = n / 512;
-  const rows = splitSpan(R, n, o.rows[0] * k, o.rows[1] * k);
+  // o.course：この高さ（0〜1）にも必ず段の境目を入れる（その上は1段だけ）
+  const rows = o.course ? [...splitSpan(R, Math.round(n * o.course), o.rows[0] * k, o.rows[1] * k), n] : splitSpan(R, n, o.rows[0] * k, o.rows[1] * k);
   const rowOf = new Int16Array(n);
   for (let r = 0; r < rows.length - 1; r++) for (let y = Math.floor(rows[r]); y < Math.min(n, Math.ceil(rows[r + 1])); y++) rowOf[y] = r;
   // 段ごとの石の区切り（開始位置をずらして、上下の目地がそろわないように）
@@ -133,14 +134,14 @@ function masonryGen(n, o) {
 defineSurface('masonry', {
   size: 512,
   defaults: { scale: 1 / 3.2, normal: 1.0, macro: 0.35, macroScale: 0.17, baseAO: [0.5, 1.5] },
-  gen: (n) => masonryGen(n, { seed: 800, rows: [36, 110], cols: [56, 240], joint: 1.6, pillow: 12, rough: 18, tone: [0.55, 1.25], mortar: 0.46, tintBlocks: 0.3, grime: 0.4, damp: 0.3, split: 0.35, corner: 14, pits: 0.05, normal: 2.0 }),
+  gen: (n) => masonryGen(n, { seed: 800, rows: [36, 110], cols: [56, 240], joint: 1.6, pillow: 12, rough: 18, tone: [0.55, 1.25], mortar: 0.46, tintBlocks: 0.3, grime: 0.4, damp: 0.3, split: 0.35, corner: 14, pits: 0.05, course: 2.9 / 3.2, normal: 2.0 }),
 });
 
 // ---------------- 切り石（柱・柱の帯・ゲート・門柱）：大きめでそろった石。目地は細い ----------------
 defineSurface('ashlar', {
   size: 512,
   defaults: { scale: 1 / 2.4, normal: 1.0, macro: 0.3 },
-  gen: (n) => masonryGen(n, { seed: 820, rows: [70, 110], cols: [120, 230], joint: 1.3, pillow: 10, rough: 4, tone: [0.7, 1.18], mortar: 0.7, tintBlocks: 0.25, grime: 0.28, damp: 0.2, split: 0.1, corner: 7, pits: 0.025, normal: 2.4 }),
+  gen: (n) => masonryGen(n, { seed: 820, rows: [64, 112], cols: [100, 240], joint: 1.4, pillow: 10, rough: 8, tone: [0.6, 1.22], mortar: 0.62, tintBlocks: 0.3, grime: 0.32, damp: 0.25, split: 0.22, corner: 10, pits: 0.025, normal: 2.4 }),
 });
 
 /**
@@ -237,7 +238,8 @@ defineSurface('hotstone', {
 function rockGen(n, o) {
   const base = fbm(n, 5, 6, o.seed + 1);
   const fine = fbm(n, 36, 3, o.seed + 3);
-  const crk = blur(cracks(n, o.seed + 6, { count: o.cracks ?? 8, len: [50, 160], width: 1.2, wiggle: 0.22, kink: 0.05, branch: 0.006 }), n, 1);
+  const crk = blur(cracks(n, o.seed + 6, { count: o.cracks ?? 3, len: [60, 180], width: 1.1, wiggle: 0.2, kink: 0.05, branch: 0.004 }), n, 1);
+  const speck = fbm(n, 96, 2, o.seed + 16); // 石肌の細かい粒
   const lich = fbm(n, 9, 4, o.seed + 9);
   const strata = o.strata ? stretchFbm(n, 2, 7, 5, o.seed + 10, 0.6) : null; // 厚さのそろわない地層の帯
   // 割れた面（ファセット）：大きな塊と小さな面。面ごとに傾き・明るさが違い、境目は浅い溝になる
@@ -259,15 +261,18 @@ function rockGen(n, o) {
     const t1 = (big.dx[i] * Math.cos(a1) + big.dy[i] * Math.sin(a1)) * s1;
     const t2 = small.dx[i] * Math.cos(a2) + small.dy[i] * Math.sin(a2);
     const seam1 = (1 - smoothstep(0.0, 0.06, big.f2[i] - big.f1[i])) * smoothstep(0.35, 0.6, seamSel[i]);
-    const seam2 = (1 - smoothstep(0.0, 0.04, small.f2[i] - small.f1[i])) * 0.5;
     const up = -Math.sin(a1) * s1 * 0.5 - Math.sin(a2) * 0.2; // 上（+v）を向いた面ほど明るい（光の焼き込み）
     const c = crk[i];
     const st = strata ? strata[i] : 0.5;
-    lum[i] = (0.7 + 0.3 * base[i] + 0.18 * (fine[i] - 0.5) + 0.16 * (big.id[i] - 0.5) + 0.06 * (small.id[i] - 0.5) + 0.2 * up + (st - 0.5) * 0.5 * (o.strata || 0)) * (1 - 0.35 * seam1) * (1 - 0.1 * seam2) * (1 - 0.4 * c);
-    mask[i] = clamp01(smoothstep(0.6, 0.78, lich[i]) * (0.55 + 0.45 * fine[i]) * (1 - c) + seam1 * 0.3 * smoothstep(0.45, 0.7, lich[i]));
-    cav[i] = (1 - 0.5 * seam1) * (1 - 0.2 * seam2) * (1 - 0.5 * c) * (0.8 + 0.2 * base[i]);
+    // 面の境目は細い線にしない（ひび割れの網＝乾いた泥に見えるので）：明るさの差と浅いくぼみだけ
+    lum[i] = (0.7 + 0.3 * base[i] + 0.18 * (fine[i] - 0.5) + 0.12 * (speck[i] - 0.5) + 0.16 * (big.id[i] - 0.5) + 0.06 * (small.id[i] - 0.5) + 0.2 * up + (st - 0.5) * 0.5 * (o.strata || 0)) * (1 - 0.12 * seam1) * (1 - 0.35 * c);
+    mask[i] = clamp01(smoothstep(0.56, 0.76, lich[i]) * (0.55 + 0.45 * fine[i]) * (1 - c) + seam1 * 0.3 * smoothstep(0.45, 0.7, lich[i]));
+    cav[i] = (1 - 0.22 * seam1) * (1 - 0.45 * c) * (0.8 + 0.2 * base[i]);
     rough[i] = 1.0 + 0.08 * (fine[i] - 0.5);
-    height[i] = base[i] * 0.25 + t1 * 0.5 + t2 * 0.12 + fine[i] * 0.08 + (st - 0.5) * 0.3 * (o.strata || 0) - seam1 * 0.12 - seam2 * 0.04 - c * 0.14;
+    // 面の傾きは境目で 0 に戻す（高さが境目で段にならない＝細い線が出ない）
+    const soft1 = smoothstep(0.0, 0.14, big.f2[i] - big.f1[i]);
+    const soft2 = smoothstep(0.0, 0.1, small.f2[i] - small.f1[i]);
+    height[i] = base[i] * 0.25 + t1 * 0.5 * soft1 + t2 * 0.06 * soft2 + fine[i] * 0.08 + speck[i] * 0.03 + (st - 0.5) * 0.3 * (o.strata || 0) - seam1 * 0.06 - c * 0.14;
   }
   return { lum: meanOne(lum), mask, cav, rough, height: blur(height, n, 1), normal: o.normal };
 }
@@ -307,7 +312,7 @@ defineSurface('basalt', {
     const cav = new Float32Array(n * n);
     const height = new Float32Array(n * n);
     for (let i = 0; i < n * n; i++) {
-      const h = smoothstep(0.42, 0.64, hot[i]) * (0.45 + 0.55 * hot2[i]);
+      const h = smoothstep(0.5, 0.7, hot[i]) * (0.4 + 0.6 * hot2[i]);
       const nearK = smoothstep(0.015, 0.1, near[i]);
       const dark = clamp01(main[i] + mainB[i] * 0.4 + sub[i] * 0.6);
       const v = vp[i];

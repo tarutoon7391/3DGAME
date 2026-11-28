@@ -1,7 +1,7 @@
 // ワールドの質感の種類（W2 材質担当）その4：地層の岩壁・風化した石・森の小道・火山の床・踏み固めた土
 // 説明は surface.js の defineSurface。scale は「1m あたりの繰り返し回数」
 import { defineSurface } from './surface.js';
-import { fbm, blur, smoothstep, clamp01, rng, stretchFbm, cracks, pits, stamp, sample } from './noise.js';
+import { fbm, worley, blur, smoothstep, clamp01, rng, stretchFbm, cracks, pits, stamp, sample } from './noise.js';
 
 function meanOne(a) {
   let s = 0;
@@ -50,6 +50,11 @@ function cliffGen(n, o) {
   const edgeK = fbm(n, 5, 3, o.seed + 9); // 境目の段のはっきりさ（場所でちがう）
   const jgate = stretchFbm(n, 7, 3, 3, o.seed + 10); // 節理が見える所
   const bump = fbm(n, 16, 3, o.seed + 11);
+  // 割れた面（ファセット）：層の中の石の面が少しずつ違う向きを向く（板や木目に見えないように）
+  const fwx = fbm(n, 4, 3, o.seed + 12);
+  const fwy = fbm(n, 4, 3, o.seed + 13);
+  const fac = worley(n, 9, o.seed + 14, 1, true, fwx, fwy, n * 0.1);
+  const blot = fbm(n, 3, 4, o.seed + 15); // 大きな明暗の斑（風化・しみ）
   const grain = fbm(n, 40, 3, o.seed + 2);
   const surf = fbm(n, 9, 4, o.seed + 3);
   const moss = fbm(n, 6, 4, o.seed + 4);
@@ -92,13 +97,18 @@ function cliffGen(n, o) {
       const ledge = (1 - edgeTop) * 0.25; // 上の縁の明るい面
       const shade = (1 - edgeBot) * 0.45; // 下の縁の影
       const f = frac[i];
-      lum[i] = bandT[b] * (0.8 + 0.24 * surf[i] + 0.12 * (bump[i] - 0.5) + 0.12 * (grain[i] - 0.5)) * (1 + ledge) * (1 - shade) * (1 - 0.5 * joint) * (1 - 0.35 * f) * (1 - drip) * (1 - 0.25 * pit[i]);
+      const fa = fac.id[i] * 6.2832;
+      const tilt = (fac.dx[i] * Math.cos(fa) + fac.dy[i] * Math.sin(fa)) * (0.4 + 0.6 * fac.id[i]);
+      const fup = -Math.sin(fa) * 0.5 * (0.5 + 0.5 * fac.id[i]); // 上を向いた面ほど明るい（光の焼き込み）
+      const soft = smoothstep(0.0, 0.12, fac.f2[i] - fac.f1[i]); // 面の境目ではなだらかに
+      lum[i] = bandT[b] * (0.8 + 0.2 * surf[i] + 0.2 * (bump[i] - 0.5) + 0.22 * (grain[i] - 0.5) + 0.12 * fup * soft + 0.3 * (blot[i] - 0.5)) * (1 + ledge) * (1 - shade) * (1 - 0.5 * joint) * (1 - 0.35 * f) * (1 - drip) * (1 - 0.25 * pit[i]);
       // 苔・地衣：層の上側（棚）と節理にたまる。大きな斑で出る所・出ない所
       const mg = smoothstep(0.42, 0.72, moss[i]);
-      mask[i] = clamp01(mg * (smoothstep(0.65, 0.98, 1 - fromTop) * 0.2 + (1 - smoothstep(0.0, 0.3, fromTop)) * 0.85 + joint * 0.5) + smoothstep(0.7, 0.9, surf[i]) * 0.25);
+      mask[i] = clamp01(mg * (smoothstep(0.65, 0.98, 1 - fromTop) * 0.2 + (1 - smoothstep(0.0, 0.3, fromTop)) * 0.85 + joint * 0.5) + smoothstep(0.62, 0.88, surf[i]) * 0.35 * (0.5 + grain[i]));
+      // 面の境目は線にしない（ひび割れの網に見えるので）。面ごとの明るさと向きの違いだけ
       cav[i] = (1 - 0.55 * (1 - edgeBot)) * (1 - 0.6 * joint) * (1 - 0.4 * f) * (1 - 0.35 * pit[i]);
       rough[i] = 1.02 + 0.06 * (grain[i] - 0.5) - 0.06 * mask[i];
-      height[i] = (0.35 + 0.4 * p) * edgeBot * (0.85 + 0.15 * edgeTop) + 0.12 * surf[i] + 0.1 * bump[i] + 0.05 * grain[i] - 0.18 * joint - 0.1 * f - 0.06 * pit[i];
+      height[i] = (0.35 + 0.4 * p) * edgeBot * (0.85 + 0.15 * edgeTop) + 0.12 * surf[i] + 0.14 * bump[i] + 0.12 * grain[i] + 0.14 * tilt * soft - 0.18 * joint - 0.1 * f - 0.06 * pit[i];
     }
   }
   return { lum: meanOne(lum), mask, cav, rough, height: blur(height, n, 1), normal: o.normal };
@@ -274,7 +284,7 @@ defineSurface('cinder', {
     for (let i = 0; i < n * n; i++) {
       H[i] = base[i] * 0.3 + fine[i] * 0.1;
       L[i] = 0.78 + 0.3 * base[i] + 0.14 * (fine[i] - 0.5);
-      G[i] = smoothstep(0.6, 0.8, glass[i]) * 0.6;
+      G[i] = smoothstep(0.58, 0.8, glass[i]) * 0.9;
     }
     // 砂利（黒くつやのある粒・少し明るい軽石）
     const peb = Math.round(800 * k * k);

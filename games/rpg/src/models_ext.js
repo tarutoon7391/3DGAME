@@ -53,7 +53,7 @@ export function makeExtMonster(color, look = {}) {
   const tk = Math.sqrt(Math.max(0.6, scale) / 2);
   // 地色は鮮やかな色ほど暗く、データの色は模様（マスク）の所の差し色に。溜め・被弾の発光は模様の所に集める
   const tn = tone(color);
-  const bodyMat = bodyMaterial(color, sk.kind, { roughness: sk.rough, metalness: sk.metal ?? 0, flat: !!sk.flat, scale: sk.scale * tk, macro: 0.2, ...tn, accAmt: 0.45, accK: tn.accK * 1.3, texGlow: 1, bFloor: 0.2 });
+  const bodyMat = bodyMaterial(color, sk.kind, { roughness: sk.rough, metalness: sk.metal ?? 0, flat: !!sk.flat, scale: sk.scale * tk, macro: 0.2, ...tn, accAmt: 0.45, accK: tn.accK * 1.3, texGlow: 1, glowPow: 2, emisK: 0.6, bFloor: 0.1 });
   const group = new THREE.Group();
   const root = pivot(group, 0, 0, 0);
   const horn = skinMat(hornColor, 'm_bone', { roughness: 0.45, flat: true, scale: 2.5 });

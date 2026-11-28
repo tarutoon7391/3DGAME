@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { rbox, pleat, cone, cyl, sphere, geo, mat, part } from './models.js';
 import { SurfaceMaterial } from './materials/surface.js';
-import { softCapeGeometry, domeGeometry, softPleatGeometry } from './materials/char_shapes.js';
-import { hairGeometry, ponytailGeometry } from './materials/char_hair.js';
+import { softCapeGeometry, softPleatGeometry } from './materials/char_shapes.js';
+import { hairGeometry, ponytailGeometry, headbandGeometry } from './materials/char_hair.js';
 import { pauldronGeometry, sleeveGeometry, cuffGeometry, wizardHatGeometry, bandGeometry } from './materials/char_gear.js';
 import { isHigh } from './quality.js';
 
@@ -20,8 +20,6 @@ export const metal = (c) => mat(c, { metalness: 0.65, roughness: 0.46, surface: 
 export const glow = (c) => mat(c, { emissive: c, emissiveIntensity: 0.8 });
 /** 質感を決めた材質（c が材質ならそのまま） */
 export const surf = (c, kind, extra = null) => (typeof c === 'number' ? mat(c, { surface: { kind }, ...(extra || {}) }) : c);
-/** なめらかな陰影の材質（丸い髪・ローブなど、頂点の法線がなめらかな形に。面ごとの法線の形には効かない） */
-export const soft = (c, kind) => (typeof c === 'number' ? mat(c, { flatShading: false, surface: { kind } }) : c);
 
 const _col = new THREE.Color();
 /** 色を暗く・明るくする（k 倍。材質が来たらそのまま返す） */
@@ -148,74 +146,33 @@ export function kit(h) {
       k.b(0.13, 0.03, 0.025, m, -0.12, y, 0.258, R, 0, 0, 0.12);
       k.b(0.13, 0.03, 0.025, m, 0.12, y, 0.258, R, 0, 0, -0.12);
     },
-    /** 毛の房（high のとき）：下へ細くなる板。x・y・z は付け根の中心、len は長さ */
-    lock(m, x, y, z, w = 0.12, len = 0.2, rx = 0, rz = 0, d = 0.06) {
-      if (!hi) return null;
-      return k.bx(w, len, d, m, x, y - len / 2, z, R, { r: 0.02, top: [1, 1], bot: [0.5, 0.7], rx, rz });
-    },
-    /**
-     * 髪のふくらみ（high）：頭を包む楕円の丸屋根。後ろへ傾けて、前の生え際は高く・えり足は低くする（なめらかな陰影）
-     * 戻り値の dome は房を生やす位置の計算（tuftAt）に使う
-     */
-    hairCap(c, { rx = 0.33, ry = 0.25, rz = 0.33, y = 1.99, z = -0.03, tilt = -0.3 } = {}) {
-      const o = part(geo(`hcap${rx}_${ry}_${rz}`, () => domeGeometry(rx, ry, rz, 0.55, 16, 8)), soft(c, 'hair'), 0, y, z, R);
-      o.rotation.x = tilt;
-      return { mesh: o, rx, ry, rz, y, z, tilt };
-    },
-    /**
-     * 丸屋根（hairCap の戻り値）の表面から、外へ向かって毛の房（円すい）を生やす（high）
-     * th：てっぺんからの角度、ph：まわりの角度（0＝正面、π＝後ろ）、len・r：房の長さと太さ、sweep：後ろ下へなびく量
-     */
-    tuftAt(dome, m, th, ph, len = 0.22, r = 0.09, sweep = 0.5, seg = 5) {
-      const d = new THREE.Vector3(Math.sin(th) * Math.sin(ph), Math.cos(th), Math.sin(th) * Math.cos(ph));
-      const p = new THREE.Vector3(dome.rx * d.x, dome.ry * d.y, dome.rz * d.z);
-      const nrm = new THREE.Vector3(d.x / dome.rx, d.y / dome.ry, d.z / dome.rz).normalize();
-      const rot = new THREE.Euler(dome.tilt, 0, 0);
-      p.applyEuler(rot);
-      nrm.applyEuler(rot);
-      const dir = nrm.clone().add(new THREE.Vector3(0, -0.35, -1).normalize().multiplyScalar(sweep)).normalize();
-      const o = part(cone(r, len, seg), M(m), 0, 0, 0, R);
-      o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-      o.position.set(p.x, p.y + dome.y, p.z + dome.z).addScaledVector(dir, len * 0.5 - r * 0.6);
-      return o;
-    },
     /**
      * style：short（短髪）, long（肩まで）, messy（ボサボサ）, spiky（逆立つ）, tied（後ろで束ねる）, bob（おかっぱ）
-     * 画質 high は丸い髪のふくらみ（hairCap）に毛の房を重ねる（hairHi）。low は今までの箱
+     * 画質 high は頭に沿って流れる毛の房（hairHi）。low は今までの箱
      */
     hair(c, style = 'short') {
       if (hi) return k.hairHi(c, style);
       const m = surf(c, 'hair');
-      const dark = surf(shade(c, 0.78), 'hair');
       if (style !== 'spiky') k.b(0.56, 0.14, 0.56, m, 0, 2.13, -0.02);
       if (style === 'short' || style === 'tied') {
         k.b(0.56, 0.32, 0.12, m, 0, 1.96, -0.24);
         k.b(0.56, 0.08, 0.1, m, 0, 2.06, 0.23); // 前髪
-        // えり足と前髪の房（high）
-        if (style === 'short') for (const [x, rz] of [[-0.17, 0.15], [0, 0], [0.17, -0.15]]) k.lock(dark, x, 1.82, -0.27, 0.15, 0.14, 0.15, rz);
-        for (const [x, rz] of [[-0.15, 0.2], [0.02, -0.05], [0.17, -0.25]]) k.lock(m, x, 2.06, 0.27, 0.13, 0.1, -0.2, rz, 0.05);
       }
       if (style === 'tied') {
         k.b(0.14, 0.12, 0.14, m, 0, 1.98, -0.34);
-        if (hi) k.bx(0.13, 0.46, 0.11, dark, 0, 1.72, -0.37, R, { r: 0.03, top: [1, 1], bot: [0.45, 0.55], rx: 0.15 });
-        else k.b(0.11, 0.42, 0.1, m, 0, 1.72, -0.36, R, 0.15);
-        if (hi) k.tor(0.065, 0.02, 0x7a3b22, 0, 1.94, -0.35, R, Math.PI / 2 + 0.15); // 結い紐
+        k.b(0.11, 0.42, 0.1, m, 0, 1.72, -0.36, R, 0.15);
       }
       if (style === 'bob') {
         k.b(0.58, 0.42, 0.14, m, 0, 1.9, -0.23);
         k.b(0.07, 0.4, 0.46, m, -0.285, 1.91, -0.02);
         k.b(0.07, 0.4, 0.46, m, 0.285, 1.91, -0.02);
         k.b(0.56, 0.1, 0.1, m, 0, 2.05, 0.23);
-        for (const x of [-0.2, -0.07, 0.07, 0.2]) k.lock(dark, x, 1.72, -0.29, 0.13, 0.09, 0.3, 0, 0.05); // 毛先の内巻き
       }
       if (style === 'long') {
         k.b(0.58, 0.72, 0.14, m, 0, 1.76, -0.23);
         k.b(0.07, 0.5, 0.4, m, -0.285, 1.86, -0.05);
         k.b(0.07, 0.5, 0.4, m, 0.285, 1.86, -0.05);
         k.b(0.56, 0.1, 0.1, m, 0, 2.05, 0.23);
-        // 背中に流れる毛束（high）
-        for (const [x, len, rz] of [[-0.19, 0.5, 0.06], [-0.06, 0.58, 0.02], [0.07, 0.55, -0.02], [0.2, 0.46, -0.07]]) k.lock(dark, x, 1.5, -0.3, 0.15, len * 0.45, 0.08, rz, 0.06);
-        for (const [x, rz] of [[-0.15, 0.2], [0.02, -0.05], [0.17, -0.25]]) k.lock(m, x, 2.06, 0.27, 0.13, 0.12, -0.2, rz, 0.05);
       }
       if (style === 'messy' || style === 'spiky') {
         if (style === 'messy') k.b(0.58, 0.36, 0.14, m, 0, 1.95, -0.23);
@@ -225,9 +182,7 @@ export function kit(h) {
           k.cn(0.1, up, m, x, 2.2 + up * 0.3, z, R, rx, 0, rz, 4);
         }
         k.b(0.56, 0.1, 0.08, m, 0, 2.05, 0.24); // 前髪
-        if (style === 'messy') for (const [x, rz] of [[-0.2, 0.3], [0, 0], [0.19, -0.3]]) k.lock(dark, x, 1.8, -0.28, 0.14, 0.16, 0.2, rz);
       }
-      k.brows(c);
     },
     /**
      * 髪（画質 high）：頭を包む髪の地と、頭に沿って流れる平たい毛の房（根元が暗く毛先が明るい）を1つの形にまとめたもの（materials/char_hair.js）
@@ -420,6 +375,18 @@ export function kit(h) {
     /** はちまき（tails：後ろの結び目の垂れ） */
     headband(c, tails = true) {
       const m = surf(c, 'cloth');
+      if (hi) {
+        // 髪の外側とおでこを通る輪（髪の房に埋もれないように）と、後ろの結び目・垂れ
+        const HB = geo('hband2', () => headbandGeometry(2.0));
+        part(HB.g, smooth(m), 0, 0, 0, R);
+        if (tails) {
+          const z = HB.back - 0.015;
+          k.bx(0.09, 0.08, 0.06, m, 0, 2.0, z, R, { r: 0.02 });
+          k.bx(0.07, 0.24, 0.03, m, 0.06, 1.88, z - 0.01, R, { r: 0.01, rx: 0.3, rz: 0.2 });
+          k.bx(0.07, 0.2, 0.03, m, -0.06, 1.9, z - 0.01, R, { r: 0.01, rx: 0.3, rz: -0.25 });
+        }
+        return;
+      }
       k.b(0.54, 0.08, 0.54, m, 0, 2.0, 0);
       if (tails) {
         if (hi) k.b(0.08, 0.07, 0.05, m, 0, 2.0, -0.29); // 結び目

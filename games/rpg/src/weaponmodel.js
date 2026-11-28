@@ -88,8 +88,11 @@ function lookFor(c, variant) {
   const metal = Math.max(0.7, base.metal);
   const rough = base.kind === 'gsteel' ? base.rough : 0.34;
   if (variant === 'edge') return { kind: 'gsteel', metal: Math.min(1, metal + 0.12), rough: rough * 0.45, lighten: 0.3 };
-  // 刃文：刃の側の白く曇った帯（磨きの粒で光を散らすので、金属感を下げて明るく粗く）
-  if (variant === 'hamon') return { kind: 'gsteel', metal: 0.3, rough: 0.5, lighten: 0.75, tint: 0xf0f3f5, tintAmt: 0.4 };
+  // 刀の地肌：平らな面より暗い青みの鋼
+  if (variant === 'ji') return { kind: 'gsteel', metal, rough: rough * 1.3, darken: 0.5, tint: 0x46505a, tintAmt: 0.35 };
+  // 刃文：刃の側の白く光る帯
+  // （磨きの粒で光を散らすので、映り込みに頼らず明るく見えるよう金属感を下げる。地肌が暗いので白い帯が浮き出る）
+  if (variant === 'hamon') return { kind: 'gsteel', metal: 0.25, rough: 0.42, lighten: 0.9, tint: 0xf6f8fa, tintAmt: 0.5 };
   if (variant === 'fuller') return { kind: 'gsteel', metal, rough: Math.min(0.75, rough * 1.9), darken: 0.58, tint: 0x4a4038, tintAmt: 0.35 }; // 樋：くすんだ溝（汚れがたまる）
   // 平らな面：鋼の反射率（明るさ 0.7 くらい）より暗くしすぎない（環境マップの映り込みで明るさが決まる）
   return { kind: 'gsteel', metal, rough: rough * 1.2, darken: 0.72, tint: 0x6f7a84, tintAmt: 0.25 };
@@ -210,7 +213,7 @@ function layout(id, spec) {
     const g = geo(kind, args, scl);
     if ((kind === 't' || kind === 's') && typeof c === 'string' && ANISO.has(c)) put(c, 'iso', g, pos, rot);
     else if (g.core) {
-      put(c, 'blade', g.core, pos, rot);
+      put(c, g.hamon ? 'ji' : 'blade', g.core, pos, rot); // 刀（刃文のある片刃）の地肌は少し暗い鋼（刃文の白い帯が浮き出る）
       put(c, 'edge', g.edge, pos, rot);
       if (g.fuller) put(c, isHigh() ? 'fuller' : 'blade', g.fuller, pos, rot); // 画質 low は樋も平らな面と同じ材質（描く回数を増やさない）
       if (g.hamon) put(c, isHigh() ? 'hamon' : 'edge', g.hamon, pos, rot); // 刃文（low は刃の縁と同じ材質）

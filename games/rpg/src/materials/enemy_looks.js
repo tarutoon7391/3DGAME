@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mat, part, rbox, box, sphere, cone, cyl, geo, humanoid } from '../models.js';
 import { isHigh } from '../quality.js';
 import { domeGeometry } from './char_shapes.js';
+import { wizardHatGeometry, bandGeometry, sleeveGeometry, cuffGeometry } from './char_gear.js';
 
 /** 雑魚ごとの体の材質（ownMat の extra）。色は data/enemies.js の color */
 export const ENEMY_LOOK = {
@@ -14,7 +15,10 @@ export const ENEMY_LOOK = {
   golem: { surface: { kind: 'stone', top: [0x5f7f3c, 0.55] } }, // 上を向いた面に苔
   goblin: { surface: { kind: 'skin', tint: 0x4f6b2a, tintAmt: 0.35 } },
   skeleton: { surface: { kind: 'bone', tint: 0xb8a074, tintAmt: 0.45 }, roughness: 0.6 },
-  mage: { surface: { kind: 'drape' } },
+  // 画質 high は帽子・袖がなめらかな形（箱の部品は面ごとの法線なので角は残る）。low は今までどおり面ごとの陰影
+  get mage() {
+    return { surface: { kind: 'drape' }, flatShading: !isHigh() };
+  },
 };
 
 function pivot(parent, x, y, z) {
@@ -277,15 +281,22 @@ export function mage(bm) {
     part(cone(0.42, 0.8, 6), bm, 0, 2.42, 0, h.root); // とんがり帽子
     part(cyl(0.5, 0.5, 0.06, 8), bm, 0, 2.06, 0, h.root);
   } else {
-    // 垂れたつば・後ろへ折れた先の帽子、高いえり、広がった袖
-    part(cyl(0.34, 0.52, 0.07, 14), bm, 0, 2.06, 0, h.root);
-    const t = part(cyl(0.13, 0.36, 0.62, 10), bm, 0, 2.38, -0.03, h.root);
-    t.rotation.x = -0.18;
-    const tip = part(cone(0.13, 0.42, 10), bm, 0, 0.465, -0.143, t);
-    tip.rotation.x = -0.75;
-    part(cyl(0.37, 0.38, 0.07, 12), mat(0x2a1b3d, { surface: { kind: 'cloth' } }), 0, 2.12, 0, h.root); // 帽子の帯
+    // 先が後ろへ折れて垂れる帽子と波打つつば（主人公の魔法使いと同じ形）、高いえり、口が広がって後ろへ垂れる袖。
+    // 帽子と袖も体の材質（被弾の光がのる）
+    const band = mat(0x2a1b3d, { flatShading: false, surface: { kind: 'cloth' } });
+    const G = geo('what2', () => wizardHatGeometry());
+    const hat = new THREE.Group();
+    hat.position.set(0, 2.08, -0.01);
+    hat.rotation.x = -0.06;
+    h.root.add(hat);
+    part(G.crown, bm, 0, 0, 0, hat);
+    part(G.brim, bm, 0, 0, 0, hat);
+    part(geo('what2_band', () => bandGeometry()), band, 0, 0.012, 0, hat); // 帽子の帯
     part(rbox(0.6, 0.18, 0.5, 0.05, [1.1, 1.1], [0.9, 0.9]), bm, 0, 1.62, -0.02, h.root); // 高いえり
-    for (const a of [h.armL, h.armR]) part(rbox(0.32, 0.22, 0.34, 0.05, [0.8, 0.8], [1.05, 1.05]), bm, 0, -0.52, 0, a);
+    for (const a of [h.armL, h.armR]) {
+      part(geo('slv2_0.56_true', () => sleeveGeometry(0.56, true)), bm, 0, 0, 0, a);
+      part(geo('cuff2_0.56_true', () => cuffGeometry(0.56, true)), band, 0, 0, 0, a);
+    }
     part(rbox(0.72, 0.07, 0.46, 0.02), mat(0x2a1b3d, { surface: { kind: 'leather' } }), 0, 0.98, 0, h.root); // 帯
   }
   const staffM = hi ? wood(0x4e342e) : mat(0x4e342e);

@@ -30,14 +30,14 @@ export function scaleHex(a, k) {
 export function fiery(hex) {
   _c.setHex(hex);
   const hsl = {};
-  _c.getHSL(hsl);
+  _c.getHSL(hsl, THREE.SRGBColorSpace); // 見た目の明るさ・彩度（リニアの値で測ると暗い色の判定がずれる）
   return hsl.s > 0.6 && (hsl.h < 0.12 || hsl.h > 0.97) && hsl.l > 0.25;
 }
 /** 色の明るさ（sRGB の HSL の l） */
 export function lightness(hex) {
   _c.setHex(hex);
   const hsl = {};
-  _c.getHSL(hsl);
+  _c.getHSL(hsl, THREE.SRGBColorSpace); // 見た目の明るさ・彩度（リニアの値で測ると暗い色の判定がずれる）
   return hsl.l;
 }
 
@@ -45,7 +45,7 @@ export function lightness(hex) {
 export function vividOf(hex) {
   _c.setHex(hex);
   const hsl = {};
-  _c.getHSL(hsl);
+  _c.getHSL(hsl, THREE.SRGBColorSpace); // 見た目の明るさ・彩度（リニアの値で測ると暗い色の判定がずれる）
   const t = Math.min(1, Math.max(0, (hsl.l - 0.25) / 0.3));
   return hsl.s * t * t * (3 - 2 * t);
 }
@@ -71,7 +71,7 @@ function shared(key, make) {
 }
 
 /** surface の指定（undefined の項目は入れない：既定値を消さないように） */
-const SURF_KEYS = ['scale', 'normal', 'rough', 'cav', 'lum', 'macro', 'macroScale', 'baseK', 'baseSat', 'accAmt', 'accMacro', 'accK', 'texGlow', 'glowPow', 'emisK', 'bFloor', 'selfGlow', 'vpack'];
+const SURF_KEYS = ['scale', 'normal', 'rough', 'cav', 'lum', 'macro', 'macroScale', 'baseK', 'baseSat', 'accAmt', 'accMacro', 'accK', 'texGlow', 'glowPow', 'emisK', 'bFloor', 'selfGlow', 'trans', 'vpack'];
 function surf(kind, o) {
   const s = { kind, space: 'object' };
   for (const k of SURF_KEYS) if (o[k] !== undefined) s[k] = o[k];
@@ -125,15 +125,26 @@ const EMIS = /* glsl */ `
     }
   }
 #endif
+// 透ける膜（翼）：向こう側から日が当たると、膜の色で明るく透ける（薄い所＝頂点色 B ほど強く）。uBoss2.z＝透ける強さ
+#if defined( SURF ) && defined( BOSS_TRANS ) && NUM_DIR_LIGHTS > 0
+  {
+    vec3 bTr = vec3( 0.0 );
+    for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
+      float bT = max( 0.0, - dot( normal, directionalLights[ i ].direction ) );
+      bTr += directionalLights[ i ].color * ( bT * bT );
+    }
+    totalEmissiveRadiance += diffuseColor.rgb * bTr * ( uBoss2.z * ( 0.3 + 0.7 * bVGlow ) );
+  }
+#endif
 `;
 
 /**
  * ボスの材質のクラス：SurfaceMaterial に「地色と差し色の塗り分け」「発光をマスクの所に集める」「頂点色の詰め方」を足したもの。
- * 設定は surface の中（baseK・baseSat・accAmt・accMacro・accK・texGlow・glowPow・emisK・bFloor・selfGlow・vpack）なので clone・copy で写る
+ * 設定は surface の中（baseK・baseSat・accAmt・accMacro・accK・texGlow・glowPow・emisK・bFloor・selfGlow・trans・vpack）なので clone・copy で写る
  *   baseK：地色の明るさ（データの色への倍率）、baseSat：地色の彩度（1＝そのまま、0＝灰色）
  *   accAmt：質感のマスクの所を差し色にする量、accMacro：大きな斑を差し色にする量（high）、accK：差し色の明るさ（データの色への倍率）
  *   texGlow：質感のマスクの所を光らせる量、glowPow：マスクのとがり（大きいほど細い所だけ光る）、emisK：発光全体の強さ
- *   bFloor：マスクの外に残す発光（0〜1）、selfGlow：自分で光る強さ（溶岩の割れ目）
+ *   bFloor：マスクの外に残す発光（0〜1）、selfGlow：自分で光る強さ（溶岩の割れ目）、trans：向こうからの日が透ける強さ（翼の膜）
  *   vpack：頂点色を R＝明るさ・G＝差し色・B＝光る所 として読む
  */
 export class BossMaterial extends SurfaceMaterial {
@@ -143,10 +154,15 @@ export class BossMaterial extends SurfaceMaterial {
     if (s && this.surfUniforms) {
       this.surfUniforms.uBoss = { value: new THREE.Vector4(s.baseK ?? 1, s.baseSat ?? 1, s.bFloor ?? 0.35, s.selfGlow ?? 0) };
       this.surfUniforms.uBossAcc = { value: new THREE.Vector4(s.accAmt ?? 0, s.accMacro ?? 0, s.accK ?? 1, s.texGlow ?? 1) };
-      this.surfUniforms.uBoss2 = { value: new THREE.Vector4(s.emisK ?? 1, s.glowPow ?? 1, 0, 0) };
+      this.surfUniforms.uBoss2 = { value: new THREE.Vector4(s.emisK ?? 1, s.glowPow ?? 1, s.trans ?? 0, 0) };
       if (s.vpack) this.defines.BOSS_VPACK = '';
       else delete this.defines.BOSS_VPACK;
-    } else if (this.defines) delete this.defines.BOSS_VPACK;
+      if (s.trans > 0) this.defines.BOSS_TRANS = '';
+      else delete this.defines.BOSS_TRANS;
+    } else if (this.defines) {
+      delete this.defines.BOSS_VPACK;
+      delete this.defines.BOSS_TRANS;
+    }
     return this;
   }
 
@@ -203,9 +219,9 @@ export function eyeMat(color, k = 1.8) {
   return shared(`eye|${color}|${k}`, () => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k, roughness: 0.25 }));
 }
 
-/** 口の中（暗い肉の色） */
+/** 口の中（暗い肉の色。つやは控えめ：明るい空を映して白く光らないように） */
 export function mouthMat(color = 0x3a0c0c) {
-  return shared(`mouth|${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.45 }));
+  return shared(`mouth|${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.9 }));
 }
 
 /** 透ける光る殻（円盤の窓など） */

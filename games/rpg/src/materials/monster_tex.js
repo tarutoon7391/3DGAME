@@ -194,11 +194,11 @@ defineSurface('m_ember', {
   defaults: { space: 'object', scale: 1.1, normal: 1, rough: 1 },
   gen(n) {
     const f = furClumps(n, 391, { C: 9, R: 10, len: 2.7, wid: 0.58, bend: 0.5, strands: 4.5 });
-    const ck = blur(cracks(n, 392, { count: 7, len: [90, 220], width: 1.7, wiggle: 0.2, kink: 0.05, branch: 0.025 }), n, 1);
+    const ck = blur(cracks(n, 392, { count: 5, len: [100, 220], width: 1.35, wiggle: 0.2, kink: 0.05, branch: 0.02 }), n, 1);
     const glow = fbm(n, 3, 3, 393);
     const mask = new Float32Array(n * n);
     for (let i = 0; i < n * n; i++) {
-      const c = smoothstep(0.18, 0.75, ck[i]) * (0.55 + 0.45 * smoothstep(0.3, 0.6, glow[i]));
+      const c = smoothstep(0.25, 0.8, ck[i]) * (0.5 + 0.5 * smoothstep(0.3, 0.6, glow[i]));
       mask[i] = c;
       f.height[i] = f.height[i] * (1 - 0.8 * c) - 0.15 * c;
       f.cav[i] = Math.min(f.cav[i], 1 - 0.35 * smoothstep(0.0, 0.3, ck[i]) * (1 - c));

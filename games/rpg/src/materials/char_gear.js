@@ -147,6 +147,19 @@ export function wizardHatGeometry() {
   return { crown, brim };
 }
 
+/** 輪に並べた鋲（兜の帯など）：半径 r・高さ y に n 個（skipFront：正面の1つをあける）。鋲の大きさ s */
+export function rivetRingGeometry(r, y, n = 12, s = 0.012, skipFront = false) {
+  const list = [];
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * Math.PI * 2;
+    if (skipFront && Math.cos(a) > 0.97) continue;
+    const nrm = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+    const p = nrm.clone().multiplyScalar(r).setY(y);
+    list.push({ g: rivet(), m: new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), nrm), new THREE.Vector3(s, s * 0.65, s)) });
+  }
+  return mergeGeos(list);
+}
+
 /** 筒に巻く帯（帽子の帯など）：上の半径 rt・下の半径 rb・高さ h、原点は帯の下端の中心 */
 export function bandGeometry(rt = 0.262, rb = 0.276, h = 0.085) {
   const P = (u, v, o) => {

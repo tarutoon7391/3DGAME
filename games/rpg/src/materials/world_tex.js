@@ -191,9 +191,10 @@ function foliageGen(n, o) {
       const e = smoothstep(0.1, 0.92, H[i]); // 外側ほど 1
       const up = (sb[((y + 4) % n) * n + x] - sb[((y - 4 + n) % n) * n + x]) * 5.5;
       const light = Math.max(0.5, Math.min(1.35, 0.92 + up));
-      lum[i] = L[i] * (0.26 + 0.9 * e) * light * (0.88 + 0.24 * tone[i]);
+      const deep = o.deep ?? 0.26; // 奥の暗さの下限（大きいほど細かい葉の明暗がおだやか）
+      lum[i] = L[i] * (deep + (1.16 - deep) * e) * light * (0.88 + 0.24 * tone[i]);
       mask[i] = clamp01(M[i] * (0.3 + 0.9 * e) * (0.6 + 0.4 * clamp01(up + 0.5)) + 0.3 * smoothstep(0.62, 0.9, tone[i]) * e);
-      cav[i] = 0.2 + 0.8 * smoothstep(0.05, 0.75, H[i]);
+      cav[i] = deep * 0.75 + (1 - deep * 0.75) * smoothstep(0.05, 0.75, H[i]);
       rough[i] = 0.84 + 0.28 * (1 - e);
     }
   }
@@ -204,7 +205,7 @@ function foliageGen(n, o) {
 defineSurface('hedge', {
   size: 512,
   defaults: { scale: 0.26, normal: 1.0, macro: 0.6, macroScale: 0.22 },
-  gen: (n) => foliageGen(n, { seed: 400, leaf: 4.6, big: 3, mid: 8, density: 2.6, young: 0.3, normal: 3.0 }),
+  gen: (n) => foliageGen(n, { seed: 400, leaf: 4.6, big: 3, mid: 8, density: 2.6, young: 0.3, deep: 0.42, normal: 3.0 }),
 });
 
 // ---------------- 木の葉（遠くの木・茂み・シダ）：葉が大きめで房がはっきりした茂み ----------------

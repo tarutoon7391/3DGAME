@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { metal, glow, surf } from './costume_kit.js';
 import { mat, geo, part } from './models.js';
 import { customHairGeometry, hairRing } from './materials/char_hair.js';
-import { cuffGeometry } from './materials/char_gear.js';
+import { cuffGeometry, rivetRingGeometry } from './materials/char_gear.js';
 
 const BROWN = 0x5a3a1a;
 const LEATHER = 0x6b4423;
@@ -51,6 +51,7 @@ function lancerHi(k) {
   k.cy(0.31, 0.31, 0.3, iron, 0, 2.03, 0, R, 0, 0, 0, 12);
   k.cn(0.31, 0.22, iron, 0, 2.29, 0, R, 0, 0, 0, 12);
   k.cy(0.325, 0.325, 0.05, ironDark, 0, 1.9, 0, R, 0, 0, 0, 12); // つばの帯
+  part(geo('lancer_rivets', () => rivetRingGeometry(0.32, 1.9, 14, 0.014, true)), iron, 0, 0, 0, R); // 帯の鋲
   for (let i = 0; i < 4; i++) k.b(0.025, 0.28, 0.02, ironDark, Math.sin((i / 4) * Math.PI * 2 + 0.785) * 0.318, 2.04, Math.cos((i / 4) * Math.PI * 2 + 0.785) * 0.318, R, 0, (i / 4) * Math.PI * 2 + 0.785); // 鉢の継ぎ目
   k.b(0.06, 0.22, 0.04, iron, 0, 1.84, 0.31); // 鼻当て
   k.cy(0.03, 0.04, 0.08, ironDark, 0, 2.42, 0);

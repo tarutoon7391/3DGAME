@@ -15,15 +15,13 @@ const SKIN = 0xf1c27d;
  */
 function knightHi(k) {
   const R = k.R;
-  // 板金：暗い鋼（紫の城の光でもラベンダー色のプラスチックに見えないよう、地色は暗く少し暖かい灰色・金属感は高め）。
-  // くすみの汚れ（マスクの所に茶色）を足す。光は真鍮の縁と板のふちに細く出る
-  // 地色は少し暖かい灰色（金属は映り込みに地色が掛かるので、紫・青の空や光を映しても灰色に寄る）
-  const steel = (c, flat = true) => mat(c, { metalness: 0.75, roughness: 0.44, flatShading: flat, surface: { kind: 'metal', tint: 0x4a3c30, tintAmt: 0.28 } });
-  const plate = steel(0x8c8a86);
-  const dark = steel(0x5a5855);
-  const plateS = steel(0x8c8a86, false);
-  // 肩当ては真上のランタンの照り返しが丸く白く出ないよう、少し粗く
-  const plateR = mat(0x8c8a86, { metalness: 0.75, roughness: 0.58, flatShading: false, surface: { kind: 'metal', tint: 0x4a3c30, tintAmt: 0.28 } }); // なめらかな陰影（兜・肩当て）
+  // 板金：暗い鋼。地色は暗く、少し暖かい灰色（金属は映り込みに地色が掛かるので、紫の城の光や青い空を映しても
+  // ラベンダー色のプラスチックに見えず灰色に寄る）。くすみの汚れ（マスクの所に茶色）を足す。光は真鍮の縁と板のふちに細く出る
+  const steel = (c, flat = true, rough = 0.44) => mat(c, { metalness: 0.78, roughness: rough, flatShading: flat, surface: { kind: 'metal', tint: 0x4a3c30, tintAmt: 0.28 } });
+  const plate = steel(0x7d7a75);
+  const dark = steel(0x52504c);
+  const plateS = steel(0x7d7a75, false); // なめらかな陰影（兜）
+  const plateR = steel(0x7d7a75, false, 0.58); // 肩当て：真上のランタンの照り返しが丸く白く出ないよう、少し粗く
   const trim = mat(0xa8863e, { metalness: 0.85, roughness: 0.4, flatShading: false, surface: { kind: 'metal' } }); // 真鍮の縁
   const black = 0x15161a;
   // ---- 兜 ----
@@ -59,7 +57,7 @@ function knightHi(k) {
   k.gloves(plate, 0.34);
   // ---- すね当て・ひざ当て・鉄靴 ----
   k.shins(plate, -0.1, -0.7);
-  for (const l of k.legs) k.b(0.3, 0.03, 0.33, trim, 0, -0.7, 0.01, l);
+  for (const l of k.legs) for (const y of [-0.7, -0.12]) k.b(0.3, 0.03, 0.33, trim, 0, y, 0.01, l); // すね当ての上下の真鍮の縁
   k.boots(dark, 0.16);
 }
 

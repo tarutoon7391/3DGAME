@@ -2,8 +2,9 @@
 // COSTUMES[職業id] = { body: 服の色（体と腕。被弾の赤い光る色はこの材質に乗る）, cape: マントの色（省くとなし）, pants, skin, build(h) }
 // 中身は costumes_*.js の make(k, h)（k は costume_kit.js の道具）。髪とはちまきは衣装側で描くので、標準のものは付けない
 import * as THREE from 'three';
-import { box, cone, mat, part, pleat } from './models.js';
-import { kit, metal, surf } from './costume_kit.js';
+import { box, cone, mat, part, pleat, geo } from './models.js';
+import { kit, metal, surf, smooth } from './costume_kit.js';
+import { headbandGeometry } from './materials/char_hair.js';
 import { COSTUMES_A } from './costumes_a.js';
 import { COSTUMES_B } from './costumes_b.js';
 import { COSTUMES_C } from './costumes_c.js';
@@ -23,8 +24,8 @@ function swordsmanHi(k, h) {
   const leather = surf(0x6b4423, 'leather');
   // ---- 髪（頭に沿って後ろへなでつけた金髪の房。根元は濃い金、毛先は明るい。額の石は前髪の分け目から見せる） ----
   k.hairHi(0xe9c25a, 'hero'); // 眉も付く
-  k.b(0.5, 0.045, 0.05, gold, 0, 2.0, 0.258); // 金のサークレット
-  k.b(0.08, 0.08, 0.02, metal(0x4fc3f7), 0, 2.0, 0.288); // 額の石
+  part(geo('hband2_circlet', () => headbandGeometry(2.0, 0.042)).g, smooth(gold), 0, 0, 0, R); // 金のサークレット（髪の上を回る）
+  k.bx(0.085, 0.085, 0.03, metal(0x4fc3f7), 0, 2.0, 0.272, R, { r: 0.015 }); // 額の石
   // ---- 胴：鉛の胸当て（金の縁）・えり・ベルト・ひだのある上着のすそ ----
   k.bx(0.74, 0.42, 0.47, lead, 0, 1.38, 0, R, { top: [1.02, 1.02], bot: [0.94, 0.95] });
   k.b(0.5, 0.05, 0.025, leadDark, 0, 1.3, 0.243); // 胸当ての段

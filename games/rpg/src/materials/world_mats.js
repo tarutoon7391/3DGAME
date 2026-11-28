@@ -15,6 +15,7 @@ import './world_tex.js';
 import './world_tex_b.js';
 import './world_tex_c.js';
 import './world_tex_d.js';
+import './world_tex_e.js';
 import './char_tex.js';
 
 // ---------------- 質感の部品 ----------------
@@ -41,14 +42,14 @@ const S = {
   door: { kind: 'planks', space: 'object', tint: 0x2c2c30, tintAmt: 0.9, mat: { metalness: 0, roughness: 0.82 } },
   timber: { kind: 'timber', tint: 0x3a3a2a, tintAmt: 0.3 },
   boards: { kind: 'boards' },
-  carpet: { kind: 'carpet', tint: 0x8a6a36, tintAmt: 0.62, mat: { roughness: 1 } },
+  carpet: { kind: 'carpet', tint: 0x7a5c30, tintAmt: 0.55, mat: { roughness: 1 } },
   banner: { kind: 'cloth', space: 'world', scale: 2.5, tint: 0xc0973f, tintAmt: 0.3, mat: { roughness: 0.95 } },
   metal: { kind: 'metal', space: 'world', scale: 1.5 },
   // 花（白い玉の花・床の小さな花）：真っ白にしない。上が明るく下が暗い
-  flower: { kind: 'stone', scale: 3, normal: 0.3, upAO: 0.5, color: 0xb0a898, mat: { roughness: 0.85 } },
+  flower: { kind: 'stone', scale: 3, normal: 0.3, upAO: 0.6, color: 0xa0988a, mat: { roughness: 0.9 } },
   // 発光：光るのは大きな割れ目の熱い区間だけ。上を向いた面（見下ろし）と高い所は弱く
   lava: { kind: 'lava', flow: [0.0, -0.035], mat: { emissiveIntensity: 2.4, roughness: 0.6 } },
-  basaltHot: { kind: 'basalt', emis: true, emisFloor: 0, emisMacro: 0.85, emisUp: 0.25, emisHigh: [0.35, 2.5, 9], mat: { emissive: 0xff4a12, emissiveIntensity: 1.9 } },
+  basaltHot: { kind: 'basalt', emis: true, emisFloor: 0, emisMacro: 0.85, emisUp: 0.15, emisHigh: [0, 0.5, 3.4], mat: { emissive: 0xff4a12, emissiveIntensity: 2.4 } },
 };
 
 /** 色を少しだけ変えた部品（エリアごとの土汚れ・苔の色など） */
@@ -61,7 +62,7 @@ const HEDGE = { kind: 'hedge', tint: 0x94b44a, tintAmt: 0.5, tri: true, smooth: 
  * 高台（屋外の入口通路の両脇の岩盤）の岩：横の面は地層の岩壁、上の面（高さ wallH）は地面と同じ質感で覆う。
  * その上にのる岩は高さが違うので覆われず、岩のまま（地面のこぶに見えないように）
  */
-const plateau = (rock, coverKind, coverScale) => (c, o, a) => ({ ...rock, cover: { kind: coverKind, color: a.ground, scale: coverScale, y: a.wallH, band: 0.5, amount: 0.95 } });
+const plateau = (rock, coverKind, coverScale, color = null) => (c, o, a) => ({ ...rock, cover: { kind: coverKind, color: color ?? a.ground, scale: coverScale, y: a.wallH, band: 0.5, amount: 0.95 } });
 
 /**
  * エリア × role → 質感。'*' はどのエリアにも効く既定。null は「質感なし（普通の材質）」。
@@ -82,14 +83,14 @@ const LOOK = {
     door: S.door,
     torchPost: S.timber,
     gateStone: S.ashlar,
-    gatePost: (c) => (isWoody(c) ? S.timber : v(S.stone, { smooth: true })),
+    gatePost: (c) => (isWoody(c) ? S.timber : v(S.stone, { smooth: true, tri: true })),
     signPost: S.timber,
     signBoard: S.boards,
     trunk: S.bark,
     leaf: S.leaf,
     lavaRock: S.basaltHot,
     lava: S.lava,
-    volcano: v(S.basaltHot, { scale: 0.05, emisUp: 1, emisHigh: null, mat: { emissive: 0xff3a0a, emissiveIntensity: 1.2 } }),
+    volcano: v(S.basaltHot, { scale: 0.05, emisUp: 1, emisHigh: null, mat: { emissive: 0xff3a0a, emissiveIntensity: 0.9 } }),
     volcanoGlow: v(S.lava, { scale: 0.12, flow: [0, 0.03] }),
     crystal: { kind: 'crystal', mat: { roughness: 0.25, metalness: 0.1 } },
     planet: { kind: 'gas', tint: 0xb39ddb, tintAmt: 0.45 },
@@ -99,6 +100,8 @@ const LOOK = {
     circle: null,
     flame: null,
     lavaCrack: null,
+    // 溶岩の滝（W3 が ctx.mat で作るようになったら効く。今の滝は W3 の専用の材質）
+    lavaFall: { kind: 'lavafall', mat: { emissive: 0xff5a10, emissiveIntensity: 2.6, roughness: 0.7 } },
     // W3 が Round 1 で足した role
     path: S.dirt,
     grass: S.tuft,
@@ -121,7 +124,7 @@ const LOOK = {
     rock: v(S.rock, { tint: 0x4f6a2e, tintAmt: 0.6, top: [0x4d6e2a, 0.55] }),
     // 小道：芯は落ち葉と根の土、縁（緑がかった色）は苔の多い土
     path: (c) => (isGreenish(c) ? { kind: 'mossfloor', tint: 0x3f5a22, tintAmt: 0.75, color: 0x5a5a3a } : { kind: 'forestfloor', tint: 0x445e24, tintAmt: 0.7, color: 0x6e5a40 }),
-    gatePost: v(S.stone, { smooth: true, tint: 0x4e6a2c, tintAmt: 0.55, top: [0x50702c, 0.45], foot: [0x3a3426, 0.5, 0.8] }),
+    gatePost: v(S.stone, { smooth: true, tri: true, tint: 0x4e6a2c, tintAmt: 0.55, top: [0x50702c, 0.45], foot: [0x3a3426, 0.5, 0.8] }),
   },
   canyon: {
     ground: S.sand,
@@ -220,7 +223,7 @@ const LOOK = {
     ground: v(S.floor, { tint: 0x9a968c, tintAmt: 0.4, macroTint: 0.25 }),
     groundPatch: v(S.floor, { tint: 0x9a968c, tintAmt: 0.45, lum: 1.1 }),
     wall: { kind: 'ashlar', tint: 0xb8b2a6, tintAmt: 0.3 },
-    rock: v(S.rock, { tint: 0x9aa08a, tintAmt: 0.35 }), // 入口の両脇の高台とその上の岩：白い自然の岩
+    rock: plateau(v(S.rock, { tint: 0x8a9478, tintAmt: 0.4 }), 'grass', 0.3, 0x86a85a), // 入口の両脇の高台：白い岩の上に草（浮き島のように）
     pillar: { kind: 'marble', tint: 0x9a9aa2, tintAmt: 0.5 },
     trim: { kind: 'metal', space: 'world', scale: 1.2, mat: { metalness: 0.85, roughness: 0.38 } },
     tileA: v(S.floor, { tint: 0x9a968c, tintAmt: 0.45 }),

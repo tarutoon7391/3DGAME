@@ -20,7 +20,7 @@ export const AREA_SURFACE = {
   },
   wilds: {
     ground: 0x718c42,
-    palette: { wall: 0x8a867a, trim: 0x9a968a, rock: 0x86827a, pillar: 0x8a867a, tileA: 0x718c42, tileB: 0x7a8e48, flame: 0xffeb3b, flameGlow: 0xffc107, carpet: 0x8d6e63 },
+    palette: { wall: 0x8a867a, trim: 0x9a968a, rock: 0x7e7f7a, pillar: 0x8a867a, tileA: 0x718c42, tileB: 0x7a8e48, flame: 0xffeb3b, flameGlow: 0xffc107, carpet: 0x8d6e63 },
   },
   dusk: {
     ground: 0x7e6c52,
