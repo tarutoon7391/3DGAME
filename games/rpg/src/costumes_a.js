@@ -46,7 +46,7 @@ function lancerHi(k) {
   const tabard = surf(0xe2876a, 'cloth');
   const tabardHem = surf(0x6e2e20, 'cloth');
   // 兜の下からのぞく短い髪：えり足と耳の上の短い房（根元は暗く毛先は明るい。外へ少しはねる）
-  part(geo('lancer_nape2', () => customHairGeometry(LANCER_NAPE)), mat(BROWN, { flatShading: false, surface: { kind: 'hair' } }), 0, 0, 0, R);
+  part(geo('lancer_nape2', () => customHairGeometry(LANCER_NAPE)), mat(BROWN, { flatShading: false, roughness: 0.7, surface: { kind: 'hair' } }), 0, 0, 0, R);
   // 兜（鉢・つばの帯・鼻当て・羽根飾り）
   k.cy(0.31, 0.31, 0.3, iron, 0, 2.03, 0, R, 0, 0, 0, 12);
   k.cn(0.31, 0.22, iron, 0, 2.29, 0, R, 0, 0, 0, 12);

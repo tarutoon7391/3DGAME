@@ -8,12 +8,13 @@
 // style（一人称の振り方）：'swing' 剣など（既定）／'thrust' 槍の突き／'fist2' 両手の拳（dual：左手にも同じ武器）
 //   'axe' 振り下ろすときに刃を縦に向ける／'scythe' 段ごとに鎌の向きを切り替える（1段目は反転、3段目は縦）
 // 色の指定：'m' 職業の武器色（look.swordColor）／'a' 職業の色（job.color）／'r' 防具色（look.armorColor）
-//   'g' 握り革／'w' 木／'W' 濃い木／'d' 黒鉄／'s' 鋼／'au' 金／'wh' 白／'k' 黒／'red' 赤
+//   'g' 握り革／'w' 木／'W' 濃い木／'d' 黒鉄／'s' 鋼／'au' 金／'wh' 白／'k' 黒／'red' 赤／'ito' 刀の柄巻き（黒い組紐と白い鮫皮）
 //   数値はそのままの色。G(色) は光る部品（宝石・刃の魔力など）
 //
 // 質感（W2）：色の記号ごとに手続きテクスチャ（materials/gear_tex.js）と粗さ・金属感を選び、makeMat(色, extra) の extra に
 //   surface（{ kind, space: 'object' }）を入れて渡す。刃（'bl'・'bt'）は平らな面（blade）・樋（fuller。画質 low は平らな面と同じ）・
-//   磨いた刃の縁（edge）の材質で描く。光る部品（G(色)）は質感なし。
+//   磨いた刃の縁（edge）の材質で描く。片刃の刀は地肌（ji）と白い刃文（hamon。画質 low は刃の縁と同じ）。光る部品（G(色)）は質感なし。
+//   一人称では viewmodel.js の材質（materials/gear_mat.js）が手元の照り返しを足すので、刃は空の一色に染まらず鋼に見える。
 //   向きのある質感（木目・ヘアライン・巻きの帯）は部品の長い向きに通す（横向きの箱は形を回して作り、メッシュで回し戻す）。
 //   輪・球は向きの無い質感（gwoodn・gpolish・gglove）に替える。
 //   形は部品ごとに作ってキャッシュし（dispose しない）、回さない部品は材質ごとに1つにまとめて描く
@@ -32,7 +33,7 @@ import { gearMetal, trackMetal } from './materials/gear_tex.js';
 export const WEAPONS = { ...WEAPONS_A, ...WEAPONS_B, ...WEAPONS_C, ...WEAPONS_D, ...WEAPONS_E };
 
 const NAMED = {
-  g: 0x4e342e, w: 0x8d6e63, W: 0x6d4c41, d: 0x37474f, s: 0xb0bec5, au: 0xd4af37, // 金は少し落ち着いた真鍮寄りの色（鮮やかな山吹色は松明の照り返しで電球のように光る）
+  g: 0x4e342e, w: 0x8d6e63, W: 0x6d4c41, d: 0x3d4246, s: 0xb0bec5, au: 0xd4af37, // 黒鉄は青みを抜いた暗い鉄（青灰だと紺の筒に見える）。金は落ち着いた真鍮寄り（山吹色は松明の照り返しで電球のように光る）
   wh: 0xeceff1, k: 0x212121, red: 0xc62828,
   ito: 0x1c1b22, // 刀の柄巻き（黒い組紐。すき間に白い鮫皮がのぞく）
 };
@@ -77,7 +78,7 @@ const ISO_KIND = { gwood: 'gwoodn', gsteel: 'gpolish', ggrip: 'gglove' };
 /**
  * 色の記号と部品の種類（variant）→ 質感
  *   ''：色の記号どおり／'iso'：曲がった部品（向きの無い質感に替える）
- *   刃（'blade' 平らな面・'fuller' 樋・'edge' 刃の縁）は色の記号に関係なく鋼の質感にする（白い聖剣・赤黒い呪いの剣も金属）。
+ *   刃（'blade' 平らな面・'fuller' 樋・'edge' 刃の縁、刀は 'ji' 地肌・'hamon' 刃文）は色の記号に関係なく鋼の質感にする（白い聖剣・赤黒い呪いの剣も金属）。
  *   平らな面は少し暗く粗い研ぎ上げ、樋はくすんだ溝、刃の縁は明るく磨いた面にして、縁の線と樋がくっきり見えるようにする
  *   （平らな面が明るく磨いてあると、空の映り込みで刃全体が一色の板に見える）
  */
@@ -89,10 +90,10 @@ function lookFor(c, variant) {
   const rough = base.kind === 'gsteel' ? base.rough : 0.34;
   if (variant === 'edge') return { kind: 'gsteel', metal: Math.min(1, metal + 0.12), rough: rough * 0.45, lighten: 0.3 };
   // 刀の地肌：平らな面より暗い青みの鋼
-  if (variant === 'ji') return { kind: 'gsteel', metal, rough: rough * 1.3, darken: 0.5, tint: 0x46505a, tintAmt: 0.35 };
+  if (variant === 'ji') return { kind: 'gsteel', metal, rough: rough * 1.3, darken: 0.42, tint: 0x46505a, tintAmt: 0.35 };
   // 刃文：刃の側の白く光る帯
   // （磨きの粒で光を散らすので、映り込みに頼らず明るく見えるよう金属感を下げる。地肌が暗いので白い帯が浮き出る）
-  if (variant === 'hamon') return { kind: 'gsteel', metal: 0.25, rough: 0.42, lighten: 0.9, tint: 0xf6f8fa, tintAmt: 0.5 };
+  if (variant === 'hamon') return { kind: 'gsteel', metal: 0.2, rough: 0.42, lighten: 0.92, tint: 0xf6f8fa, tintAmt: 0.5 };
   if (variant === 'fuller') return { kind: 'gsteel', metal, rough: Math.min(0.75, rough * 1.9), darken: 0.58, tint: 0x4a4038, tintAmt: 0.35 }; // 樋：くすんだ溝（汚れがたまる）
   // 平らな面：鋼の反射率（明るさ 0.7 くらい）より暗くしすぎない（環境マップの映り込みで明るさが決まる）
   return { kind: 'gsteel', metal, rough: rough * 1.2, darken: 0.72, tint: 0x6f7a84, tintAmt: 0.25 };

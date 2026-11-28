@@ -76,7 +76,7 @@ function outward(p, t, out) {
  *   th0・ph0＝根元、len＝てっぺんからの角度で流れる長さ、dph＝流れる間に回る角度、w＝根元の幅、lift＝毛先が頭から浮く量、
  *   drop＝外形の先からさらに下へ垂れる長さ（m。長い髪）、tone＝明るさの倍率、taper＝毛先の細り（1 で先がとがる）
  */
-function lockGeometry([th0, ph0, len, dph = 0, w = 0.15, lift = 0.1, drop = 0, tone = 1, taper = 0.86], { thick = 0.32, root = 0.6, tip = 1.12, segs = 6 } = {}) {
+function lockGeometry([th0, ph0, len, dph = 0, w = 0.15, lift = 0.1, drop = 0, tone = 1, taper = 0.86], { thick = 0.32, root = 0.58, tip = 1.04, segs = 6 } = {}) {
   const pts = [];
   const n = drop > 0 ? 4 : 5;
   for (let i = 0; i <= n; i++) {
@@ -93,7 +93,7 @@ function lockGeometry([th0, ph0, len, dph = 0, w = 0.15, lift = 0.1, drop = 0, t
 }
 
 /** 房の管（平たい断面・根元が暗く毛先が明るい・頭側の面は暗い） */
-function strand(pts, w, taper, tone, { thick = 0.32, root = 0.6, tip = 1.12, segs = 6 } = {}) {
+function strand(pts, w, taper, tone, { thick = 0.32, root = 0.58, tip = 1.04, segs = 6 } = {}) {
   return tubeAlong(pts, {
     radial: 6,
     segs,
@@ -116,7 +116,7 @@ function laneGeometry([lat, ps0, ps1, w = 0.15, lift = 0.1, tone = 1, taper = 0.
     d.set(lat, Math.cos(ps), -Math.sin(ps)).normalize();
     pts.push(scalpDir(d.x, d.y, d.z, 0.03 + lift * t * t, new THREE.Vector3()));
   }
-  return strand(pts, w, taper, tone, { root: 0.64, tip: 1.1 });
+  return strand(pts, w, taper, tone, { root: 0.62, tip: 1.03 });
 }
 
 /** なでつけた房の列：lats の横の位置ごとに、ps0→ps1 の房（少しずつ長さと明るさをずらす） */
@@ -230,7 +230,7 @@ export function ponytailGeometry() {
     radial: 7,
     segs: 8,
     rad: (t) => [Math.max(0.006, r0 * (1 - 0.8 * t ** 1.2)), Math.max(0.005, r0 * 0.8 * (1 - 0.75 * t ** 1.2))],
-    shade: (t, side) => sh * (0.62 + 0.5 * Math.min(1, t / 0.8)) * (side < -0.3 ? 0.8 : 1),
+    shade: (t, side) => sh * (0.6 + 0.42 * Math.min(1, t / 0.8)) * (side < -0.3 ? 0.8 : 1),
   });
   list.push({ g: strand([[0, 1.99, -0.31], [0, 1.95, -0.39], [0, 1.8, -0.44], [0.01, 1.62, -0.43], [0.02, 1.48, -0.39]], 0.075, 1) });
   for (const s of [-1, 1]) list.push({ g: strand([[s * 0.03, 1.96, -0.35], [s * 0.045, 1.86, -0.43], [s * 0.04, 1.7, -0.45], [s * 0.05, 1.56, -0.41]], 0.04, 0.92) });

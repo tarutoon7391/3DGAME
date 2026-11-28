@@ -189,7 +189,8 @@ export function kit(h) {
      * tied は後ろの結び目と束ねた髪を足す。long は背中へ垂れる房まで髪の形に含む
      */
     hairHi(c, style) {
-      const m = mat(c, { flatShading: false, surface: { kind: 'hair' } });
+      // つやは控えめ（暗いエリアの真上のランタンで頭のてっぺんが白く光らないように）
+      const m = mat(c, { flatShading: false, roughness: 0.7, surface: { kind: 'hair' } });
       part(geo('hair2_' + style, () => hairGeometry(style)), m, 0, 0, 0, R);
       if (style === 'tied') {
         part(geo('hair2_tail', () => ponytailGeometry()), m, 0, 0, 0, R);

@@ -1,7 +1,8 @@
 // ワールドの質感の種類（W2 材質担当）その1：地面と植物（草地・草原・葉の茂み・土・樹皮）
 // surface.js の defineSurface で登録する。各種類の gen(n) は n×n の層（lum・mask・rough・cav・height）を返す（説明は surface.js）
 // defaults の scale は「1m あたりの繰り返し回数」（テクスチャ1枚の大きさ＝1/scale m）
-// 石・岩・溶岩などは world_tex_b.js、木の板・布・氷・金属などは world_tex_c.js
+// 石・岩・溶岩などは world_tex_b.js、木の板・布・氷・金属などは world_tex_c.js、
+// 地層の岩壁・風化した石・森の小道・火山の床・踏み固めた土は world_tex_d.js、溶岩の滝は world_tex_e.js
 import { defineSurface } from './surface.js';
 import { fbm, worley, field, blur, smoothstep, clamp01, rng, stamp, sample, stretchFbm, cracks, normalize } from './noise.js';
 

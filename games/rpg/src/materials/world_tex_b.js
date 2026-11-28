@@ -141,7 +141,7 @@ defineSurface('masonry', {
 defineSurface('ashlar', {
   size: 512,
   defaults: { scale: 1 / 2.4, normal: 1.0, macro: 0.3 },
-  gen: (n) => masonryGen(n, { seed: 820, rows: [64, 112], cols: [100, 240], joint: 1.4, pillow: 10, rough: 8, tone: [0.6, 1.22], mortar: 0.62, tintBlocks: 0.3, grime: 0.32, damp: 0.25, split: 0.22, corner: 10, pits: 0.025, normal: 2.4 }),
+  gen: (n) => masonryGen(n, { seed: 820, rows: [84, 150], cols: [120, 260], joint: 1.4, pillow: 12, rough: 9, tone: [0.6, 1.22], mortar: 0.62, tintBlocks: 0.3, grime: 0.32, damp: 0.25, split: 0.25, corner: 12, pits: 0.025, normal: 2.4 }),
 });
 
 /**

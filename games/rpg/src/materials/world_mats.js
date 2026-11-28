@@ -26,7 +26,7 @@ const S = {
   dirt: { kind: 'dirt', tint: 0x4a3a2c, tintAmt: 0.45, macroTint: 0.2 },
   earth: { kind: 'earth', tint: 0x4a3e30, tintAmt: 0.5, macroTint: 0.15 },
   sand: { kind: 'dirt', tint: 0xb59a74, tintAmt: 0.3, macroTint: 0.3, scale: 0.35 },
-  cinder: { kind: 'cinder', tint: 0x6a625c, tintAmt: 0.55, macroTint: 0.12, mat: { roughness: 0.85 } },
+  cinder: { kind: 'cinder', tint: 0x5e5650, tintAmt: 0.45, macroTint: 0.12, mat: { roughness: 0.85 } },
   // 植物
   leaf: { kind: 'foliage', tint: 0x9cb04a, tintAmt: 0.45 },
   bark: { kind: 'bark', tint: 0x66703f, tintAmt: 0.5, baseAO: [0.6, 0.8], smooth: true },
@@ -46,7 +46,7 @@ const S = {
   banner: { kind: 'cloth', space: 'world', scale: 2.5, tint: 0xc0973f, tintAmt: 0.3, mat: { roughness: 0.95 } },
   metal: { kind: 'metal', space: 'world', scale: 1.5 },
   // 花（白い玉の花・床の小さな花）：真っ白にしない。上が明るく下が暗い
-  flower: { kind: 'stone', scale: 3, normal: 0.3, upAO: 0.6, color: 0xa0988a, mat: { roughness: 0.9 } },
+  flower: { kind: 'stone', scale: 3, normal: 0.3, upAO: 0.6, smooth: true, color: 0x9a9284, mat: { roughness: 0.9 } },
   // 発光：光るのは大きな割れ目の熱い区間だけ。上を向いた面（見下ろし）と高い所は弱く
   lava: { kind: 'lava', flow: [0.0, -0.035], mat: { emissiveIntensity: 2.4, roughness: 0.6 } },
   basaltHot: { kind: 'basalt', emis: true, emisFloor: 0, emisMacro: 0.85, emisUp: 0.15, emisHigh: [0, 0.5, 3.4], mat: { emissive: 0xff4a12, emissiveIntensity: 2.4 } },
@@ -108,7 +108,7 @@ const LOOK = {
     groundPatch: S.dirt,
     banner: S.banner,
     metal: S.metal,
-    snow: { kind: 'snow' },
+    snow: { kind: 'snow', tint: 0x8a9ab8, tintAmt: 0.35 },
     ice: { kind: 'ice', mat: { roughness: 0.3, metalness: 0 } },
     scorch: v(S.cinder, { tintAmt: 0.3 }),
     flower: S.flower,
@@ -123,7 +123,7 @@ const LOOK = {
     wallTop: v(HEDGE, { sphere: true, foot: null, baseAO: null, upAO: 0.4, top: [0x9cc050, 0.35] }),
     rock: v(S.rock, { tint: 0x4f6a2e, tintAmt: 0.6, top: [0x4d6e2a, 0.55] }),
     // 小道：芯は落ち葉と根の土、縁（緑がかった色）は苔の多い土
-    path: (c) => (isGreenish(c) ? { kind: 'mossfloor', tint: 0x3f5a22, tintAmt: 0.75, color: 0x5a5a3a } : { kind: 'forestfloor', tint: 0x445e24, tintAmt: 0.7, color: 0x6e5a40 }),
+    path: (c) => (isGreenish(c) ? { kind: 'mossfloor', tint: 0x3f5a22, tintAmt: 0.75, color: 0x5f6040 } : { kind: 'forestfloor', tint: 0x445e24, tintAmt: 0.7, color: 0x806648 }),
     gatePost: v(S.stone, { smooth: true, tri: true, tint: 0x4e6a2c, tintAmt: 0.55, top: [0x50702c, 0.45], foot: [0x3a3426, 0.5, 0.8] }),
   },
   canyon: {
@@ -143,6 +143,9 @@ const LOOK = {
     ground: v(S.dirt, { tint: 0x221d26, tintAmt: 0.5 }),
     wall: v(S.masonry, { tint: 0x353a2c, tintAmt: 0.5, foot: [0x262a22, 0.4, 1.4] }),
     rock: v(S.masonry, { tint: 0x353a2c, tintAmt: 0.5, scale: 1 / 3.6, foot: [0x262a22, 0.4, 1.4] }), // 屋内の入口通路の壁も石積み
+    // 柱・扉の枠も同じ荒い石積み（切り石のそろった段だとレンガに見えるため）
+    pillar: v(S.masonry, { tint: 0x353a2c, tintAmt: 0.45, scale: 1 / 2.6, baseAO: [0.55, 1.2] }),
+    trim: v(S.masonry, { tint: 0x353a2c, tintAmt: 0.45, scale: 1 / 2.6, baseAO: null }),
     tileA: v(S.floor, { tint: 0x2a2420, tintAmt: 0.5, macroTint: 0.2 }),
     tileB: v(S.floor, { tint: 0x2a2420, tintAmt: 0.5, macroTint: 0.2 }),
   },
@@ -178,8 +181,9 @@ const LOOK = {
     path: S.earth,
   },
   frost: {
-    ground: { kind: 'snow' },
-    groundPatch: { kind: 'snow', lum: 1.2 },
+    // 雪：白飛びしないよう地色は青灰（area_surface.js）。風紋の谷・固まった所・吹きだまりの縁は青い影（tint）
+    ground: { kind: 'snow', tint: 0x7e8eac, tintAmt: 0.5, macroTint: 0.3 },
+    groundPatch: { kind: 'snow', tint: 0x7e8eac, tintAmt: 0.4, macroTint: 0.2, lum: 1.2 },
     tileA: { kind: 'ice', tint: 0xffffff, tintAmt: 0.5, mat: { roughness: 0.4, metalness: 0 } },
     tileB: { kind: 'ice', tint: 0xffffff, tintAmt: 0.5, mat: { roughness: 0.4, metalness: 0 } },
     wall: v(S.masonry, { tint: 0x5a6674, tintAmt: 0.4, top: [0xe4ebf2, 0.85] }),
@@ -201,8 +205,9 @@ const LOOK = {
   lava: {
     ground: S.cinder,
     groundPatch: v(S.cinder, { lum: 1.1, tintAmt: 0.7 }),
-    tileA: { kind: 'hotstone', lum: 0.9, emisMacro: 1, mat: { emissive: 0xff4a12, emissiveIntensity: 0.7 } }, // 光る割れ目は控えめに（予兆の円と紛れないように）
-    tileB: { kind: 'hotstone', lum: 0.9, emisMacro: 1, mat: { emissive: 0xff4a12, emissiveIntensity: 0.7 } },
+    // 床の板（画質 low だけで見える）も high の地面と同じ黒い砂利（光る割れ目の床は予兆の円と紛れるため使わない）
+    tileA: S.cinder,
+    tileB: v(S.cinder, { lum: 0.95 }),
     wall: v(S.basaltHot, { baseAO: [0.6, 1.2] }),
     rock: S.basaltHot,
     pillar: S.basaltHot,
@@ -212,7 +217,7 @@ const LOOK = {
   },
   space: {
     ground: v(S.rock, { tint: 0x4a3a7a, tintAmt: 0.35, scale: 0.15 }),
-    groundPatch: v(S.stone, { scale: 0.4, tint: 0x8a84c8, tintAmt: 0.35 }), // 寒色の星屑の汚れ
+    groundPatch: v(S.rock, { tint: 0x5a5aa0, tintAmt: 0.3, scale: 0.15, lum: 1.1 }), // 地面と同じ岩肌で、少し明るい寒色のまだら
     wall: v(S.masonry, { tint: 0x5a4aa0, tintAmt: 0.3 }),
     rock: v(S.rock, { tint: 0x4a3a7a, tintAmt: 0.35 }),
     tileA: { kind: 'marble', tint: 0x6a5ab0, tintAmt: 0.6, mat: { roughness: 0.5 } },
@@ -220,14 +225,15 @@ const LOOK = {
   },
   sky: {
     // 雲の上の白い石畳（まだらも同じ石畳で、色だけ少しちがう）
-    ground: v(S.floor, { tint: 0x9a968c, tintAmt: 0.4, macroTint: 0.25 }),
-    groundPatch: v(S.floor, { tint: 0x9a968c, tintAmt: 0.45, lum: 1.1 }),
+    // 目地は浅く（白い床で目地の黒い線が強いと、予兆の円より目立つため）
+    ground: v(S.floor, { tint: 0x9a968c, tintAmt: 0.4, macroTint: 0.25, lum: 0.65, cav: 0.6 }),
+    groundPatch: v(S.floor, { tint: 0x9a968c, tintAmt: 0.45, lum: 0.7, cav: 0.6 }),
     wall: { kind: 'ashlar', tint: 0xb8b2a6, tintAmt: 0.3 },
     rock: plateau(v(S.rock, { tint: 0x8a9478, tintAmt: 0.4 }), 'grass', 0.3, 0x86a85a), // 入口の両脇の高台：白い岩の上に草（浮き島のように）
     pillar: { kind: 'marble', tint: 0x9a9aa2, tintAmt: 0.5 },
     trim: { kind: 'metal', space: 'world', scale: 1.2, mat: { metalness: 0.85, roughness: 0.38 } },
-    tileA: v(S.floor, { tint: 0x9a968c, tintAmt: 0.45 }),
-    tileB: v(S.floor, { tint: 0x9a968c, tintAmt: 0.45 }),
+    tileA: v(S.floor, { tint: 0x9a968c, tintAmt: 0.45, lum: 0.65, cav: 0.6 }),
+    tileB: v(S.floor, { tint: 0x9a968c, tintAmt: 0.45, lum: 0.65, cav: 0.6 }),
     gateStone: { kind: 'marble', tint: 0x9a9aa2, tintAmt: 0.5 },
   },
   machine: {

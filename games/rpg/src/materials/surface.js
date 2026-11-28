@@ -179,7 +179,8 @@ const BASE = {
   //            セル1つの大きさ＝1/(scale×cells) m。絵の縁はセルの縁でつながるように作ること（flow とはいっしょに使わない）
   // ---- Round 2 で足した指定（使わなければ前と同じ絵） ----
   vnormal: false, // true：投影の面・上向きの判定になめらかな頂点の法線を使う（材質を flatShading: false にしたときだけ効く）
-  tri: false, // true：画質 high は3方向から読んで面の向きで混ぜる（斜めの面で模様が伸びない。読む回数は3倍。cells・flow とは使わない）
+  tri: false, // true：画質 high は3方向から読んで面の向きで混ぜる（斜めの面で模様が伸びない。読む回数は3倍。cells・flow とは使わない。
+  //             材質を作った時の画質で決まる。low で作った材質は1方向）
   sphere: false, // true：インスタンスの丸い塊（茂み・葉の房）を中心から外へ向く法線でなめらかに陰をつける（インスタンスでない物は今まで通り）
   foot: null, // [色, 量, 高さ m]：地面（y=0）から高さ m までに混ぜる色（生け垣の根元の暗い青緑・岩壁の根元の土。world のみ）
   upAO: 0, // 0〜1：下・横を向いた面ほど暗く（茂みの塊の陰）
@@ -266,10 +267,12 @@ export class SurfaceMaterial extends THREE.MeshStandardMaterial {
       uSurfCoverP: { value: new THREE.Vector3(cov ? cov.scale ?? KINDS.get(cov.kind).defaults.scale ?? 0.3 : 0.3, cov ? cov.y ?? 0 : 0, cov ? cov.band ?? 0 : 0) },
     };
     this.defines.SURF = '';
-    const tri = s.tri && !(s.cells > 1) && !s.flow;
+    // 3方向の投影は、材質を作った時の画質が high のときだけシェーダに入れる（画質 low の重さを増やさないため。
+    // 途中で画質を変えたときは、次のエリア読み込みから反映）
+    const tri = s.tri && !(s.cells > 1) && !s.flow && isHigh();
     if (s.cells > 1 && !s.flow) this.defines.SURF_CELL = '';
     else delete this.defines.SURF_CELL;
-    if (s.vnormal || tri) this.defines.SURF_VN = '';
+    if (s.vnormal || s.tri) this.defines.SURF_VN = '';
     else delete this.defines.SURF_VN;
     if (tri) this.defines.SURF_TRI = '';
     else delete this.defines.SURF_TRI;
