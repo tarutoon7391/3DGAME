@@ -161,6 +161,8 @@ export async function runActions(page, sc, { fakeClock = true } = {}) {
     if (a.player) await page.evaluate((p) => window.__shot.place(p), a.player);
     if (a.cam) await page.evaluate((c) => window.__shot.cam(c), a.cam);
     if (a.key) await page.keyboard.press(a.key);
+    if (a.mouse === 'down') { await page.mouse.move(960, 540); await page.mouse.down(); } // 通常攻撃（押しっぱなしで出し続ける）
+    if (a.mouse === 'up') await page.mouse.up();
   }
   await advance(sc.shotAt - now);
 }
