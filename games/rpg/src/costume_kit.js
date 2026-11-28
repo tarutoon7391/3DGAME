@@ -6,7 +6,9 @@
 import * as THREE from 'three';
 import { rbox, pleat, cone, cyl, sphere, geo, mat, part } from './models.js';
 import { SurfaceMaterial } from './materials/surface.js';
-import { softCapeGeometry, domeGeometry, hairSheetGeometry, softPleatGeometry } from './materials/char_shapes.js';
+import { softCapeGeometry, domeGeometry, softPleatGeometry } from './materials/char_shapes.js';
+import { hairGeometry, ponytailGeometry } from './materials/char_hair.js';
+import { pauldronGeometry, sleeveGeometry, cuffGeometry, wizardHatGeometry, bandGeometry } from './materials/char_gear.js';
 import { isHigh } from './quality.js';
 
 /**
@@ -29,6 +31,19 @@ export function darker(c, k, kind = null) {
   if (typeof c === 'number') return kind ? surf(shade(c, k), kind) : mat(shade(c, k));
   const sk = c.surface?.kind;
   return mat(_col.copy(c.color).multiplyScalar(k).getHex(), { metalness: c.metalness, roughness: c.roughness, surface: sk ? { kind: sk } : null });
+}
+
+/**
+ * 色か材質の「なめらかな陰影」版（頂点の法線がなめらかな形・頂点の色に陰を焼いた形に使う）。k：明るさの倍率
+ * 材質なら金属感・粗さ・質感（tint を含む）をそのまま写す。色なら kind（省くと色から自動）の質感
+ */
+export function smooth(c, k = 1, kind = null) {
+  if (typeof c === 'number') return mat(shade(c, k), kind ? { flatShading: false, surface: { kind } } : { flatShading: false });
+  if (!c.flatShading && k === 1) return c;
+  const s = c.surface;
+  const surface = s ? { kind: s.kind, ...(s.tintAmt && s.tint != null ? { tint: s.tint, tintAmt: s.tintAmt } : {}) } : null;
+  const em = c.emissive && c.emissiveIntensity > 0 ? c.emissive.getHex() : 0;
+  return mat(_col.copy(c.color).multiplyScalar(k).getHex(), { metalness: c.metalness, roughness: c.roughness, flatShading: false, surface, ...(em ? { emissive: em, emissiveIntensity: c.emissiveIntensity } : {}) });
 }
 
 /**
@@ -214,54 +229,16 @@ export function kit(h) {
       }
       k.brows(c);
     },
-    /** 髪（画質 high）：丸い髪のふくらみ・えり足・前髪の房・頭頂の毛束。髪型ごとに後ろ髪・横髪・束ねた髪を足す */
+    /**
+     * 髪（画質 high）：頭を包む髪の地と、頭に沿って流れる平たい毛の房（根元が暗く毛先が明るい）を1つの形にまとめたもの（materials/char_hair.js）
+     * tied は後ろの結び目と束ねた髪を足す。long は背中へ垂れる房まで髪の形に含む
+     */
     hairHi(c, style) {
-      const m = surf(c, 'hair');
-      const dark = surf(shade(c, 0.74), 'hair');
-      const lite = surf(shade(c, 1.12), 'hair');
-      const spiky = style === 'spiky';
-      const cap = k.hairCap(c, spiky ? { ry: 0.2, y: 1.98 } : {});
-      // 頭頂から後ろへ流れる毛束（上・後ろから見たときの髪の立体感）
-      const tufts = {
-        short: [[0.35, 2.6, 0.17], [0.5, 3.4, 0.17], [0.55, 2.0, 0.16], [0.75, 2.9, 0.15], [0.8, 3.6, 0.15], [0.3, 3.1, 0.15]],
-        tied: [[0.35, 2.6, 0.15], [0.55, 3.4, 0.15], [0.6, 2.1, 0.14], [0.3, 3.2, 0.14]],
-        bob: [[0.35, 2.7, 0.14], [0.5, 3.5, 0.14], [0.55, 2.1, 0.13]],
-        long: [[0.35, 2.7, 0.15], [0.5, 3.5, 0.15], [0.55, 2.1, 0.14], [0.4, 3.0, 0.14]],
-        messy: [[0.3, 0.6, 0.2], [0.35, 2.3, 0.22], [0.5, 3.3, 0.22], [0.6, 1.5, 0.2], [0.75, 2.7, 0.2], [0.8, 3.7, 0.19], [0.55, 4.6, 0.2], [0.85, 5.3, 0.18], [0.2, 4.0, 0.2]],
-        spiky: [[0.15, 0.5, 0.34], [0.35, 0.3, 0.32], [0.4, 1.4, 0.32], [0.45, 2.4, 0.33], [0.5, 3.3, 0.33], [0.45, 4.3, 0.32], [0.4, 5.2, 0.32], [0.75, 1.9, 0.26], [0.8, 3.0, 0.27], [0.75, 4.1, 0.26], [0.2, 3.6, 0.3]],
-      }[style] || [];
-      tufts.forEach(([th, ph, len], i) => k.tuftAt(cap, i % 2 ? dark : m, th, ph, len, spiky ? 0.1 : 0.085, spiky ? 0.25 : 0.65));
-      // 前髪の房（額にかかる）
-      const bangs = style === 'bob' || style === 'long' ? [[-0.18, 0.22, 0.13], [-0.06, 0.06, 0.15], [0.07, -0.08, 0.14], [0.19, -0.24, 0.12]] : [[-0.16, 0.25, 0.11], [0.0, -0.04, 0.13], [0.16, -0.26, 0.1]];
-      for (const [x, rz, len] of bangs) k.lock(x > 0 ? m : lite, x, 2.1, 0.275, 0.13, len, -0.28, rz, 0.05);
-      // もみあげ
-      for (const s of [-1, 1]) k.bx(0.05, 0.17, 0.12, m, s * 0.272, 1.9, 0.03, R, { r: 0.015, top: [1, 1], bot: [0.8, 0.6] });
-      if (style === 'short' || style === 'messy' || style === 'spiky' || style === 'tied') {
-        // えり足（後ろ髪の下の部分）と毛先
-        k.bx(0.5, 0.2, 0.12, m, 0, 1.86, -0.24, R, { r: 0.04, top: [1.04, 1], bot: [0.9, 0.85] });
-        const tips = style === 'messy' ? [[-0.18, 0.2, 0.18], [-0.06, 0.05, 0.2], [0.07, -0.08, 0.19], [0.19, -0.22, 0.17]] : [[-0.16, 0.14, 0.13], [0, 0, 0.15], [0.16, -0.14, 0.13]];
-        for (const [x, rz, len] of tips) k.lock(dark, x, 1.8, -0.27, 0.15, len, 0.18, rz, 0.07);
-      }
+      const m = mat(c, { flatShading: false, surface: { kind: 'hair' } });
+      part(geo('hair2_' + style, () => hairGeometry(style)), m, 0, 0, 0, R);
       if (style === 'tied') {
-        // 後ろで束ねた髪：結び目・結い紐・下へ細くなる房
-        k.bx(0.15, 0.13, 0.14, m, 0, 1.97, -0.33, R, { r: 0.05 });
-        k.bx(0.13, 0.5, 0.11, dark, 0, 1.7, -0.37, R, { r: 0.035, top: [1, 1], bot: [0.4, 0.5], rx: 0.15 });
-        k.tor(0.065, 0.02, 0x7a3b22, 0, 1.94, -0.35, R, Math.PI / 2 + 0.15);
-      }
-      if (style === 'bob') {
-        // おかっぱ：後ろと横を包む髪（すそは内へ巻く）
-        k.bx(0.6, 0.38, 0.14, m, 0, 1.86, -0.235, R, { r: 0.05, top: [1, 1], bot: [0.94, 0.9] });
-        for (const s of [-1, 1]) k.bx(0.08, 0.36, 0.44, m, s * 0.29, 1.88, -0.02, R, { r: 0.035, top: [1, 1], bot: [0.85, 0.94] });
-        for (const x of [-0.2, -0.07, 0.07, 0.2]) k.lock(dark, x, 1.72, -0.29, 0.13, 0.09, 0.3, 0, 0.05);
-      }
-      if (style === 'long') {
-        // 背中に流れる長い髪（頭の後ろを包んで下へ細くなる、毛先の波打つ髪）と毛束、肩の前に垂れる横の髪
-        part(geo('hsheet_long', () => hairSheetGeometry(0.62, [0.33, 0.33, 0], [0.26, 0.2, -0.1], 0.08)), mat(c, { flatShading: false, side: THREE.DoubleSide, surface: { kind: 'hair' } }), 0, 2.0, -0.03, R);
-        for (const [x, len, rz, cc] of [[-0.13, 0.16, 0.06, dark], [0.0, 0.2, 0.0, m], [0.13, 0.15, -0.06, dark]]) k.lock(cc, x, 1.46, -0.33, 0.12, len, 0.12, rz, 0.06);
-        for (const s of [-1, 1]) {
-          k.bx(0.09, 0.4, 0.15, m, s * 0.28, 1.8, 0.0, R, { r: 0.03, top: [1, 1], bot: [0.7, 0.6], rz: s * -0.05 });
-          k.lock(dark, s * 0.28, 1.6, 0.02, 0.08, 0.14, 0, s * -0.08, 0.1);
-        }
+        part(geo('hair2_tail', () => ponytailGeometry()), m, 0, 0, 0, R);
+        k.tor(0.06, 0.018, 0x7a3b22, 0, 1.93, -0.35, R, Math.PI / 2 + 0.25); // 結い紐
       }
       k.brows(c);
     },
@@ -307,17 +284,51 @@ export function kit(h) {
         k.b(0.085, 0.04, 0.165, darker(m, 0.7), 0.397, y - 0.015, -0.05); // ふた
       }
     },
-    /** 腕の袖をかぶせる（wide：先が広がった袖）。high は袖口の折り返し */
-    sleeves(c, wide = false, len = 0.5) {
+    /**
+     * 腕の袖をかぶせる（wide：先が広がった袖）。high は肩の丸い布の筒（ひだ・袖口の折り返し・中の陰。wide は口が大きく広がって後ろへ垂れる）
+     */
+    sleeves(c, wide = false, len = 0.5, cuff = null) {
       const m = surf(c, 'cloth');
+      if (hi) {
+        const L = wide ? Math.max(len, 0.56) : len;
+        const sg = geo(`slv2_${L}_${wide}`, () => sleeveGeometry(L, wide));
+        const cg = geo(`cuff2_${L}_${wide}`, () => cuffGeometry(L, wide));
+        const sm = smooth(typeof c === 'number' ? c : m, 1, wide ? 'drape' : 'cloth');
+        const cm = cuff != null ? smooth(M(cuff)) : smooth(m, 0.78);
+        for (const a of k.arms) {
+          part(sg, sm, 0, 0, 0, a);
+          part(cg, cm, 0, 0, 0, a);
+        }
+        k.sleeveLen = L;
+        return;
+      }
       for (const a of k.arms) {
         k.bx(0.24, len, 0.26, m, 0, -len / 2 + 0.02, 0, a, { top: [1.05, 1.05], bot: [0.95, 0.95] });
         if (wide) k.bx(0.3, 0.2, 0.32, surf(c, 'drape'), 0, -len + 0.06, 0, a, { top: [0.85, 0.85], bot: [1.05, 1.05] });
         else if (hi) k.b(0.26, 0.05, 0.28, darker(m, 0.8), 0, -len + 0.04, 0, a);
       }
     },
-    /** 肩当て（high は下に重ね板とふち） */
+    /**
+     * 重ね板の肩当て（high）：丸い肩の板の下に lames 枚の板を重ね、ふちの帯と鋲を付ける（materials/char_gear.js）
+     * plate・trim：色か材質、s：大きさの倍率（1 で幅 0.32）、haute：内側に首を守る立てた板。右腕（外が -X）は鏡に映す
+     */
+    pauldrons(plate, trim, s = 1, lames = 2, haute = false, y = 0) {
+      const G = geo(`paul2_${s}_${lames}_${haute}`, () => pauldronGeometry(s, lames, haute));
+      const pm = smooth(plate);
+      const tm = smooth(trim);
+      k.arms.forEach((a, i) => {
+        for (const [g, m] of [[G.plate, pm], [G.trim, tm]]) {
+          const o = part(g, m, 0, y, 0, a);
+          if (i === 1) o.scale.x = -1;
+        }
+      });
+    },
+    /** 肩当て（high は重ね板の肩当て。ふちは少し暗い同じ質感） */
     pads(c, w = 0.32, hh = 0.14) {
+      if (hi) {
+        k.pauldrons(c, darker(M(c), 0.62), Math.round((w / 0.32) * 100) / 100, hh >= 0.15 ? 3 : 2);
+        return;
+      }
       for (const a of k.arms) {
         k.bx(w, hh, w, c, 0, 0.02, 0, a, { top: [0.86, 0.86], bot: [1, 1] });
         if (hi) {
@@ -374,17 +385,29 @@ export function kit(h) {
     },
 
     // ---------------- 頭 ----------------
-    /** とんがり帽子（high はつばが垂れ、先が後ろへ折れる） */
+    /**
+     * とんがり帽子。high は、しわのある筒の先が後ろへ折れて垂れ、つばは波打って垂れる。帯（band）には金具、折れた先には金の飾りを下げる
+     */
     wizardHat(c, band = null, tilt = -0.2) {
       const m = surf(c, 'cloth');
       if (hi) {
-        k.cy(0.3, 0.46, 0.07, m, 0, 2.14, 0, R, 0, 0, 0, 14); // 垂れたつば
-        const t = k.cy(0.12, 0.28, 0.6, m, 0, 2.47, -0.03, R, tilt, 0, 0, 10);
-        k.cn(0.12, 0.42, m, 0, 0.461, -0.135, t, -0.7, 0, 0, 10); // 後ろへ折れた先（付け根を筒の上端に合わせる）
+        const G = geo('what2', () => wizardHatGeometry());
+        const t = new THREE.Group();
+        t.position.set(0, 2.135, -0.01);
+        t.rotation.x = tilt * 0.35;
+        R.add(t);
+        const hm = smooth(m);
+        part(G.crown, hm, 0, 0, 0, t);
+        part(G.brim, hm, 0, 0, 0, t);
+        const gold = metal(0xd4b15a);
         if (band != null) {
-          k.cy(0.29, 0.3, 0.08, band, 0, 2.21, 0, R, 0, 0, 0, 10);
-          k.b(0.09, 0.09, 0.03, metal(0xd4b15a), 0, 2.21, 0.3); // 帯の金具
+          part(geo('what2_band', () => bandGeometry()), smooth(M(band)), 0, 0.012, 0, t);
+          k.bx(0.1, 0.1, 0.03, gold, 0, 0.055, 0.282, t, { r: 0.012 }); // 帯の金具
+          k.b(0.05, 0.05, 0.02, darker(M(band), 0.5), 0, 0.055, 0.296, t);
         }
+        // 折れた先に下げた金の飾り
+        const orn = part(geo('what2_orn', () => new THREE.OctahedronGeometry(0.04, 0)), gold, 0.04, 0.37, -0.42, t);
+        orn.scale.set(0.8, 1.3, 0.8);
         return t;
       }
       k.cy(0.42, 0.42, 0.05, c, 0, 2.15, 0, R, 0, 0, 0, 10);

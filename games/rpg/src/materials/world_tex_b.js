@@ -263,31 +263,35 @@ defineSurface('sandstone', {
   gen: (n) => rockGen(n, { seed: 1100, facets: [3, 8], strata: 1.1, cracks: 3, normal: 2.6 }),
 });
 
-// ---------------- 玄武岩（火山）：黒くざらついた岩。細い割れ目が溶岩の熱で光る（emis でマスクの所が光る） ----------------
+// ---------------- 玄武岩（火山）：黒くざらついた岩。光るのは少数の大きな割れ目の芯と、その近くの細い割れ目だけ ----------------
+// （同じ太さ・同じ密度の光る線が全面に走ると落書きに見えるので、光る所は長さの途中で熱い区間だけ・大きな黒い面を残す。
+//   さらに材質の emisUp・emisHigh で、上を向いた面と高い所の光を弱める）
 defineSurface('basalt', {
   size: 512,
-  defaults: { scale: 0.16, normal: 1.0, macro: 0.35 },
+  defaults: { scale: 0.14, normal: 1.0, macro: 0.35 },
   gen(n) {
-    // 土台は自然の岩（割れた面・浅い溝）。そこに黒い割れ目と、熱い所だけ光る割れ目・気泡の穴を足す
+    // 土台は自然の岩（割れた面・浅い溝）。そこに黒い割れ目と、熱い区間だけ光る割れ目・気泡の穴を足す
     const r = rockGen(n, { seed: 1200, facets: [4, 11], normal: 3.2 });
-    const crkLine = cracks(n, 1205, { count: 14, len: [60, 240], width: 1.8, wiggle: 0.22, kink: 0.05, branch: 0.004 });
-    const crk = blur(crkLine, n, 2); // 割れ目のまわりのにじみ
-    const crk2 = blur(cracks(n, 1206, { count: 14, len: [20, 60], width: 0.9, wiggle: 0.3, kink: 0.05, branch: 0 }), n, 1);
-    const hot = fbm(n, 3, 4, 1207);
-    const vp = pits(n, 30, 1208, 0.18, 0.2); // 気泡の穴
+    const main = cracks(n, 1205, { count: 5, len: [200, 420], width: 2.6, wiggle: 0.09, kink: 0.012, branch: 0.008 });
+    const mainB = blur(main, n, 3); // 大きな割れ目のまわりの熱のにじみ
+    const near = blur(main, n, 16); // 大きな割れ目の近さ
+    const sub = blur(cracks(n, 1206, { count: 22, len: [16, 56], width: 0.8, wiggle: 0.28, kink: 0.03, branch: 0 }), n, 1);
+    const hot = fbm(n, 2, 3, 1207); // 熱い区間（割れ目の長さの途中で光ったり消えたり）
+    const hot2 = fbm(n, 9, 3, 1209); // 光の強さのむら（太さ・明るさに差をつける）
+    const vp = pits(n, 30, 1208, 0.12, 0.2); // 気泡の穴
     const lum = new Float32Array(n * n);
     const mask = new Float32Array(n * n);
     const cav = new Float32Array(n * n);
     const height = new Float32Array(n * n);
     for (let i = 0; i < n * n; i++) {
-      const core = crkLine[i];
-      const c = clamp01(crk[i] * 1.4 + crk2[i] * 0.6);
-      const h = smoothstep(0.5, 0.75, hot[i]); // 熱い所だけ割れ目が光る（ほかは黒い割れ目）
+      const h = smoothstep(0.42, 0.64, hot[i]) * (0.45 + 0.55 * hot2[i]);
+      const nearK = smoothstep(0.015, 0.1, near[i]);
+      const dark = clamp01(main[i] + mainB[i] * 0.4 + sub[i] * 0.6);
       const v = vp[i];
-      lum[i] = r.lum[i] * (1 - 0.55 * c) * (1 - 0.3 * v);
-      mask[i] = clamp01(core * h + crk[i] * 0.4 * h);
-      cav[i] = r.cav[i] * (1 - 0.5 * c) * (1 - 0.35 * v);
-      height[i] = r.height[i] - c * 0.25 - v * 0.1;
+      lum[i] = r.lum[i] * (1 - 0.6 * dark) * (1 - 0.3 * v);
+      mask[i] = clamp01(main[i] * h * 1.1 + mainB[i] * 0.3 * h + sub[i] * nearK * h * 0.5);
+      cav[i] = r.cav[i] * (1 - 0.55 * dark) * (1 - 0.35 * v);
+      height[i] = r.height[i] - dark * 0.25 - v * 0.1;
     }
     return { lum: meanOne(lum), mask, cav, rough: r.rough, height, normal: 3.2 };
   },

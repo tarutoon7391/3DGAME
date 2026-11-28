@@ -3,7 +3,7 @@
 // defaults の scale は「1m あたりの繰り返し回数」（テクスチャ1枚の大きさ＝1/scale m）
 // 石・岩・溶岩などは world_tex_b.js、木の板・布・氷・金属などは world_tex_c.js
 import { defineSurface } from './surface.js';
-import { fbm, worley, field, blur, smoothstep, clamp01, rng, stamp, sample, stretchFbm, cracks, pits, normalize } from './noise.js';
+import { fbm, worley, field, blur, smoothstep, clamp01, rng, stamp, sample, stretchFbm, cracks, normalize } from './noise.js';
 
 /** 平均が 1 になるように明るさをそろえる（材質の色がそのまま平均の色になる） */
 function meanOne(a) {
@@ -82,23 +82,30 @@ defineSurface('meadow', {
 });
 
 /**
- * 葉の茂み：大小の房（ドーム）の表面に、小さな葉の楕円を何万枚も重ねて押す。
- * 房の奥（低い所）は光が届かず暗く、外側の葉は明るい。葉1枚ずつに明暗の向きをつけて、きらきらした葉の面にする
- * o.leaf：葉の半分の長さ（ピクセル、512 のとき）、o.big・o.mid：房の数（大・中）、o.young：明るい若葉（tint）の割合
+ * 葉の茂み：ゆがんだ丸い房（ドーム）を並べ、その表面に小さな葉の楕円を何万枚も重ねて押す。
+ * 房と房の間は奥まって暗く、房の上側（+v＝壁では上）は光が当たって明るい（画質 low でも丸みが見えるように光を焼き込む）。
+ * 葉1枚ずつの明暗は控えめにして（細かいちらつきを抑える）、房の単位の明暗を大きくする
+ * o.leaf：葉の半分の長さ（ピクセル、512 のとき）、o.big：大きなうねりの数、o.mid：房の数、o.young：明るい若葉（tint）の割合
  */
 function foliageGen(n, o) {
   const R = rng(o.seed);
   const k = n / 512;
-  // 房の表面：なだらかなうねり＋中くらいの丸い房、ところどころ奥まった穴（線ではなく斑点の暗がりにする）
   const hills = fbm(n, o.big, 4, o.seed + 1);
-  const mid = worley(n, o.mid, o.seed + 2, 1);
-  const holes = pits(n, o.holes, o.seed + 5, o.holeRate, 0.34);
+  const wx = fbm(n, 5, 3, o.seed + 6);
+  const wy = fbm(n, 5, 3, o.seed + 7);
+  const cl = worley(n, o.mid, o.seed + 2, 1, false, wx, wy, n * 0.13); // 房（ゆがんだ丸）
+  const cl2 = worley(n, Math.round(o.mid * 1.8), o.seed + 8, 1, false, wy, wx, n * 0.08); // 小さな房
+  const gate = fbm(n, 6, 3, o.seed + 9); // 房の境目の影がはっきりする所
   const tone = fbm(n, 4, 4, o.seed + 3);
-  const fine = fbm(n, 10, 3, o.seed + 4);
+  const fine = fbm(n, 14, 3, o.seed + 4);
   const surf = new Float32Array(n * n);
   for (let i = 0; i < n * n; i++) {
-    const m = Math.sqrt(Math.max(0, 1 - (mid.f1[i] / 0.95) ** 2));
-    surf[i] = 0.55 * hills[i] + 0.25 * m + 0.2 * fine[i] - 0.75 * holes[i];
+    const q = cl.f1[i] / Math.max(1e-4, cl.f2[i]); // 0＝房の中心、1＝隣の房との境目
+    const q2 = cl2.f1[i] / Math.max(1e-4, cl2.f2[i]);
+    const g = 0.45 + 0.55 * smoothstep(0.35, 0.7, gate[i]); // 境目が溶け合う所と深い所
+    const dome = 1 - g * (1 - Math.sqrt(Math.max(0, 1 - q * q * q)));
+    const dome2 = Math.sqrt(Math.max(0, 1 - q2 * q2));
+    surf[i] = 0.42 * dome + 0.16 * dome2 + 0.3 * hills[i] + 0.1 * fine[i] + 0.1 * cl.id[i];
   }
   normalize(surf);
   const H = new Float32Array(n * n);
@@ -106,7 +113,7 @@ function foliageGen(n, o) {
   const M = new Float32Array(n * n);
   for (let i = 0; i < n * n; i++) {
     H[i] = surf[i] - 0.5;
-    L[i] = 0.22 + 0.12 * tone[i];
+    L[i] = 0.3 + 0.1 * tone[i];
   }
   const leaf = o.leaf * k;
   const count = Math.round((n * n * o.density) / (Math.PI * leaf * leaf * 0.5));
@@ -114,20 +121,20 @@ function foliageGen(n, o) {
     const x = R() * n;
     const y = R() * n;
     const s = sample(surf, n, x, y);
-    const depth = s + (R() - 0.7) * 0.34; // 多くは房の表面のすぐ内側
-    const len = leaf * (0.65 + 0.7 * R());
-    const wid = len * (0.42 + 0.22 * R());
+    const depth = s + (R() - 0.72) * 0.3; // 多くは房の表面のすぐ内側
+    const len = leaf * (0.7 + 0.6 * R());
+    const wid = len * (0.45 + 0.2 * R());
     const ang = R() * Math.PI * 2;
     const g = R() * Math.PI * 2;
     const gc = Math.cos(g);
     const gs = Math.sin(g);
-    const br = 0.7 + 0.6 * R();
-    const young = R() < o.young ? 0.5 + 0.5 * R() : 0;
+    const br = 0.86 + 0.28 * R();
+    const young = R() < o.young * (0.2 + 1.6 * smoothstep(0.35, 0.8, tone[(y | 0) * n + (x | 0)])) ? 0.6 + 0.4 * R() : 0; // 若葉は斑に固まる
     stamp(n, x, y, len, wid, ang, (i, u, v, d) => {
-      const h = depth + (1 - d) * 0.06;
+      const h = depth + (1 - d) * 0.05;
       if (h > H[i]) {
         H[i] = h;
-        L[i] = br * (0.8 + 0.32 * (u * gc + v * gs)) * (1 - 0.22 * d) * (Math.abs(v) < 0.12 ? 0.9 : 1); // 葉脈
+        L[i] = br * (0.9 + 0.16 * (u * gc + v * gs)) * (1 - 0.15 * d) * (Math.abs(v) < 0.12 ? 0.93 : 1); // 葉脈
         M[i] = young;
       }
     });
@@ -136,17 +143,18 @@ function foliageGen(n, o) {
   const mask = new Float32Array(n * n);
   const cav = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
-  // 房の上側（+v＝壁では上）ほど明るく：画質 low（凹凸の光が無い）でも房の丸みが見えるように、光を少し焼き込む
-  const sb = blur(surf, n, 3);
+  // 房の上側（+v）ほど明るく、下側は暗く（光の焼き込み）。房の間は深い影
+  const sb = blur(surf, n, 4);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const i = y * n + x;
-      const e = smoothstep(0.12, 0.95, H[i]); // 外側ほど 1
-      const up = (sb[((y + 3) % n) * n + x] - sb[((y - 3 + n) % n) * n + x]) * 2.2;
-      lum[i] = L[i] * (0.22 + 0.95 * e) * (0.85 + 0.3 * tone[i]) * (1 + clamp01(up + 0.5) * 0.5 - 0.25);
-      mask[i] = clamp01(M[i] * (0.4 + 0.8 * e) + 0.25 * smoothstep(0.6, 0.9, tone[i]) * e);
-      cav[i] = 0.18 + 0.82 * smoothstep(0.05, 0.8, H[i]);
-      rough[i] = 0.82 + 0.3 * (1 - e);
+      const e = smoothstep(0.1, 0.92, H[i]); // 外側ほど 1
+      const up = (sb[((y + 4) % n) * n + x] - sb[((y - 4 + n) % n) * n + x]) * 5.5;
+      const light = Math.max(0.5, Math.min(1.35, 0.92 + up));
+      lum[i] = L[i] * (0.26 + 0.9 * e) * light * (0.88 + 0.24 * tone[i]);
+      mask[i] = clamp01(M[i] * (0.3 + 0.9 * e) * (0.6 + 0.4 * clamp01(up + 0.5)) + 0.3 * smoothstep(0.62, 0.9, tone[i]) * e);
+      cav[i] = 0.2 + 0.8 * smoothstep(0.05, 0.75, H[i]);
+      rough[i] = 0.84 + 0.28 * (1 - e);
     }
   }
   return { lum: meanOne(lum), mask, cav, rough, height: blur(H, n, 1), normal: o.normal };
@@ -155,15 +163,15 @@ function foliageGen(n, o) {
 // ---------------- 生け垣（迷路の壁と笠石）：細かい葉がびっしり詰まった刈り込み ----------------
 defineSurface('hedge', {
   size: 512,
-  defaults: { scale: 0.26, normal: 1.0, macro: 0.5, macroScale: 0.22 },
-  gen: (n) => foliageGen(n, { seed: 400, leaf: 4.4, big: 5, mid: 12, holes: 18, holeRate: 0.42, density: 2.6, young: 0.2, normal: 3.2 }),
+  defaults: { scale: 0.26, normal: 1.0, macro: 0.6, macroScale: 0.22 },
+  gen: (n) => foliageGen(n, { seed: 400, leaf: 4.6, big: 3, mid: 8, density: 2.6, young: 0.3, normal: 3.0 }),
 });
 
 // ---------------- 木の葉（遠くの木・茂み・シダ）：葉が大きめで房がはっきりした茂み ----------------
 defineSurface('foliage', {
   size: 512,
   defaults: { scale: 0.5, normal: 1.0, macro: 0.3 },
-  gen: (n) => foliageGen(n, { seed: 410, leaf: 6.5, big: 3, mid: 8, holes: 12, holeRate: 0.45, density: 2.2, young: 0.15, normal: 3.0 }),
+  gen: (n) => foliageGen(n, { seed: 410, leaf: 6.5, big: 3, mid: 6, density: 2.2, young: 0.2, normal: 3.0 }),
 });
 
 // ---------------- 土（道・古戦場や峡谷の地面）：踏み固めた土に小石と乾いたひび ----------------

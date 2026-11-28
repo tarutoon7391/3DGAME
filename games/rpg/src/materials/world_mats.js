@@ -6,48 +6,62 @@
 // W3 が足した知らない role は、色（明るさ・色相）と opts から決める既定の質感にする（autoLook）。
 // テクスチャは UV ではなくワールド座標で貼る（箱・地面・迷路の壁の UV は大きさに関係なく 0〜1 のため）。
 // ただし動く物（扉）は部品の座標（space: 'object'）で貼る（ワールド座標だと動いたときに模様が滑る）
+// 部品の指定：{ kind, ...surface（surface.js の SurfaceMaterial）, mat: 材質の数値（opts より優先）, color: 色の差し替え,
+//   smooth: true でなめらかな陰（flatShading なし。頂点の法線がなめらかな形＝生け垣・門柱の玉・幹だけ丸く見える） }
+// エリアに合わせて決める値（高台の高さ・地面の色）は関数で受け取る：(色, opts, ctx{ wallH, ground }) => 部品
 import * as THREE from 'three';
 import { SurfaceMaterial, hasSurface } from './surface.js';
 import './world_tex.js';
 import './world_tex_b.js';
 import './world_tex_c.js';
+import './world_tex_d.js';
 import './char_tex.js';
 
 // ---------------- 質感の部品 ----------------
-// { kind, ...surface の指定（surface.js の SurfaceMaterial）, mat: 材質の数値（opts より優先）, color: 色の差し替え }
 const S = {
   // 地面
   lawn: { kind: 'grass', tint: 0x7a6634, tintAmt: 0.6, macroTint: 0.18 },
-  meadow: { kind: 'meadow', tint: 0x9c9258, tintAmt: 0.5, macroTint: 0.22 },
-  dirt: { kind: 'dirt', tint: 0x4a3a2c, tintAmt: 0.5, macroTint: 0.2 },
-  dust: { kind: 'dirt', tint: 0x9a8f86, tintAmt: 0.35, macroTint: 0.3, scale: 0.26 },
+  meadow: { kind: 'meadow', tint: 0x9c8a52, tintAmt: 0.55, macroTint: 0.3 },
+  dirt: { kind: 'dirt', tint: 0x4a3a2c, tintAmt: 0.45, macroTint: 0.2 },
+  earth: { kind: 'earth', tint: 0x4a3e30, tintAmt: 0.5, macroTint: 0.15 },
   sand: { kind: 'dirt', tint: 0xb59a74, tintAmt: 0.3, macroTint: 0.3, scale: 0.35 },
-  ash: { kind: 'basalt', scale: 0.22, emis: false, tint: 0x4a403a, tintAmt: 0.3, macro: 0.5 },
+  cinder: { kind: 'cinder', tint: 0x6a625c, tintAmt: 0.55, macroTint: 0.12, mat: { roughness: 0.85 } },
   // 植物
-  hedge: { kind: 'hedge', tint: 0x8fae40, tintAmt: 0.5, baseAO: [0.42, 1.9] },
-  hedgeTop: { kind: 'hedge', tint: 0xa0bc4c, tintAmt: 0.55 },
   leaf: { kind: 'foliage', tint: 0x9cb04a, tintAmt: 0.45 },
-  bark: { kind: 'bark', tint: 0x66703f, tintAmt: 0.5, baseAO: [0.6, 0.8] },
+  bark: { kind: 'bark', tint: 0x66703f, tintAmt: 0.5, baseAO: [0.6, 0.8], smooth: true },
   tuft: { kind: 'grime', scale: 1.4, normal: 0.3, baseAO: [0.45, 0.5], tint: 0xb3a35a, tintAmt: 0.3 },
   // 石
   masonry: { kind: 'masonry', tint: 0x4f4a3a, tintAmt: 0.4 },
   ashlar: { kind: 'ashlar', tint: 0x4f4a3a, tintAmt: 0.3 },
-  rock: { kind: 'rock', tint: 0x59673a, tintAmt: 0.45, baseAO: [0.6, 1.0] },
-  floor: { kind: 'flagstone', tint: 0x3a3226, tintAmt: 0.55 },
+  stone: { kind: 'stone', tint: 0x5a6a3a, tintAmt: 0.45, baseAO: [0.55, 0.6] },
+  rock: { kind: 'rock', tint: 0x59673a, tintAmt: 0.45, baseAO: [0.5, 0.9] },
+  cliff: { kind: 'cliff', tint: 0x55663a, tintAmt: 0.5, baseAO: [0.5, 1.4] },
+  floor: { kind: 'flagstone', tint: 0x3a3226, tintAmt: 0.5 },
   // 木・布・金属
   door: { kind: 'planks', space: 'object', tint: 0x2c2c30, tintAmt: 0.9, mat: { metalness: 0, roughness: 0.82 } },
   timber: { kind: 'timber', tint: 0x3a3a2a, tintAmt: 0.3 },
   boards: { kind: 'boards' },
-  carpet: { kind: 'carpet', tint: 0xc0973f, tintAmt: 0.85, mat: { roughness: 1 } },
+  carpet: { kind: 'carpet', tint: 0x8a6a36, tintAmt: 0.62, mat: { roughness: 1 } },
   banner: { kind: 'cloth', space: 'world', scale: 2.5, tint: 0xc0973f, tintAmt: 0.3, mat: { roughness: 0.95 } },
   metal: { kind: 'metal', space: 'world', scale: 1.5 },
-  // 発光
+  // 花（白い玉の花・床の小さな花）：真っ白にしない。上が明るく下が暗い
+  flower: { kind: 'stone', scale: 3, normal: 0.3, upAO: 0.45, color: 0xd8d2c2, mat: { roughness: 0.75 } },
+  // 発光：光るのは大きな割れ目の熱い区間だけ。上を向いた面（見下ろし）と高い所は弱く
   lava: { kind: 'lava', flow: [0.0, -0.035], mat: { emissiveIntensity: 2.4, roughness: 0.6 } },
-  basaltHot: { kind: 'basalt', emis: true, emisFloor: 0, emisMacro: 0.9, mat: { emissive: 0xff4a12, emissiveIntensity: 1.6 } },
+  basaltHot: { kind: 'basalt', emis: true, emisFloor: 0, emisMacro: 0.85, emisUp: 0.25, emisHigh: [0.35, 2.5, 9], mat: { emissive: 0xff4a12, emissiveIntensity: 1.9 } },
 };
 
 /** 色を少しだけ変えた部品（エリアごとの土汚れ・苔の色など） */
 const v = (base, over) => ({ ...base, ...over });
+
+/** 生け垣（森の迷路の壁・笠石）：3方向から貼って斜めの面で伸びない。上は明るい若葉、根元は暗い青緑 */
+const HEDGE = { kind: 'hedge', tint: 0x9cbc4c, tintAmt: 0.55, tri: true, smooth: true, macroTint: 0.12, foot: [0x16302a, 0.6, 1.4], baseAO: [0.5, 1.2], upAO: 0.3, top: [0x86ad44, 0.3] };
+
+/**
+ * 高台（屋外の入口通路の両脇の岩盤）の岩：横の面は地層の岩壁、上の面（高さ wallH）は地面と同じ質感で覆う。
+ * その上にのる岩は高さが違うので覆われず、岩のまま（地面のこぶに見えないように）
+ */
+const plateau = (rock, coverKind, coverScale) => (c, o, a) => ({ ...rock, cover: { kind: coverKind, color: a.ground, scale: coverScale, y: a.wallH, band: 0.5, amount: 0.95 } });
 
 /**
  * エリア × role → 質感。'*' はどのエリアにも効く既定。null は「質感なし（普通の材質）」。
@@ -68,14 +82,14 @@ const LOOK = {
     door: S.door,
     torchPost: S.timber,
     gateStone: S.ashlar,
-    gatePost: (c) => (isWoody(c) ? S.timber : S.ashlar),
+    gatePost: (c) => (isWoody(c) ? S.timber : v(S.stone, { smooth: true })),
     signPost: S.timber,
     signBoard: S.boards,
     trunk: S.bark,
     leaf: S.leaf,
     lavaRock: S.basaltHot,
     lava: S.lava,
-    volcano: v(S.basaltHot, { scale: 0.05, mat: { emissive: 0xff3a0a, emissiveIntensity: 1.2 } }),
+    volcano: v(S.basaltHot, { scale: 0.05, emisUp: 1, emisHigh: null, mat: { emissive: 0xff3a0a, emissiveIntensity: 1.2 } }),
     volcanoGlow: v(S.lava, { scale: 0.12, flow: [0, 0.03] }),
     crystal: { kind: 'crystal', mat: { roughness: 0.25, metalness: 0.1 } },
     planet: { kind: 'gas', tint: 0xb39ddb, tintAmt: 0.45 },
@@ -84,21 +98,30 @@ const LOOK = {
     isleTop: v(S.lawn, { scale: 0.12 }),
     circle: null,
     flame: null,
-    // W3 が足す予定の role（統合前に用意しておく）
+    lavaCrack: null,
+    // W3 が Round 1 で足した role
     path: S.dirt,
     grass: S.tuft,
     groundPatch: S.dirt,
     banner: S.banner,
     metal: S.metal,
     snow: { kind: 'snow' },
+    ice: { kind: 'ice', mat: { roughness: 0.3, metalness: 0 } },
+    scorch: v(S.cinder, { tintAmt: 0.3 }),
+    flower: S.flower,
+    ruin: v(S.masonry, { tint: 0x5a5648, tintAmt: 0.45 }),
+    coral: v(S.stone, { scale: 2.2, tintAmt: 0.25, baseAO: [0.5, 0.5] }),
+    bone: v(S.stone, { scale: 2.5, tint: 0x6a5e48, tintAmt: 0.35, mat: { roughness: 0.7 } }),
   },
   forest: {
     ground: S.lawn,
     groundPatch: S.lawn,
-    wall: S.hedge,
-    wallTop: S.hedgeTop,
+    wall: HEDGE,
+    wallTop: v(HEDGE, { sphere: true, foot: null, baseAO: null, upAO: 0.4, top: [0x9cc050, 0.35] }),
     rock: v(S.rock, { tint: 0x4f6a2e, tintAmt: 0.6, top: [0x4d6e2a, 0.55] }),
-    path: v(S.dirt, { tint: 0x3a2e20, tintAmt: 0.55 }),
+    // 小道：芯は落ち葉と根の土、縁（緑がかった色）は苔の多い土
+    path: (c) => (isGreenish(c) ? { kind: 'mossfloor', tint: 0x3f5a22, tintAmt: 0.75, color: 0x5a5a3a } : { kind: 'forestfloor', tint: 0x445e24, tintAmt: 0.7, color: 0x6e5a40 }),
+    gatePost: v(S.stone, { smooth: true, tint: 0x4e6a2c, tintAmt: 0.55, top: [0x50702c, 0.45], foot: [0x3a3426, 0.5, 0.8] }),
   },
   canyon: {
     ground: S.sand,
@@ -115,49 +138,53 @@ const LOOK = {
   },
   castle: {
     ground: v(S.dirt, { tint: 0x221d26, tintAmt: 0.5 }),
-    wall: v(S.masonry, { tint: 0x3b3a30, tintAmt: 0.45 }),
-    rock: v(S.masonry, { tint: 0x35302c, tintAmt: 0.5, scale: 1 / 3.6 }), // 屋内の入口通路の壁も石積み
-    tileA: v(S.floor, { tint: 0x2a2420, tintAmt: 0.6 }),
-    tileB: v(S.floor, { tint: 0x2a2420, tintAmt: 0.6 }),
+    wall: v(S.masonry, { tint: 0x353a2c, tintAmt: 0.5, foot: [0x262a22, 0.4, 1.4] }),
+    rock: v(S.masonry, { tint: 0x353a2c, tintAmt: 0.5, scale: 1 / 3.6, foot: [0x262a22, 0.4, 1.4] }), // 屋内の入口通路の壁も石積み
+    tileA: v(S.floor, { tint: 0x2a2420, tintAmt: 0.5, macroTint: 0.2 }),
+    tileB: v(S.floor, { tint: 0x2a2420, tintAmt: 0.5, macroTint: 0.2 }),
   },
   abyss: {
     ground: v(S.dirt, { tint: 0x1c1012, tintAmt: 0.5 }),
     wall: v(S.masonry, { tint: 0x2a1a18, tintAmt: 0.5 }),
     rock: v(S.masonry, { tint: 0x2a1a18, tintAmt: 0.5, scale: 1 / 3.6 }),
-    carpet: v(S.carpet, { tint: 0xa0823e }),
+    carpet: v(S.carpet, { tint: 0x8a7440 }),
   },
   wilds: {
     ground: S.meadow,
-    groundPatch: S.meadow,
+    groundPatch: v(S.meadow, { lum: 1.1, macroTint: 0.45 }),
     tileA: S.meadow,
     tileB: S.meadow,
     tile: S.meadow,
-    wall: v(S.masonry, { tint: 0x5f6a3a, tintAmt: 0.5, top: [0x6f8a3a, 0.75] }),
-    rock: v(S.rock, { tint: 0x6a7440, tintAmt: 0.5, top: [0x748f3c, 0.8] }),
-    pillar: v(S.ashlar, { tint: 0x5f6a3a, tintAmt: 0.4 }),
-    trim: v(S.ashlar, { tint: 0x5f6a3a, tintAmt: 0.4 }),
-    path: v(S.dirt, { tint: 0x6a5a3a, tintAmt: 0.45 }),
+    wall: v(S.masonry, { tint: 0x56633a, tintAmt: 0.5, top: [0x6f8a3a, 0.6], foot: [0x4a4430, 0.35, 0.8] }),
+    rock: plateau(v(S.cliff, { tint: 0x5a6a38, foot: [0x5a5236, 0.45, 1.0] }), 'meadow', 0.22),
+    pillar: v(S.ashlar, { tint: 0x56633a, tintAmt: 0.45, foot: [0x4a4430, 0.35, 0.8] }),
+    trim: v(S.ashlar, { tint: 0x56633a, tintAmt: 0.45 }),
+    path: S.earth,
   },
   dusk: {
-    ground: S.dust,
-    groundPatch: S.dust,
-    tileA: v(S.floor, { tint: 0x5a5638, tintAmt: 0.6, lum: 0.85 }), // 目地と汚れに土と苔の色
+    ground: S.earth,
+    // 屋外の床のまだら：崩れた石畳の残り
+    groundPatch: v(S.floor, { tint: 0x4a4030, tintAmt: 0.55, lum: 0.9, macro: 0.5 }),
+    tileA: v(S.floor, { tint: 0x5a5638, tintAmt: 0.6, lum: 0.85 }),
     tileB: v(S.floor, { tint: 0x5a5638, tintAmt: 0.6, lum: 0.85 }),
-    wall: v(S.masonry, { tint: 0x5a5446, tintAmt: 0.45, top: [0x8a7a5a, 0.5] }),
-    rock: v(S.rock, { tint: 0x7a6a4a, tintAmt: 0.45, top: [0x8a7a52, 0.6] }),
-    path: S.dust,
+    wall: v(S.masonry, { tint: 0x3e3a32, tintAmt: 0.5, top: [0x7a6e58, 0.4], foot: [0x3a3228, 0.45, 1.2] }),
+    rock: plateau(v(S.cliff, { tint: 0x5a5040, tintAmt: 0.45 }), 'earth', 0.22),
+    pillar: v(S.ashlar, { tint: 0x3e3a32, tintAmt: 0.45 }),
+    trim: v(S.ashlar, { tint: 0x3e3a32, tintAmt: 0.45 }),
+    ruin: v(S.masonry, { tint: 0x3e3a32, tintAmt: 0.5 }),
+    path: S.earth,
   },
   frost: {
     ground: { kind: 'snow' },
-    groundPatch: { kind: 'snow' },
+    groundPatch: { kind: 'snow', lum: 1.2 },
     tileA: { kind: 'ice', tint: 0xffffff, tintAmt: 0.5, mat: { roughness: 0.4, metalness: 0 } },
     tileB: { kind: 'ice', tint: 0xffffff, tintAmt: 0.5, mat: { roughness: 0.4, metalness: 0 } },
-    wall: v(S.masonry, { tint: 0x6a7684, tintAmt: 0.4, top: [0xf2f6fa, 0.9] }),
-    rock: v(S.rock, { tint: 0x8a98a6, tintAmt: 0.4, top: [0xf2f6fa, 0.9] }),
-    pillar: v(S.ashlar, { top: [0xf2f6fa, 0.9] }),
-    trim: v(S.ashlar, { top: [0xf2f6fa, 0.9] }),
-    trunk: v(S.bark, { top: [0xf2f6fa, 0.8] }),
-    leaf: v(S.leaf, { tint: 0x5a7a5a, top: [0xf2f6fa, 0.85] }),
+    wall: v(S.masonry, { tint: 0x5a6674, tintAmt: 0.4, top: [0xe4ebf2, 0.85] }),
+    rock: plateau(v(S.cliff, { tint: 0x6a7684, tintAmt: 0.4, top: [0xe4ebf2, 0.7] }), 'snow', 0.35),
+    pillar: v(S.ashlar, { top: [0xe4ebf2, 0.85] }),
+    trim: v(S.ashlar, { top: [0xe4ebf2, 0.85] }),
+    trunk: v(S.bark, { top: [0xe4ebf2, 0.8] }),
+    leaf: v(S.leaf, { tint: 0x5a7a5a, top: [0xe4ebf2, 0.85] }),
   },
   sea: {
     ground: v(S.rock, { tint: 0x2f5a3a, tintAmt: 0.5, scale: 0.2 }),
@@ -169,31 +196,35 @@ const LOOK = {
     carpet: v(S.carpet, { tint: 0x7ac0b8 }),
   },
   lava: {
-    ground: S.ash,
-    groundPatch: S.ash,
+    ground: S.cinder,
+    groundPatch: v(S.cinder, { lum: 1.1, tintAmt: 0.7 }),
     tileA: { kind: 'hotstone', lum: 0.9, emisMacro: 1, mat: { emissive: 0xff4a12, emissiveIntensity: 0.7 } }, // 光る割れ目は控えめに（予兆の円と紛れないように）
     tileB: { kind: 'hotstone', lum: 0.9, emisMacro: 1, mat: { emissive: 0xff4a12, emissiveIntensity: 0.7 } },
-    wall: v(S.basaltHot, { mat: { emissive: 0xff4a12, emissiveIntensity: 1.3 }, baseAO: [0.6, 1.2] }),
-    rock: v(S.basaltHot, { mat: { emissive: 0xff4a12, emissiveIntensity: 1.3 } }),
-    pillar: v(S.basaltHot, { mat: { emissive: 0xff4a12, emissiveIntensity: 1.0 } }),
+    wall: v(S.basaltHot, { baseAO: [0.6, 1.2] }),
+    rock: S.basaltHot,
+    pillar: S.basaltHot,
     trim: v(S.ashlar, { tint: 0x1e1612, tintAmt: 0.5 }),
-    path: S.ash,
+    path: S.cinder,
+    scorch: v(S.cinder, { tintAmt: 0.2, lum: 0.8 }),
   },
   space: {
     ground: v(S.rock, { tint: 0x4a3a7a, tintAmt: 0.35, scale: 0.15 }),
+    groundPatch: v(S.stone, { scale: 0.4, tint: 0x8a84c8, tintAmt: 0.35 }), // 寒色の星屑の汚れ
     wall: v(S.masonry, { tint: 0x5a4aa0, tintAmt: 0.3 }),
     rock: v(S.rock, { tint: 0x4a3a7a, tintAmt: 0.35 }),
     tileA: { kind: 'marble', tint: 0x6a5ab0, tintAmt: 0.6, mat: { roughness: 0.5 } },
     tileB: { kind: 'marble', tint: 0x6a5ab0, tintAmt: 0.6, mat: { roughness: 0.5 } },
   },
   sky: {
-    ground: { kind: 'cloud', scale: 0.05, mat: { roughness: 1 } },
+    // 雲の上の白い石畳（まだらも同じ石畳で、色だけ少しちがう）
+    ground: v(S.floor, { tint: 0x9a968c, tintAmt: 0.4, macroTint: 0.25 }),
+    groundPatch: v(S.floor, { tint: 0x9a968c, tintAmt: 0.45, lum: 1.1 }),
     wall: { kind: 'ashlar', tint: 0xb8b2a6, tintAmt: 0.3 },
-    rock: { kind: 'ashlar', tint: 0xb8b2a6, tintAmt: 0.3 }, // 入口の両脇も白い切り石
+    rock: v(S.rock, { tint: 0x9aa08a, tintAmt: 0.35 }), // 入口の両脇の高台とその上の岩：白い自然の岩
     pillar: { kind: 'marble', tint: 0x9a9aa2, tintAmt: 0.5 },
     trim: { kind: 'metal', space: 'world', scale: 1.2, mat: { metalness: 0.85, roughness: 0.38 } },
-    tileA: { kind: 'marble', tint: 0x9a9aa2, tintAmt: 0.55 },
-    tileB: { kind: 'marble', tint: 0x9a9aa2, tintAmt: 0.55 },
+    tileA: v(S.floor, { tint: 0x9a968c, tintAmt: 0.45 }),
+    tileB: v(S.floor, { tint: 0x9a968c, tintAmt: 0.45 }),
     gateStone: { kind: 'marble', tint: 0x9a9aa2, tintAmt: 0.5 },
   },
   machine: {
@@ -203,18 +234,19 @@ const LOOK = {
     rock: { kind: 'metalpanel', tint: 0x9aa0a6, tintAmt: 0.6, scale: 0.2, mat: { metalness: 0.3, roughness: 0.66 } },
     pillar: { kind: 'metalpanel', tint: 0x9aa0a6, tintAmt: 0.6, scale: 0.4, mat: { metalness: 0.45, roughness: 0.5 } },
     trim: { kind: 'metalpanel', scale: 0.5, mat: { metalness: 0.3, roughness: 0.4, emissive: 0x16c8d0, emissiveIntensity: 0.7 } },
-    tileA: { kind: 'metalpanel', tint: 0x9aa0a6, tintAmt: 0.6, mat: { metalness: 0.35, roughness: 0.6 } },
-    tileB: { kind: 'metalpanel', tint: 0x9aa0a6, tintAmt: 0.6, mat: { metalness: 0.35, roughness: 0.6 } },
+    tileA: { kind: 'metalpanel', tint: 0x9aa0a6, tintAmt: 0.6, cells: 2, macro: 0.6, mat: { metalness: 0.35, roughness: 0.6 } },
+    tileB: { kind: 'metalpanel', tint: 0x9aa0a6, tintAmt: 0.6, cells: 2, macro: 0.6, mat: { metalness: 0.35, roughness: 0.6 } },
     carpet: { kind: 'metalpanel', scale: 0.5, mat: { metalness: 0.4, roughness: 0.5 } },
     door: v(S.door, { kind: 'metalpanel', scale: 0.4, mat: { metalness: 0.7, roughness: 0.45 } }),
   },
   hell: {
-    ground: S.ash,
+    ground: v(S.cinder, { tint: 0x3a2224, tintAmt: 0.4 }),
+    groundPatch: v(S.cinder, { tint: 0x3a2224, tintAmt: 0.5 }),
     wall: v(S.masonry, { tint: 0x1a0a0c, tintAmt: 0.5 }),
-    rock: v(S.basaltHot, { mat: { emissive: 0xff2a12, emissiveIntensity: 1.2 } }), // 冥界は赤く光る割れ目の岩盤
+    rock: v(S.basaltHot, { mat: { emissive: 0xff2a12, emissiveIntensity: 1.6 } }), // 冥界は赤く光る割れ目の岩盤
     tileA: v(S.floor, { tint: 0x140808, tintAmt: 0.6 }),
     tileB: v(S.floor, { tint: 0x140808, tintAmt: 0.6 }),
-    trim: v(S.basaltHot, { mat: { emissive: 0x5ad01a, emissiveIntensity: 1.3 } }),
+    trim: v(S.basaltHot, { emisUp: 1, emisHigh: null, mat: { emissive: 0x5ad01a, emissiveIntensity: 1.3 } }),
   },
 };
 
@@ -226,6 +258,12 @@ const _hsl = { h: 0, s: 0, l: 0 };
 function isWoody(color) {
   _c.set(color).getHSL(_hsl);
   return _hsl.h > 0.03 && _hsl.h < 0.13 && _hsl.s > 0.18 && _hsl.l < 0.5;
+}
+
+/** 緑がかった色か（小道の縁など） */
+function isGreenish(color) {
+  _c.set(color).getHSL(_hsl);
+  return _hsl.h > 0.17 && _hsl.h < 0.45 && _hsl.s > 0.12;
 }
 
 /**
@@ -240,13 +278,13 @@ function autoLook(color, opts) {
   return { kind: 'grime', tint: 0x3a3428, tintAmt: 0.35 };
 }
 
-function lookFor(areaId, role, color, opts) {
+function lookFor(areaId, role, color, opts, actx) {
   const a = LOOK[areaId];
   let l;
   if (role && a && role in a) l = a[role];
   else if (role && role in LOOK['*']) l = LOOK['*'][role];
   else l = autoLook(color, opts);
-  if (typeof l === 'function') l = l(color, opts);
+  if (typeof l === 'function') l = l(color, opts, actx);
   if (!l || !hasSurface(l.kind)) return null;
   return l;
 }
@@ -257,17 +295,19 @@ function lookFor(areaId, role, color, opts) {
 export function createWorldMats(area) {
   const cache = new Map();
   const areaId = area && area.id;
+  const def = (area && area.def) || {};
+  const actx = { wallH: def.wallH ?? 3.2, ground: def.ground ?? 0x808080 };
   return {
     /** エリア内で使い回す material（dispose はエリア破棄時にまとめて） */
     mat(color, opts = null, role = null) {
       const key = `${color}|${opts ? JSON.stringify(opts) : ''}|${role || ''}`;
       let m = cache.get(key);
       if (!m) {
-        const look = lookFor(areaId, role, color, opts);
-        const { mat: over = null, color: col = null, ...surface } = look || {};
+        const look = lookFor(areaId, role, color, opts, actx);
+        const { mat: over = null, color: col = null, smooth = false, ...surface } = look || {};
         m = new SurfaceMaterial({
-          color: col ?? color, roughness: 0.9, flatShading: true, ...(opts || {}), ...(over || {}),
-          surface: look ? surface : null,
+          color: col ?? color, roughness: 0.9, flatShading: !smooth, ...(opts || {}), ...(over || {}),
+          surface: look ? (smooth ? { vnormal: true, ...surface } : surface) : null,
         });
         cache.set(key, m);
       }

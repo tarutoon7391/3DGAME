@@ -1,42 +1,37 @@
 // 衣装スキン その8（重騎士、ブーメラン使い〜献身者）。部品は costume_kit.js
-import * as THREE from 'three';
-import { metal, glow, surf, soft } from './costume_kit.js';
+import { metal, glow, surf } from './costume_kit.js';
 import { mat, geo, part } from './models.js';
-import { domeGeometry, taperTubeGeometry, arcBandGeometry } from './materials/char_shapes.js';
+import { arcBandGeometry } from './materials/char_shapes.js';
+import { greatHelmGeometry, plumeGeometry } from './materials/char_gear.js';
 
 const LEATHER = 0x6b4423;
 const GOLD = 0xffcc33;
 const SKIN = 0xf1c27d;
 
 /**
- * 重騎士（画質 high）：丸みのある兜に赤い房飾り、えり当て、胸と背の稜線、真鍮の縁取り、3枚重ねの肩当て、
- * 腰の草摺と太ももの板、ひざ当て・鉄靴。腕の見えるすき間は鎖かたびら（bodyLook）
+ * 重騎士（画質 high）：筒形の兜（前から頭頂を越える稜線・真鍮の帯と鋲・目のすき間）に扇に広がる赤い房飾り、えり当て、
+ * 胸と背の稜線、真鍮の縁取り、3枚重ねの肩当て（首を守る立てた板つき）、腰の草摺と太ももの板、ひざ当て・鉄靴。
+ * 腕の見えるすき間は鎖かたびら（bodyLook）
  */
 function knightHi(k) {
   const R = k.R;
-  // 板金：少し暗く、くすみ（マスクの所に茶色の汚れ）を足した粗めの鋼。暗い城のランタンで白く飛ばないように
-  const steel = (c) => mat(c, { metalness: 0.7, roughness: 0.52, surface: { kind: 'metal', tint: 0x5a4a3a, tintAmt: 0.3 } });
-  const plate = steel(0x9ea3a8);
-  const dark = steel(0x5f646a);
-  const trim = metal(0xb08f45); // 真鍮の縁
+  // 板金：暗い鋼（紫の城の光でもラベンダー色のプラスチックに見えないよう、地色は暗く少し暖かい灰色・金属感は高め）。
+  // くすみの汚れ（マスクの所に茶色）を足す。光は真鍮の縁と板のふちに細く出る
+  const steel = (c, flat = true) => mat(c, { metalness: 0.82, roughness: 0.46, flatShading: flat, surface: { kind: 'metal', tint: 0x4a3c30, tintAmt: 0.35 } });
+  const plate = steel(0x76777a);
+  const dark = steel(0x4d4f53);
+  const plateS = steel(0x76777a, false); // なめらかな陰影（兜・肩当て）
+  const trim = mat(0xa8863e, { metalness: 0.85, roughness: 0.4, flatShading: false, surface: { kind: 'metal' } }); // 真鍮の縁
   const black = 0x15161a;
-  const plume = soft(0x8e2026, 'hair');
-  const plumeDark = soft(0x5e1418, 'hair');
-  // ---- 兜（筒形のグレートヘルム：丸い頭頂・前を回る目のすき間・息の穴・正面の稜線・真鍮の縁） ----
-  // 平らな面だと真上のランタンの照り返しが面ごと白く飛ぶので、丸い形にして光を小さな筋にする
-  k.cy(0.293, 0.305, 0.44, plate, 0, 1.8, 0, R, 0, 0, 0, 20);
-  part(geo('kn_helm_top', () => domeGeometry(0.293, 0.17, 0.293, 0.5, 20, 6)), plate, 0, 2.02, 0, R);
-  part(geo('kn_slit', () => arcBandGeometry(0.3, 0.045, -1.05, 2.1, 12)), mat(black, { surface: null, roughness: 0.6 }), 0, 1.9, 0, R); // 目のすき間
-  k.b(0.045, 0.4, 0.04, dark, 0, 1.8, 0.3); // 正面の稜線
+  // ---- 兜 ----
+  const H = geo('kn2_helm', () => greatHelmGeometry());
+  part(H.shell, plateS, 0, 0, 0, R);
+  part(H.trim, trim, 0, 0, 0, R);
+  part(geo('kn_slit', () => arcBandGeometry(0.3, 0.045, -1.05, 2.1, 12)), mat(black, { surface: null, roughness: 0.6 }), 0, 1.9, 0, R); // 目のすき間（稜線が左右に分ける）
   for (const y of [1.74, 1.68]) for (const a of [-0.5, -0.3, 0.3, 0.5]) k.b(0.026, 0.026, 0.02, black, Math.sin(a) * 0.3, y, Math.cos(a) * 0.3, R, 0, a, 0); // 息の穴
-  k.cy(0.312, 0.312, 0.035, trim, 0, 1.6, 0, R, 0, 0, 0, 20); // 兜のすその縁
-  k.cy(0.298, 0.298, 0.03, trim, 0, 2.02, 0, R, 0, 0, 0, 20); // 頭頂の縁
-  k.cy(0.035, 0.045, 0.07, trim, 0, 2.2, 0.06); // 房飾りの台
-  // 房飾り：頭頂から兜の後ろへ弧を描いて流れ、背中へ垂れる馬の毛（うすく細くなる管と、先で分かれる毛先）
-  part(geo('kn_plume', () => taperTubeGeometry([[0, 2.22, 0.08], [0, 2.31, -0.08], [0, 2.23, -0.28], [0, 2.0, -0.41], [0, 1.76, -0.45]], 0.1, 0.045, 0.75)), plume, 0, 0, 0, R);
-  for (const [x, dz, len] of [[-0.06, 0.01, 0.26], [-0.025, -0.02, 0.32], [0.02, 0.02, 0.3], [0.055, -0.01, 0.24], [0, -0.035, 0.36]]) {
-    part(geo(`kn_plume_t${x}_${len}`, () => taperTubeGeometry([[x * 0.6, 1.9, -0.44], [x, 1.72, -0.46 + dz], [x * 1.4, 1.88 - len, -0.43 + dz]], 0.032, 0.008, 1, 5, 8)), plumeDark, 0, 0, 0, R);
-  }
+  k.cy(0.032, 0.042, 0.06, trim, 0, 2.255, -0.025); // 房飾りの台
+  // 房飾り：頭頂の後ろから扇に広がって背中へ垂れる馬の毛（細い平たい毛の束。根元は暗く毛先は明るい。つやは控えめ）
+  part(geo('kn2_plume', () => plumeGeometry()), mat(0x8a1f25, { flatShading: false, roughness: 0.82, surface: { kind: 'hair' } }), 0, 0, 0, R);
   k.bx(0.5, 0.1, 0.46, dark, 0, 1.575, 0, R, { r: 0.03 }); // えり当て
   // ---- 胸当て・背当て（稜線と真鍮の縁） ----
   k.bx(0.82, 0.76, 0.54, plate, 0, 1.22, 0, R, { r: 0.05, top: [1.03, 1.02], bot: [0.92, 0.94] });
@@ -52,12 +47,9 @@ function knightHi(k) {
     k.b(0.27, 0.025, 0.05, trim, x, 0.5, 0.282, R, 0.12);
     k.b(0.27, 0.025, 0.05, trim, x, 0.5, -0.282, R, -0.12);
   }
-  // ---- 肩当て（丸い肩の板に、下へ広がる2枚の板を重ねる。真鍮の縁）・ひじ当て・籠手 ----
+  // ---- 肩当て（丸い肩の板の下に3枚の板を重ね、真鍮の縁と鋲。内側に首を守る立てた板）・ひじ当て・籠手 ----
+  k.pauldrons(plateS, trim, 1.22, 3, true, 0.01);
   for (const a of k.arms) {
-    part(geo('kn_pauldron', () => domeGeometry(0.245, 0.16, 0.25, 0.56, 16, 6)), plate, 0, -0.01, 0, a);
-    part(geo('kn_pauldron_rim', () => new THREE.TorusGeometry(0.247, 0.014, 4, 18).rotateX(Math.PI / 2)), trim, 0, -0.035, 0, a);
-    k.cy(0.235, 0.252, 0.075, dark, 0, -0.085, 0, a, 0, 0, 0, 16);
-    k.cy(0.228, 0.245, 0.07, plate, 0, -0.15, 0, a, 0, 0, 0, 16);
     k.bx(0.27, 0.2, 0.29, plate, 0, -0.32, 0, a, { r: 0.05 }); // ひじ当て
     k.bx(0.16, 0.12, 0.06, dark, 0, -0.32, -0.16, a, { r: 0.02 }); // ひじの扇
   }

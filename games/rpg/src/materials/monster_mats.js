@@ -2,6 +2,11 @@
 // ・体（bodyMaterial）は個体ごと：ロジックが毎フレーム emissive を書き（被弾の白・溜めの赤）、ボスを消すときに dispose される
 // ・角・腹・膜・たてがみ・鎧などは色ごとに共有（skinMat。dispose しない）
 // ・どれも SurfaceMaterial（BossMaterial もその子）なので clone しても同じ見た目（W4 の時間停止が clone して色を書く）
+//
+// 体の塗り分け（BossMaterial）：データの色（look・color。凍結）はそのまま材質の color に入れ、シェーダの中で
+//   地色＝データの色を暗く・少しくすませた色、差し色＝データの色（模様のマスク・頂点色で指定した所）に分ける。
+//   どちらも材質の color からの倍率なので、時間停止が clone して color を灰色にすると全部が灰色になる
+// 頂点色の詰め方（vpack）：R＝明るさ（陰）、G＝差し色の量（筋肉の盛り上がり・毛先）、B＝光る所（毛先・膜の薄い所）
 import * as THREE from 'three';
 import { SurfaceMaterial } from './surface.js';
 import './monster_tex.js';
@@ -28,6 +33,13 @@ export function fiery(hex) {
   _c.getHSL(hsl);
   return hsl.s > 0.6 && (hsl.h < 0.12 || hsl.h > 0.97) && hsl.l > 0.25;
 }
+/** 色の明るさ（sRGB の HSL の l） */
+export function lightness(hex) {
+  _c.setHex(hex);
+  const hsl = {};
+  _c.getHSL(hsl);
+  return hsl.l;
+}
 
 // ---------------- 材質 ----------------
 const MATS = new Map();
@@ -40,79 +52,122 @@ function shared(key, make) {
   return m;
 }
 
-/**
- * surface の指定（undefined の項目は入れない：既定値を消さないように）
- * tintK：2つ目の色を「材質の色 × tintK」にする（明るさの倍率。tint の代わり）。材質の色についていくので、
- * W4 の時間停止が clone して色を灰色にしたときも、模様の所だけ色が残ることがない
- */
+/** surface の指定（undefined の項目は入れない：既定値を消さないように） */
+const SURF_KEYS = ['scale', 'normal', 'rough', 'cav', 'lum', 'macro', 'macroScale', 'baseK', 'baseSat', 'accAmt', 'accMacro', 'accK', 'texGlow', 'bFloor', 'selfGlow', 'vpack'];
 function surf(kind, o) {
   const s = { kind, space: 'object' };
-  for (const k of ['scale', 'tint', 'tintAmt', 'normal', 'rough', 'cav', 'lum', 'macro', 'macroScale', 'macroTint', 'emis', 'emisFloor', 'maskMetal']) if (o[k] !== undefined) s[k] = o[k];
-  if (o.tintK != null) {
-    s.tint = new THREE.Color(o.tintK, o.tintK, o.tintK);
-    s.tintRel = true;
-  }
+  for (const k of SURF_KEYS) if (o[k] !== undefined) s[k] = o[k];
   return s;
 }
 
+// シェーダの差し込み（BossMaterial）
+const PARS = /* glsl */ `
+uniform vec4 uBoss;
+uniform vec4 uBossAcc;
+`;
+// 頂点色：vpack のときは R だけを明るさに使い、G・B は差し色と光る所として取っておく
+const COLOR = /* glsl */ `
+float bVAcc = 0.0;
+float bVGlow = 0.0;
+#if defined( USE_COLOR ) && defined( BOSS_VPACK )
+  diffuseColor.rgb *= vColor.r;
+  bVAcc = vColor.g;
+  bVGlow = vColor.b;
+#else
+  #include <color_fragment>
+#endif
+`;
+// 地色と差し色（質感の明るさむら・くぼみを掛けた後。どちらも色の倍率なので順番を入れ替えても同じ）
+const ACCENT = /* glsl */ `
+#ifdef SURF
+  {
+    float bAcc = clamp( sA.g * uBossAcc.x + sMac.g * uBossAcc.y + bVAcc, 0.0, 1.0 );
+    vec3 bC = diffuseColor.rgb;
+    vec3 bBase = mix( vec3( dot( bC, vec3( 0.2126, 0.7152, 0.0722 ) ) ), bC, uBoss.y ) * uBoss.x;
+    diffuseColor.rgb = mix( bBase, bC * uBossAcc.z, bAcc );
+  }
+#endif
+`;
+// 発光：ロジックが書く emissive（被弾の白・溜めの赤）は割れ目・毛先（マスク）と頂点色 B の所に集め、ほかは uBoss.z だけ残す。
+// uBoss.w：自分で光る割れ目（溶岩の獣）。材質の色×彩度に比例するので、時間停止の灰色の複製では光らない
+const EMIS = /* glsl */ `
+#ifdef SURF
+  {
+    float bGM = clamp( sA.g * uBossAcc.w + bVGlow, 0.0, 1.0 );
+    totalEmissiveRadiance *= mix( uBoss.z, 1.0, bGM );
+    if ( uBoss.w > 0.0 ) {
+      float bMx = max( diffuse.r, max( diffuse.g, diffuse.b ) );
+      float bSat = ( bMx - min( diffuse.r, min( diffuse.g, diffuse.b ) ) ) / max( bMx, 1e-4 );
+      totalEmissiveRadiance += diffuse * ( uBoss.w * bGM * bSat );
+    }
+  }
+#endif
+`;
+
 /**
- * 体の材質のクラス：SurfaceMaterial に「発光（被弾の白・溜めの赤）にも模様を残す」を足したもの。
- * 発光を模様の明るさ・くぼみで少し弱めるので、光っている間もうろこや毛が見える。onBeforeCompile はクラスのメソッドなので clone しても同じ
+ * ボスの材質のクラス：SurfaceMaterial に「地色と差し色の塗り分け」「発光をマスクの所に集める」「頂点色の詰め方」を足したもの。
+ * 設定は surface の中（baseK・baseSat・accAmt・accMacro・accK・texGlow・bFloor・selfGlow・vpack）なので clone・copy で写る
+ *   baseK：地色の明るさ（データの色への倍率）、baseSat：地色の彩度（1＝そのまま、0＝灰色）
+ *   accAmt：質感のマスクの所を差し色にする量、accMacro：大きな斑を差し色にする量（high）、accK：差し色の明るさ（データの色への倍率）
+ *   texGlow：質感のマスクの所を光らせる量、bFloor：マスクの外に残す発光（0〜1）、selfGlow：自分で光る強さ（溶岩の割れ目）
+ *   vpack：頂点色を R＝明るさ・G＝差し色・B＝光る所 として読む
  */
 export class BossMaterial extends SurfaceMaterial {
+  setSurface(surface) {
+    super.setSurface(surface);
+    const s = this.surface;
+    if (s && this.surfUniforms) {
+      this.surfUniforms.uBoss = { value: new THREE.Vector4(s.baseK ?? 1, s.baseSat ?? 1, s.bFloor ?? 0.35, s.selfGlow ?? 0) };
+      this.surfUniforms.uBossAcc = { value: new THREE.Vector4(s.accAmt ?? 0, s.accMacro ?? 0, s.accK ?? 1, s.texGlow ?? 1) };
+      if (s.vpack) this.defines.BOSS_VPACK = '';
+      else delete this.defines.BOSS_VPACK;
+    } else if (this.defines) delete this.defines.BOSS_VPACK;
+    return this;
+  }
+
   onBeforeCompile(shader) {
     super.onBeforeCompile(shader);
     if (!this.surfUniforms) return;
-    let f = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-#ifdef SURF
-  totalEmissiveRadiance *= mix( 1.0, clamp( sLum * sCav, 0.0, 1.5 ), 0.65 );
-#endif`);
-    // tintK：2つ目の色を材質の色からの倍率にする。surface の混ぜ方の式が変わって見つからないときの保険は「色×倍率」の普通の tint
-    if (this.surface.tintRel) {
-      const t = 'mix( diffuseColor.rgb, uSurfTint,';
-      if (f.includes(t)) f = f.replace(t, 'mix( diffuseColor.rgb, diffuseColor.rgb * uSurfTint,');
-      else this.surfUniforms.uSurfTint.value.copy(this.color).multiply(this.surface.tint);
-    }
-    shader.fragmentShader = f;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${PARS}`)
+      .replace('#include <color_fragment>', COLOR)
+      .replace('#include <alphamap_fragment>', `${ACCENT}\n#include <alphamap_fragment>`)
+      .replace('#include <lights_physical_fragment>', `${EMIS}\n#include <lights_physical_fragment>`);
   }
 
   customProgramCacheKey() {
-    return this.surface ? `bossSurf1${this.surface.tintRel ? 'r' : ''}` : 'std';
+    return this.surface ? 'bossSurf2' : 'std';
   }
 }
 
-/**
- * 体の材質（個体ごと）。ロジックが毎フレーム emissive を書き（被弾の白・溜めの赤）、ボスを消すときに dispose する
- * kind：m_scale・m_fur・m_hide・m_shell・m_rock・metal など。o：粗さ・金属感・surface の指定
- */
-export function bodyMaterial(color, kind, o = {}) {
-  const m = new BossMaterial({
+/** 材質を作る（体・共有の両方） */
+function make(color, kind, o) {
+  return new BossMaterial({
     color,
     roughness: o.roughness ?? 0.7,
     metalness: o.metalness ?? 0,
     flatShading: o.flat ?? false,
-    vertexColors: !!o.vcol,
-    emissive: 0x000000,
+    vertexColors: !!(o.vcol || o.vpack),
+    side: o.double ? THREE.DoubleSide : THREE.FrontSide,
+    emissive: o.emissive ?? 0x000000,
+    emissiveIntensity: o.emissiveIntensity ?? 1,
     surface: surf(kind, o),
   });
+}
+
+/**
+ * 体の材質（個体ごと）。ロジックが毎フレーム emissive を書き（被弾の白・溜めの赤）、ボスを消すときに dispose する
+ * kind：m_fur・m_ember・m_scale・m_hide・m_shell・m_rock・metal など。o：粗さ・金属感・surface の指定（上の BossMaterial の説明）
+ */
+export function bodyMaterial(color, kind, o = {}) {
+  const m = make(color, kind, o);
   m.userData.own = true;
   return m;
 }
 
 /** 共有の質感つき材質（角・腹・膜・たてがみ・鎧など）。dispose しない */
 export function skinMat(color, kind, o = {}) {
-  const key = `${kind}|${color}|${JSON.stringify(o)}`;
-  return shared(key, () => new BossMaterial({
-    color,
-    roughness: o.roughness ?? 0.7,
-    metalness: o.metalness ?? 0,
-    flatShading: o.flat ?? false,
-    vertexColors: !!o.vcol,
-    side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-    emissive: o.emissive ?? 0x000000,
-    emissiveIntensity: o.emissiveIntensity ?? 1,
-    surface: surf(kind, o),
-  }));
+  return shared(`${kind}|${color}|${JSON.stringify(o)}`, () => make(color, kind, { bFloor: 1, ...o }));
 }
 
 /** 角・爪・牙（頂点色で根元→先の明るさ。形には color 属性が要る） */
@@ -133,7 +188,7 @@ export function glassMat(color, k = 0.5, opacity = 0.85) {
   return shared(`glass|${color}|${k}|${opacity}`, () => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k, roughness: 0.15, metalness: 0.1, transparent: true, opacity }));
 }
 
-/** 光る物（武器の刃・結晶・ひび） */
+/** 光る物（魔法の杖の玉・結晶・ひび・炎の口の中） */
 export function glowMat(color, k = 1.2) {
   return shared(`glow|${color}|${k}`, () => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k, roughness: 0.4, flatShading: true }));
 }

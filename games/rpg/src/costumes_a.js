@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { metal, glow, surf } from './costume_kit.js';
 import { mat, geo, part } from './models.js';
-import { hairSheetGeometry } from './materials/char_shapes.js';
+import { customHairGeometry, hairRing } from './materials/char_hair.js';
+import { cuffGeometry } from './materials/char_gear.js';
 
 const BROWN = 0x5a3a1a;
 const LEATHER = 0x6b4423;
@@ -19,7 +20,7 @@ function mageHi(k) {
   k.hair(0xd9dfe8, 'long');
   k.wizardHat(deep, 0x64b5f6);
   k.skirt(0x64b5f6, 1.0, 0.1, 0.16, true, deep); // ローブ（すその縁取りつき）
-  k.sleeves(0x64b5f6, true, 0.52);
+  k.sleeves(0x64b5f6, true, 0.52, deep); // 口の広がった袖（袖口は濃い青）
   k.belt(deep, GOLD);
   k.b(0.08, 0.86, 0.025, surf(deep, 'cloth'), 0, 1.15, 0.23); // 前合わせ
   // 肩のケープ（肩から胸の上をおおう短い布）と金の留め具
@@ -31,22 +32,21 @@ function mageHi(k) {
   k.bx(0.08, 0.28, 0.22, surf(0x5a2e1a, 'leather'), 0.4, 0.86, -0.02, R, { r: 0.015 });
   k.b(0.09, 0.05, 0.05, gold, 0.4, 0.98, 0.08);
   for (const [x, y] of [[-0.22, 0.3], [-0.08, 0.24], [0.08, 0.3], [0.22, 0.24], [-0.14, 1.36], [0.14, 1.36], [-0.14, 1.2], [0.14, 1.2]]) k.b(0.06, 0.06, 0.02, rune, x, y, y < 1 ? (k.hi ? 0.365 : 0.27) : 0.235); // ルーン（すその分はローブの表に出す）
-  for (const a of k.arms) k.b(0.34, 0.04, 0.36, rune, 0, -0.5, 0, a); // 袖のルーン
+  for (const a of k.arms) part(geo('mage_rune_band', () => cuffGeometry(k.sleeveLen, true, 0.64, 0.69, 1.03)), rune, 0, 0, 0, a); // 袖のルーンの帯
 }
 
-/** 槍兵（画質 high）：つばの帯・羽根飾りのある兜、鎖かたびら（bodyLook）の上に縁取りした前掛け */
+/**
+ * 槍兵（画質 high）：つばの帯・羽根飾りのある兜、鎖かたびら（bodyLook）の上に縁取りした前掛け、
+ * 鉄の縁と鋲の革の肩当て（重ね板）・鉄のえり当て・胸を斜めに渡る革帯
+ */
 function lancerHi(k) {
   const R = k.R;
   const iron = metal(0x8d969e);
   const ironDark = metal(0x5f676f);
-  const tabard = surf(0xf0a088, 'cloth');
-  const tabardHem = surf(0x8a4a3a, 'cloth');
-  const hair = surf(BROWN, 'hair');
-  // 兜の下の後ろ髪：頭の後ろを包んで、毛先が波打つ（髪の束の溝つき）
-  part(geo('lancer_nape', () => hairSheetGeometry(0.24, [0.305, 0.3, 0], [0.29, 0.26, -0.02], 0.07, 20, 3)), mat(BROWN, { flatShading: false, side: THREE.DoubleSide, surface: { kind: 'hair' } }), 0, 1.92, -0.01, R);
-  for (const [x, rz] of [[-0.14, 0.1], [0.02, -0.02], [0.15, -0.12]]) k.lock(surf(0x452c12, 'hair'), x, 1.72, -0.28, 0.12, 0.12, 0.25, rz, 0.06);
-  k.b(0.05, 0.16, 0.12, hair, -0.265, 1.8, 0.06); // もみあげ
-  k.b(0.05, 0.16, 0.12, hair, 0.265, 1.8, 0.06);
+  const tabard = surf(0xe2876a, 'cloth');
+  const tabardHem = surf(0x6e2e20, 'cloth');
+  // 兜の下からのぞく短い髪：えり足と耳の上の短い房（根元は暗く毛先は明るい。外へ少しはねる）
+  part(geo('lancer_nape2', () => customHairGeometry(LANCER_NAPE)), mat(BROWN, { flatShading: false, surface: { kind: 'hair' } }), 0, 0, 0, R);
   // 兜（鉢・つばの帯・鼻当て・羽根飾り）
   k.cy(0.31, 0.31, 0.3, iron, 0, 2.03, 0, R, 0, 0, 0, 12);
   k.cn(0.31, 0.22, iron, 0, 2.29, 0, R, 0, 0, 0, 12);
@@ -63,10 +63,25 @@ function lancerHi(k) {
   }
   k.b(0.42, 0.035, 0.035, tabardHem, 0, 0.94, 0.229);
   k.belt(LEATHER, metal(0xc0c6cc));
-  k.pads(iron, 0.3, 0.12);
+  // 胸を斜めに渡る革帯（右肩から左の腰へ。前と後ろ）と鋲、鉄のえり当て
+  const strap = surf(0x4a2e18, 'leather');
+  for (const z of [0.262, -0.262]) {
+    k.bx(0.075, 0.86, 0.025, strap, 0.02, 1.2, z, R, { r: 0.008, rz: z > 0 ? 0.62 : -0.62 });
+    k.b(0.035, 0.035, 0.02, iron, z > 0 ? -0.12 : 0.12, 1.38, z * 1.06);
+  }
+  k.bx(0.5, 0.08, 0.46, iron, 0, 1.595, 0, R, { r: 0.025, top: [0.9, 0.9], bot: [1, 1] }); // えり当て
+  k.b(0.52, 0.02, 0.48, ironDark, 0, 1.56, 0);
+  // 肩当て：鉄の縁と鋲の革の重ね板
+  k.pauldrons(surf(0x5c3a20, 'leather'), ironDark, 0.98, 2);
   k.gloves(LEATHER, 0.22);
   k.boots(LEATHER, 0.32);
 }
+
+/** 槍兵の兜の下の短い髪（char_hair の房：[th0, ph0, len, dph, w, lift]）。兜のふちより下のえり足と耳の上だけ */
+const LANCER_NAPE = [
+  ...hairRing(7, 1.55, 0.55, Math.PI - 1.3, Math.PI + 1.3, { w: 0.14, lift: 0.22, jit: 0.25 }),
+  ...hairRing(2, 1.5, 0.5, -1.35, 1.35, { w: 0.11, lift: 0.08 }),
+];
 
 export const COSTUMES_A = {
   // 魔法使い：ルーン刺繍のローブにマント、とんがり帽子、長い髪
@@ -200,9 +215,9 @@ export const COSTUMES_A = {
   },
   // 槍兵：兜、軽い鎖かたびらに腰布
   lancer: {
-    body: 0x9aa3ab, cape: 0xf0a088, pants: 0x4a3a2a,
+    body: 0x9aa3ab, cape: 0x7c2b1c, pants: 0x4a3a2a,
     bodyLook: { kind: 'chain', metalness: 0.55, roughness: 0.5 }, // 鎖かたびら
-    capeLook: { clasp: 0xc0c6cc, hem: 0x8a4a3a, z: -0.285 }, // 背中の前掛けの外にかける
+    capeLook: { clasp: 0xc0c6cc, hem: 0x3a140c, z: -0.285 }, // 背中の前掛けの外にかける（深い赤：肌の色と分ける）
     make(k) {
       if (k.hi) return lancerHi(k);
       const iron = metal(0x8d969e);

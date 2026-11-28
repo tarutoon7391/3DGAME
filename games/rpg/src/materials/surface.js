@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { isHigh, onQualityChange } from '../quality.js';
 import { fbm, worley, smoothstep } from './noise.js';
-import { PARS, FRAG_PARS, VERT_POS, FRAG_COLOR, FRAG_ROUGH, FRAG_METAL, FRAG_NORMAL, FRAG_EMIS, FRAG_AO } from './surface_glsl.js';
+import { PARS, FRAG_PARS, VERT_POS, FRAG_COLOR, FRAG_ROUGH, FRAG_METAL, FRAG_NBEGIN, FRAG_NORMAL, FRAG_EMIS, FRAG_AO } from './surface_glsl.js';
 
 const KINDS = new Map(); // kind → { size, gen, defaults }
 const TEX = new Map(); // kind → { a: DataTexture, n: DataTexture }
@@ -177,6 +177,15 @@ const BASE = {
   top: null, // [色, 量]：上を向いた面に混ぜる色（壁の上の雪・苔など）
   cells: 0, // 2 以上：テクスチャを cells×cells の別々の絵（セル）として扱い、ワールドのセルごとに絵と向きを選ぶ（床石の繰り返し防止）。
   //            セル1つの大きさ＝1/(scale×cells) m。絵の縁はセルの縁でつながるように作ること（flow とはいっしょに使わない）
+  // ---- Round 2 で足した指定（使わなければ前と同じ絵） ----
+  vnormal: false, // true：投影の面・上向きの判定になめらかな頂点の法線を使う（材質を flatShading: false にしたときだけ効く）
+  tri: false, // true：画質 high は3方向から読んで面の向きで混ぜる（斜めの面で模様が伸びない。読む回数は3倍。cells・flow とは使わない）
+  sphere: false, // true：インスタンスの丸い塊（茂み・葉の房）を中心から外へ向く法線でなめらかに陰をつける（インスタンスでない物は今まで通り）
+  foot: null, // [色, 量, 高さ m]：地面（y=0）から高さ m までに混ぜる色（生け垣の根元の暗い青緑・岩壁の根元の土。world のみ）
+  upAO: 0, // 0〜1：下・横を向いた面ほど暗く（茂みの塊の陰）
+  emisUp: 1, // 上を向いた面の発光の倍率（見下ろしたときに光る模様で埋まらないように）
+  emisHigh: null, // [倍率, 高さ0, 高さ1]：高い所の発光を弱める（高さ0 m から 高さ1 m で 倍率 に。world のみ）
+  cover: null, // { kind, color, scale, y, band, amount }：高さ y（±band/2）の上向きの面を別の種類の質感で覆う（高台の上の草・雪）。world のみ
 };
 
 /** top の指定 [色, 量] → vec4（rgb＝リニアの色、a＝量） */
@@ -184,6 +193,13 @@ function topVec(top) {
   if (!top) return new THREE.Vector4(0, 0, 0, 0);
   const c = new THREE.Color(top[0]);
   return new THREE.Vector4(c.r, c.g, c.b, top[1] ?? 0.6);
+}
+
+/** [色, 量] → vec4（rgb＝リニアの色、a＝量）。null は量 0 */
+function colVec(c, amt) {
+  if (c == null) return new THREE.Vector4(0, 0, 0, 0);
+  const k = new THREE.Color(c);
+  return new THREE.Vector4(k.r, k.g, k.b, amt);
 }
 
 /**
@@ -211,11 +227,14 @@ export class SurfaceMaterial extends THREE.MeshStandardMaterial {
       delete this.defines.SURF_EMIS;
       delete this.defines.SURF_FLOW;
       delete this.defines.SURF_CELL;
+      for (const d of ['SURF_VN', 'SURF_TRI', 'SURF_SPHERE', 'SURF_COVER']) delete this.defines[d];
       return this;
     }
     const s = { ...BASE, ...KINDS.get(surface.kind).defaults, ...surface };
     this.surface = s;
     const tex = surfaceTextures(s.kind);
+    const cov = s.cover && KINDS.has(s.cover.kind) ? s.cover : null;
+    const covTex = cov ? surfaceTextures(cov.kind) : tex;
     this.surfUniforms = {
       uSurfA: { value: tex.a },
       uSurfN: { value: tex.n },
@@ -239,10 +258,25 @@ export class SurfaceMaterial extends THREE.MeshStandardMaterial {
       uSurfBaseAO: { value: new THREE.Vector2(...(s.baseAO || [1, 0])) },
       uSurfTop: { value: topVec(s.top) },
       uSurfCells: { value: Math.max(1, Math.floor(s.cells || 1)) },
+      uSurfFoot: { value: colVec(s.foot ? s.foot[0] : null, s.foot ? s.foot[1] ?? 0.5 : 0) },
+      uSurfFootH: { value: new THREE.Vector2(s.foot ? s.foot[2] ?? 1 : 1, s.upAO || 0) },
+      uSurfEmisShape: { value: new THREE.Vector4(s.emisUp ?? 1, s.emisHigh ? s.emisHigh[0] : 1, s.emisHigh ? s.emisHigh[1] : 0, s.emisHigh ? s.emisHigh[2] : 0) },
+      uSurfCA: { value: covTex.a },
+      uSurfCover: { value: colVec(cov ? cov.color ?? 0xffffff : null, cov ? cov.amount ?? 1 : 0) },
+      uSurfCoverP: { value: new THREE.Vector3(cov ? cov.scale ?? KINDS.get(cov.kind).defaults.scale ?? 0.3 : 0.3, cov ? cov.y ?? 0 : 0, cov ? cov.band ?? 0 : 0) },
     };
     this.defines.SURF = '';
+    const tri = s.tri && !(s.cells > 1) && !s.flow;
     if (s.cells > 1 && !s.flow) this.defines.SURF_CELL = '';
     else delete this.defines.SURF_CELL;
+    if (s.vnormal || tri) this.defines.SURF_VN = '';
+    else delete this.defines.SURF_VN;
+    if (tri) this.defines.SURF_TRI = '';
+    else delete this.defines.SURF_TRI;
+    if (s.sphere && s.space === 'world') this.defines.SURF_SPHERE = '';
+    else delete this.defines.SURF_SPHERE;
+    if (cov && s.space === 'world') this.defines.SURF_COVER = '';
+    else delete this.defines.SURF_COVER;
     if (s.space === 'world') this.defines.SURF_WORLD = '';
     else delete this.defines.SURF_WORLD;
     if (s.emis) this.defines.SURF_EMIS = '';
@@ -265,11 +299,14 @@ export class SurfaceMaterial extends THREE.MeshStandardMaterial {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${VERT_POS}`);
+    // フラグメントには USE_INSTANCING が来ないので、インスタンスの物だけ SURF_INST を足す（丸い塊の陰に使う）
+    const inst = shader.instancing === true ? '#define SURF_INST\n' : '';
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
+      .replace('#include <common>', `${inst}#include <common>\n${FRAG_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAG_COLOR}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${FRAG_ROUGH}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${FRAG_METAL}`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${FRAG_NBEGIN}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FRAG_NORMAL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${FRAG_EMIS}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${FRAG_AO}`);

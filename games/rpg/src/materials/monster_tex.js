@@ -5,7 +5,7 @@
 // だから「うろこの自由縁は -v（下・しっぽ側）」「毛の流れは v に沿う」で作ると、胴の横でも背中でも自然な向きになる
 // 名前は m_ で始める（キャラ用の char_tex.js の種類と重ならないように）
 import { defineSurface } from './surface.js';
-import { fbm, perlin, perlin2, worley, smoothstep, stretchFbm, sample, hash } from './noise.js';
+import { fbm, perlin, perlin2, worley, smoothstep, stretchFbm, sample, hash, cracks, blur } from './noise.js';
 
 const ridged = (v) => 1 - Math.abs(v * 2 - 1); // 0.5 の所が 1 の細い線になる
 
@@ -112,12 +112,100 @@ function hairLayers(n, seed, { px, py, cx, cy, bend, tip }) {
   return { lum: meanOne(lum), mask, rough, cav, height };
 }
 
-// 獣の毛（短い毛並み）：細い筋と毛束。筋は v（上・頭の向き）に沿う
+/**
+ * 毛束（房）を屋根瓦のように並べた毛並み。房は根元（+v）が上の房の下にもぐり、先（-v）がとがる涙の形。
+ * 房の中の毛の筋は先へ向かって集まるので、まっすぐな縞（木目）にならない
+ *   C・R：横・縦の房の数（R は偶数）、len：房の長さ（行の何倍か）、wid：房の幅（列の何倍か・半分）、bend：毛先の曲がり、strands：房の中の筋の数
+ */
+function furClumps(n, seed, { C = 9, R = 12, len = 2.4, wid = 0.62, bend = 0.6, strands = 3.5 } = {}) {
+  const cw = n / C;
+  const ch = n / R;
+  const L = len * ch;
+  const wc = (c) => ((c % C) + C) % C;
+  const wr = (r) => ((r % R) + R) % R;
+  const mott = fbm(n, 4, 4, seed + 1);
+  const fine = perlin(n, 40, seed + 2);
+  const lum = new Float32Array(n * n);
+  const mask = new Float32Array(n * n);
+  const rough = new Float32Array(n * n);
+  const cav = new Float32Array(n * n);
+  const height = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) {
+    const rHi = Math.floor((y + L * 1.2) / ch);
+    const rLo = Math.floor(y / ch) - 2;
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      let hit = false;
+      // 上の行（大きい r）から探す：最初に当たった房がいちばん上に重なっている
+      for (let r = rHi; r >= rLo && !hit; r--) {
+        const rr = wr(r);
+        const off = rr & 1 ? cw * 0.5 : 0;
+        const c0 = Math.floor((x - off) / cw);
+        for (let c = c0 - 1; c <= c0 + 1; c++) {
+          const cc = wc(c);
+          const h1 = hash(cc, rr, seed + 3);
+          const h2 = hash(cc, rr, seed + 4);
+          const h3 = hash(cc, rr, seed + 5);
+          const rootY = (r + 1) * ch + (h1 - 0.5) * ch * 0.35;
+          const t = (rootY - y) / (L * (0.85 + 0.3 * h2));
+          if (t < 0 || t > 1) continue;
+          const cx = (c + 0.5) * cw + off + (h3 - 0.5) * cw * 0.3 + bend * (h1 - 0.5) * 2 * t * t * cw;
+          const w = wid * cw * (0.8 + 0.4 * h2) * Math.pow(1 - t, 0.7) * (1 + 0.3 * Math.sin(Math.PI * t));
+          const dx = x - cx;
+          if (Math.abs(dx) >= w) continue;
+          const sx = dx / w;
+          const e = 1 - Math.abs(sx);
+          const q = 0.5 + 0.5 * Math.cos(Math.PI * (sx * strands + h1 * 7));
+          // 毛先はすき間のある筋に分かれる（下の房が透けて見える）。輪郭がうろこのように硬くならないように
+          if (t > 0.5 && q < smoothstep(0.5, 1.0, t) * 0.85) continue;
+          const hb = (0.3 + 0.7 * smoothstep(0, 0.25, t)) * (1 - 0.45 * t);
+          height[i] = hb * Math.sqrt(Math.max(0, 1 - sx * sx)) * (0.82 + 0.18 * q) + 0.03 * (fine[i] - 0.5);
+          lum[i] = (0.68 + 0.32 * Math.pow(t, 0.7)) * (0.82 + 0.18 * q) * (0.86 + 0.28 * h3) * (0.9 + 0.2 * mott[i]);
+          cav[i] = (0.62 + 0.38 * smoothstep(0, 0.5, e)) * (0.58 + 0.42 * smoothstep(0, 0.3, t));
+          mask[i] = smoothstep(0.55, 0.95, t) * smoothstep(0.1, 0.6, e);
+          rough[i] = 1.06 - 0.16 * t;
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) {
+        lum[i] = 0.4;
+        cav[i] = 0.35;
+        rough[i] = 1.1;
+      }
+    }
+  }
+  return { lum, mask, rough, cav, height };
+}
+
+// 獣の毛（毛束の並んだ毛並み）。房の先がとがって下（-v）を向く：胴の横では下へ垂れ、背中では頭からしっぽへ流れる
 defineSurface('m_fur', {
   size: 256,
   defaults: { space: 'object', scale: 1.3, normal: 0.9, rough: 1 },
   gen(n) {
-    return { ...hairLayers(n, 311, { px: 56, py: 5, cx: 16, cy: 3, bend: 14, tip: 0.6 }), normal: 2.2 };
+    const f = furClumps(n, 311, { C: 10, R: 12, len: 2.9, wid: 0.56, bend: 0.7, strands: 5 });
+    return { lum: meanOne(f.lum), mask: f.mask, rough: f.rough, cav: f.cav, height: f.height, normal: 2.4 };
+  },
+});
+
+// 焦げた毛と割れ目（溶岩の獣）：暗い毛束に、細い割れ目の筋が走る。マスク＝割れ目（差し色と発光の所）
+defineSurface('m_ember', {
+  size: 256,
+  defaults: { space: 'object', scale: 1.1, normal: 1, rough: 1 },
+  gen(n) {
+    const f = furClumps(n, 391, { C: 9, R: 10, len: 2.7, wid: 0.58, bend: 0.5, strands: 4.5 });
+    const ck = blur(cracks(n, 392, { count: 7, len: [90, 220], width: 1.7, wiggle: 0.2, kink: 0.05, branch: 0.025 }), n, 1);
+    const glow = fbm(n, 3, 3, 393);
+    const mask = new Float32Array(n * n);
+    for (let i = 0; i < n * n; i++) {
+      const c = smoothstep(0.18, 0.75, ck[i]) * (0.55 + 0.45 * smoothstep(0.3, 0.6, glow[i]));
+      mask[i] = c;
+      f.height[i] = f.height[i] * (1 - 0.8 * c) - 0.15 * c;
+      f.cav[i] = Math.min(f.cav[i], 1 - 0.35 * smoothstep(0.0, 0.3, ck[i]) * (1 - c));
+      f.lum[i] *= 1 - 0.25 * smoothstep(0.05, 0.3, ck[i]);
+      f.rough[i] = f.rough[i] * (1 - 0.3 * c);
+    }
+    return { lum: meanOne(f.lum), mask, rough: f.rough, cav: f.cav, height: f.height, normal: 2.6 };
   },
 });
 
@@ -130,17 +218,18 @@ defineSurface('m_mane', {
   },
 });
 
-// 厚い皮膚（鬼・怪獣・大ダコ）：しわ（細い線）・毛穴・色むら
+// 厚い皮膚（鬼・怪獣・大ダコ）：なだらかな色むら・まばらな深いしわ・細い血管（マスク＝血管：差し色と、溜めのときに光る所）。
+// 細かい点々は入れない（遠目で毛羽立ったじゅうたんに見えるため）
 defineSurface('m_hide', {
   size: 256,
   defaults: { space: 'object', scale: 1.4, normal: 0.8, rough: 1 },
   gen(n) {
     const big = fbm(n, 3, 4, 331);
-    const warp = fbm(n, 4, 3, 332);
-    const w1 = perlin(n, 6, 333);
-    const w2 = perlin(n, 12, 334);
-    const w3 = perlin(n, 24, 335);
-    const pore = perlin(n, 64, 336);
+    const warp = fbm(n, 3, 3, 332);
+    const w1 = perlin(n, 5, 333);
+    const w2 = perlin(n, 9, 334);
+    const pore = perlin(n, 20, 336);
+    const vein = blur(cracks(n, 337, { count: 8, len: [90, 220], width: 1.3, wiggle: 0.2, kink: 0.03, branch: 0.06 }), n, 1);
     const lum = new Float32Array(n * n);
     const mask = new Float32Array(n * n);
     const rough = new Float32Array(n * n);
@@ -149,17 +238,18 @@ defineSurface('m_hide', {
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
         const i = y * n + x;
-        const wx = x + (warp[i] - 0.5) * 30;
-        const wy = y + (warp[i] - 0.5) * 18;
-        const cr = Math.min(1, ridged(sample(w1, n, wx, wy)) ** 7 * 0.7 + ridged(sample(w2, n, wx, wy)) ** 9 * 0.5 + ridged(w3[i]) ** 12 * 0.3);
-        height[i] = 0.55 + 0.25 * (big[i] - 0.5) - 0.45 * cr + 0.06 * (pore[i] - 0.5);
-        lum[i] = 0.9 + 0.26 * (big[i] - 0.5) + 0.06 * (pore[i] - 0.5) - 0.2 * cr;
-        cav[i] = 1 - 0.5 * cr;
-        mask[i] = smoothstep(0.55, 0.82, big[i]); // まだらの斑
-        rough[i] = 0.92 + 0.25 * cr - 0.12 * (pore[i] - 0.5);
+        const wx = x + (warp[i] - 0.5) * 40;
+        const wy = y + (warp[i] - 0.5) * 24;
+        const cr = Math.min(1, ridged(sample(w1, n, wx, wy)) ** 16 * 0.8 + ridged(sample(w2, n, wx, wy)) ** 22 * 0.4);
+        const v = smoothstep(0.15, 0.8, vein[i]);
+        height[i] = 0.55 + 0.3 * (big[i] - 0.5) - 0.2 * cr + 0.025 * (pore[i] - 0.5) + 0.16 * v;
+        lum[i] = 0.93 + 0.24 * (big[i] - 0.5) + 0.02 * (pore[i] - 0.5) - 0.06 * cr;
+        cav[i] = 1 - 0.22 * cr;
+        mask[i] = v;
+        rough[i] = 0.95 + 0.18 * cr - 0.1 * (big[i] - 0.5);
       }
     }
-    return { lum: meanOne(lum), mask, rough, cav, height, normal: 2 };
+    return { lum: meanOne(lum), mask, rough, cav, height, normal: 1.5 };
   },
 });
 
@@ -226,28 +316,26 @@ defineSurface('m_bone', {
   },
 });
 
-// 翼の膜：薄い皮に血管の網（太い枝と細い枝）と、透けたような色むら
+// 翼の膜：薄い皮に細い血管（枝分かれする線。網目のセルは使わない）・細かいしわ・透けたような色むら。マスク＝血管
 defineSurface('m_membrane', {
   size: 256,
   defaults: { space: 'object', scale: 0.4, normal: 0.7, rough: 1 },
   gen(n) {
-    const w = worley(n, 5, 361, 0.9);
-    const w2 = worley(n, 13, 362, 1);
-    const mott = fbm(n, 4, 4, 363);
+    const mott = fbm(n, 3, 4, 363);
+    const wr = stretchFbm(n, 5, 30, 2, 364);
+    const vein = blur(cracks(n, 365, { count: 7, len: [110, 240], width: 1.2, wiggle: 0.14, kink: 0.02, branch: 0.06 }), n, 1);
     const lum = new Float32Array(n * n);
     const mask = new Float32Array(n * n);
     const cav = new Float32Array(n * n);
     const height = new Float32Array(n * n);
     for (let i = 0; i < n * n; i++) {
-      const e1 = 1 - smoothstep(0.0, 0.07, w.f2[i] - w.f1[i]);
-      const e2 = 1 - smoothstep(0.0, 0.05, w2.f2[i] - w2.f1[i]);
-      const vein = Math.max(e1, e2 * 0.5);
-      lum[i] = 0.82 + 0.3 * (mott[i] - 0.5) + 0.14 * (1 - Math.min(1, w.f1[i])) - 0.26 * vein;
-      mask[i] = vein;
-      height[i] = 0.5 + 0.4 * vein + 0.12 * (mott[i] - 0.5);
-      cav[i] = 1 - 0.3 * vein;
+      const v = smoothstep(0.12, 0.75, vein[i]);
+      lum[i] = 0.92 + 0.24 * (mott[i] - 0.5) + 0.06 * (wr[i] - 0.5) - 0.1 * v;
+      mask[i] = v;
+      height[i] = 0.5 + 0.35 * v + 0.06 * (mott[i] - 0.5) + 0.05 * (wr[i] - 0.5);
+      cav[i] = 1 - 0.12 * v;
     }
-    return { lum: meanOne(lum), mask, cav, height, normal: 1.6 };
+    return { lum: meanOne(lum), mask, cav, height, normal: 1.4 };
   },
 });
 
@@ -300,4 +388,4 @@ defineSurface('m_rock', {
   },
 });
 
-export const MONSTER_KINDS = ['m_scale', 'm_fur', 'm_mane', 'm_hide', 'm_plate', 'm_bone', 'm_membrane', 'm_shell', 'm_rock'];
+export const MONSTER_KINDS = ['m_scale', 'm_fur', 'm_ember', 'm_mane', 'm_hide', 'm_plate', 'm_bone', 'm_membrane', 'm_shell', 'm_rock'];

@@ -27,6 +27,7 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
  * o.up：断面の「縦」の基準（既定 +Y。縦に伸びる筒は [0, 0, -1]）
  * o.sides：断面の角の数、o.cap0・o.cap1：端をふさぐ（数を入れると、その長さだけ丸く突き出す）
  * o.shade：[根元の明るさ, 先の明るさ]（頂点色。角を根元から先へ色を変える）
+ * o.vc：(道筋の割合, まわりの割合) → [r, g, b]（頂点色を自由に。vpack の材質用。たてがみの房の根元→毛先など）
  */
 export function tube(pts, o = {}) {
   const sides = o.sides ?? 8;
@@ -37,6 +38,7 @@ export function tube(pts, o = {}) {
   const n = pts.length;
   const P = pts.map((p) => V(p));
   const shade = o.shade || null;
+  const vc = o.vc || null; // (道筋の割合 0〜1, まわりの割合 0〜1) → [r, g, b]（頂点色。vpack の材質なら R＝明るさ・G＝差し色・B＝光る所）
   const ringStart = [];
   for (let i = 0; i < n; i++) {
     const t = new THREE.Vector3().subVectors(P[Math.min(n - 1, i + 1)], P[Math.max(0, i - 1)]).normalize();
@@ -52,7 +54,8 @@ export function tube(pts, o = {}) {
       const c = Math.cos(a);
       const s = Math.sin(a);
       pos.push(P[i].x + right.x * c * rx + upv.x * s * ry, P[i].y + right.y * c * rx + upv.y * s * ry, P[i].z + right.z * c * rx + upv.z * s * ry);
-      if (shade) {
+      if (vc) col.push(...vc(i / (n - 1), k / sides));
+      else if (shade) {
         const v = shade[0] + (shade[1] - shade[0]) * (i / (n - 1));
         col.push(v, v, v);
       }
@@ -72,7 +75,8 @@ export function tube(pts, o = {}) {
     const c = P[i].clone().addScaledVector(t, typeof bulge === 'number' ? bulge : 0);
     const ci = pos.length / 3;
     pos.push(c.x, c.y, c.z);
-    if (shade) {
+    if (vc) col.push(...vc(dir > 0 ? 1 : 0, 0));
+    else if (shade) {
       const v = dir > 0 ? shade[1] : shade[0];
       col.push(v, v, v);
     }
@@ -87,7 +91,8 @@ export function tube(pts, o = {}) {
   if (o.cap1 !== false && n > 1) cap(n - 1, 1, o.cap1);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  if (shade) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (shade || vc) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (vc) g.userData.packed = true;
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -158,10 +163,63 @@ export const frame = (p, r = [0, 0, 0], s = 1) => itemMatrix({ p, r, s });
 export const under = (M, it) => ({ ...it, m: M.clone().multiply(itemMatrix(it)) });
 
 /**
- * 部品を並べて1つの形にまとめる。list の1つ＝{ g, ...置き方（itemMatrix） , c:頂点色の明るさ }
- * 左右反転（行列の向きが裏返る）も使える（三角形の向きを直す）。colors：頂点色をそろえる（無い部品は c か 1）
+ * 向きを2つで決めた置き方：部品の +Y を dir へ、+Z をできるだけ bend へ向ける（房・爪のように「伸びる向き」と「曲がる向き」がある物）
+ * s：[幅, 長さ, 厚み]
  */
-export function build(list, { colors = false, stripe = 0 } = {}) {
+export function aim(p, dir, bend, s) {
+  const y = V(dir).normalize();
+  const z = V(bend);
+  z.addScaledVector(y, -z.dot(y));
+  if (z.lengthSq() < 1e-6) z.set(0, 0, 1).addScaledVector(y, -y.z);
+  z.normalize();
+  const x = new THREE.Vector3().crossVectors(y, z).normalize();
+  const m = new THREE.Matrix4().makeBasis(x, y, z);
+  m.scale(V(typeof s === 'number' ? [s, s, s] : s));
+  m.setPosition(V(p));
+  return m;
+}
+
+const smooth = (a, b, v) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** 盛り上がりの頂点だけ差し色（G）にする関数：部品のもとの向きで dir を向いた所ほど 1（楕円体の筋肉の頂点など） */
+export const peak = (dir, lo = 0.35, hi = 0.95, amt = 1) => {
+  const d = V(dir).normalize();
+  return (nx, ny, nz) => amt * smooth(lo, hi, nx * d.x + ny * d.y + nz * d.z);
+};
+
+/**
+ * 頂点色を作る。mode：'gray'（明るさだけ）/ 'packed'（R＝明るさ・G＝差し色・B＝光る所）
+ * 部品の指定：c＝明るさの倍率、acc・glow＝数か関数 (nx, ny, nz, px, py, pz)（部品のもとの座標で評価）
+ */
+function itemColors(g, it, mode) {
+  const p = g.attributes.position;
+  const n = g.attributes.normal;
+  const old = g.attributes.color;
+  const packed = !!g.userData.packed;
+  const col = new Float32Array(p.count * 3);
+  const f = (v, i) => (v == null ? null : typeof v === 'number' ? v : v(n.getX(i), n.getY(i), n.getZ(i), p.getX(i), p.getY(i), p.getZ(i)));
+  for (let i = 0; i < p.count; i++) {
+    const c = (old ? old.getX(i) : 1) * (it.c ?? 1);
+    if (mode === 'gray') {
+      col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = c;
+      continue;
+    }
+    col[i * 3] = c;
+    col[i * 3 + 1] = f(it.acc, i) ?? (old && packed ? old.getY(i) : 0);
+    col[i * 3 + 2] = f(it.glow, i) ?? (old && packed ? old.getZ(i) : 0);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
+/**
+ * 部品を並べて1つの形にまとめる。list の1つ＝{ g, ...置き方（itemMatrix）, c・acc・glow：頂点色 }
+ * 左右反転（行列の向きが裏返る）も使える（三角形の向きを直す）
+ * mode：頂点色 'none'（消す）/ 'gray' / 'packed'。shade：まとめた後に明るさ（R）へ掛ける関数 (nx, ny, nz, px, py, pz) → 倍率
+ */
+export function build(list, { mode = 'none', shade = null } = {}) {
   const parts = [];
   for (const it of list) {
     if (!it) continue;
@@ -169,11 +227,9 @@ export function build(list, { colors = false, stripe = 0 } = {}) {
     for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'color') g.deleteAttribute(name);
     if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
     if (!g.attributes.normal) g.computeVertexNormals();
-    if (colors && !g.attributes.color) {
-      const c = new Float32Array(g.attributes.position.count * 3).fill(it.c ?? 1);
-      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    }
-    if (!colors && g.attributes.color) g.deleteAttribute('color');
+    if (mode === 'none') {
+      if (g.attributes.color) g.deleteAttribute('color');
+    } else itemColors(g, it, mode);
     const m = itemMatrix(it);
     g.applyMatrix4(m);
     if (m.determinant() < 0) {
@@ -188,14 +244,14 @@ export function build(list, { colors = false, stripe = 0 } = {}) {
   }
   const out = mergeGeometries(parts, false);
   for (const g of parts) g.dispose();
-  if (stripe && out.attributes.color) {
-    // 背中の筋：上を向いた面ほど暗くする（頂点色）。体の形は読めたまま、背と脇腹の2色の模様になる
+  if (shade && out.attributes.color) {
     const n = out.attributes.normal;
+    const p = out.attributes.position;
     const c = out.attributes.color;
     for (let i = 0; i < n.count; i++) {
-      const t = Math.min(1, Math.max(0, (n.getY(i) - 0.5) / 0.4));
-      const k = 1 - stripe * t * t * (3 - 2 * t);
-      c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
+      const k = shade(n.getX(i), n.getY(i), n.getZ(i), p.getX(i), p.getY(i), p.getZ(i));
+      if (mode === 'gray') c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
+      else c.setX(i, c.getX(i) * k);
     }
   }
   out.computeBoundingSphere();
@@ -211,9 +267,19 @@ export function mirror(list, it) {
   return list;
 }
 
+/** 明るさの陰の関数：上を向いた面を暗く（背中の濃い色）。k＝強さ */
+export const dorsal = (k) => (nx, ny) => 1 - k * smooth(0.25, 0.9, ny);
+/** 下を向いた面を暗く（あごの下・腹の下の陰）。k＝強さ */
+export const under_ = (k) => (nx, ny) => 1 - k * smooth(-0.15, -0.85, ny);
+/** 陰の関数を掛け合わせる */
+export const shades = (...fs) => (...a) => fs.reduce((v, f) => v * f(...a), 1);
+
+/** 頂点色の使い方の既定：角・牙・爪＝明るさだけ、体・たてがみ・膜＝詰めた頂点色 */
+const MODE = { horn: 'gray', teeth: 'gray', body: 'packed', mane: 'packed', memb: 'packed' };
+
 /**
  * 部品の入れ物（材質ごとの並び）。add(key, it, M?)：M（frame）の中へ置く / mir：左右に置く
- * finish()：並びごとに1つの形へまとめる（horn・teeth は頂点色つき）
+ * finish({ shade })：並びごとに1つの形へまとめる。shade＝{ key: 陰の関数 }（体の背中の色・あごの下の陰など）
  */
 export function kit() {
   const L = {};
@@ -224,13 +290,11 @@ export function kit() {
     add(key, it, M);
     add(key, flipped(it), M);
   };
-  /** stripe：体（body）に背中の暗い筋をつける強さ（0 で無し。体の材質は vcol にする） */
-  const finish = ({ stripe = 0 } = {}) => {
+  const finish = ({ shade = {}, modes = {} } = {}) => {
     const out = {};
     for (const k of Object.keys(L)) {
       if (!L[k].length) continue;
-      const body = k === 'body' && stripe > 0;
-      out[k] = build(L[k], { colors: k === 'horn' || k === 'teeth' || body, stripe: body ? stripe : 0 });
+      out[k] = build(L[k], { mode: modes[k] ?? MODE[k] ?? 'none', shade: shade[k] || null });
     }
     return out;
   };
@@ -242,7 +306,7 @@ export function attach(parent, geos, mats) {
   for (const k of Object.keys(geos)) {
     const m = mats[k];
     if (!m) continue;
-    const o = mesh(geos[k], m, parent, { shadow: k !== 'eye' && k !== 'dark' });
+    const o = mesh(geos[k], m, parent, { shadow: k !== 'eye' && k !== 'dark' && k !== 'mouth' });
     // 自分の影を受けるのは画質 high だけ（low は今までどおり影を受けない＝重さを増やさない）
     o.receiveShadow = isHigh() && (k === 'body' || k === 'belly' || k === 'mane' || k === 'memb' || k === 'cloth' || k === 'metal');
   }

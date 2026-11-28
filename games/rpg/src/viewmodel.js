@@ -12,7 +12,7 @@ import { buildWeapon, HOLD_ROT, HOLD_POS } from './weaponmodel.js';
 import { animateSpecial, vertical } from './vmanim.js';
 import { createBladeAura } from './vmaura.js';
 import { starTexture } from './fxtex.js';
-import { SurfaceMaterial } from './materials/surface.js';
+import { GearMaterial } from './materials/gear_mat.js';
 import { faceted } from './materials/gear_geo.js';
 import { armKit, dressArm, undressArm, dragonArm, fitArm } from './materials/vm_arm.js';
 
@@ -21,8 +21,9 @@ const LEFT_X = -0.72; // 左手の肩（右手の肩から見た位置）
 const GHOST_DELAY = 0.12; // 分身の追い打ち（combat.js）と同じ遅れ
 
 function vmMat(color, extra = {}) {
-  // transparent にして描画順を最後へ回す（不透明度は 1 のまま、深度は書く）。extra.surface があれば手続きテクスチャの質感
-  return new SurfaceMaterial({ color, roughness: 0.6, transparent: true, opacity: 1, depthWrite: true, ...extra });
+  // transparent にして描画順を最後へ回す（不透明度は 1 のまま、深度は書く）。extra.surface があれば手続きテクスチャの質感。
+  // 手元の照り返し（materials/gear_mat.js）つき：エリアの空の一色に染まらず、金属が金属に見える
+  return new GearMaterial({ color, roughness: 0.6, transparent: true, opacity: 1, depthWrite: true, ...extra });
 }
 const ghostMat = (color) => new THREE.MeshBasicMaterial({
   color: new THREE.Color(color).lerp(new THREE.Color(0xb388ff), 0.65), transparent: true, opacity: 0.38,
