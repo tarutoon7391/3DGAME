@@ -26,9 +26,11 @@ function splitSpan(R, n, min, max) {
 }
 
 /**
- * 石積み：高さのそろわない段に、幅のそろわない石を目地をずらして積む。石の縁はノイズでゆがめ・欠けさせ、
- * 石ごとに明るさ・色（tint）・面の傾きを変える。縦の汚れの筋、小さな穴、目地の奥の暗がり
- * o.rows：段の高さ [最小, 最大]（ピクセル、512 のとき）、o.cols：石の幅 [最小, 最大]、o.joint：目地の半分の幅、o.rough：縁のゆがみの強さ
+ * 石積み：高さのそろわない段に、幅のそろわない石を目地をずらして積む。ところどころ石を上下・左右に割って小さな石をまぜる。
+ * 石の縁はノイズでゆがめ、角は丸く欠けさせ、石ごとに明るさ・色（tint）・面の傾きを変える。
+ * 雨だれ・すすの縦の筋、湿った大きなしみ、まばらな小穴、目地の苔（mask）
+ * o.rows：段の高さ [最小, 最大]（ピクセル、512 のとき）、o.cols：石の幅 [最小, 最大]、o.joint：目地の半分の幅、o.rough：縁のゆがみの強さ、
+ * o.split：石を割る割合、o.corner：角の欠けの大きさ、o.pits：小穴の割合
  */
 function masonryGen(n, o) {
   const R = rng(o.seed);
@@ -47,11 +49,12 @@ function masonryGen(n, o) {
   const chip = fbm(n, 20, 3, o.seed + 3);
   const surf = fbm(n, 14, 5, o.seed + 4);
   const fine = fbm(n, 48, 2, o.seed + 5);
-  const pit = pits(n, 22, o.seed + 6, 0.16, 0.2);
-  const streak = stretchFbm(n, 9, 2, 3, o.seed + 7); // 雨だれの縦の汚れ（太め）
-  const crk = blur(cracks(n, o.seed + 8, { count: Math.round(5 * k * k), len: [20 * k, 60 * k], width: 0.8 * k, wiggle: 0.3, branch: 0.008 }), n, 1);
+  const pit = pits(n, 22, o.seed + 6, o.pits ?? 0.05, 0.18);
+  const streak = stretchFbm(n, 9, 2, 3, o.seed + 7); // 雨だれ・すすの縦の汚れ（太め）
+  const crk = blur(cracks(n, o.seed + 8, { count: Math.round(6 * k * k), len: [20 * k, 70 * k], width: 0.8 * k, wiggle: 0.3, branch: 0.008 }), n, 1);
   const spall = fbm(n, 8, 3, o.seed + 9);
   const mort = fbm(n, 30, 3, o.seed + 10);
+  const damp = fbm(n, 3, 4, o.seed + 11); // 湿った大きなしみ
   const lum = new Float32Array(n * n);
   const mask = new Float32Array(n * n);
   const cav = new Float32Array(n * n);
@@ -66,22 +69,40 @@ function masonryGen(n, o) {
       let ys = y + (wy[i] - 0.5) * o.rough * k;
       ys = ((ys % n) + n) % n;
       const r = rowOf[Math.min(n - 1, Math.floor(ys))];
-      const top = rows[r];
-      const bot = rows[r + 1];
+      let top = rows[r];
+      let bot = rows[r + 1];
       const cuts = rowCuts[r];
       let xx = xs;
       while (xx < cuts[0]) xx += n;
       while (xx >= cuts[0] + n) xx -= n;
       let b = 0;
       while (b < cuts.length - 2 && xx >= cuts[b + 1]) b++;
-      const left = cuts[b];
-      const right = cuts[b + 1];
+      let left = cuts[b];
+      let right = cuts[b + 1];
+      // 石を割る（小さな石をまぜる）：上下に割る石・左右に割る石
+      let sub = 0;
+      const sp0 = hash(r + 7, b + 3, o.seed + 5);
+      if (sp0 < o.split && bot - top > o.rows[1] * k * 0.6) {
+        const t = top + (bot - top) * (0.38 + 0.24 * hash(r, b + 9, o.seed + 6));
+        if (ys < t) bot = t;
+        else { top = t; sub = 1; }
+      } else if (sp0 < o.split * 1.5 && right - left > o.cols[0] * k * 1.6) {
+        const t = left + (right - left) * (0.35 + 0.3 * hash(r + 2, b, o.seed + 7));
+        if (xx < t) right = t;
+        else { left = t; sub = 2; }
+      }
       const dTop = bot - ys; // 石の上の縁まで（+v が上）
       const dBot = ys - top;
-      const e = Math.min(dBot, dTop, xx - left, right - xx) - (chip[i] - 0.5) * 8 * k;
-      const id = hash(r, b, o.seed);
-      const id2 = hash(b, r, o.seed + 1);
-      const id3 = hash(r + 31, b + 17, o.seed + 2);
+      const ex = Math.min(xx - left, right - xx);
+      const ey = Math.min(dBot, dTop);
+      const id = hash(r * 3 + sub, b, o.seed);
+      const id2 = hash(b, r * 3 + sub, o.seed + 1);
+      const id3 = hash(r + 31, b * 3 + sub + 17, o.seed + 2);
+      // 角は丸く欠ける（石ごとに大きさがちがう）。縁の欠けは角の近くほど大きい
+      const rc = (o.corner * (0.4 + 1.2 * id3)) * k;
+      let e = ex < rc && ey < rc ? rc - Math.hypot(rc - ex, rc - ey) : Math.min(ex, ey);
+      const cornerness = 1 - smoothstep(0, rc * 2.5, Math.hypot(ex, ey));
+      e -= (chip[i] - 0.5) * 9 * k * (1 + 2 * cornerness);
       const J = o.joint * k * (0.6 + 0.9 * id3);
       const st = smoothstep(J, J + BEV, e); // 石の面（1）〜目地（0）
       const pillow = Math.sqrt(smoothstep(J, J + o.pillow * k, e)); // 石のふくらみ（縁ほど低い。凹凸の光で丸く見える）
@@ -91,17 +112,18 @@ function masonryGen(n, o) {
       const cx = (left + right) / 2;
       const cy = (top + bot) / 2;
       const tilt = ((id - 0.5) * (xx - cx)) / (right - left) + ((id2 - 0.5) * (ys - cy)) / (bot - top);
-      const tone = o.tone[0] + (o.tone[1] - o.tone[0]) * id;
+      const tone = o.tone[0] + (o.tone[1] - o.tone[0]) * id * id;
       const c = crk[i] * st * (id3 < 0.35 ? 0.8 : 0);
       const sp = smoothstep(0.6, 0.82, spall[i]) * st; // 表面がはがれた所（なだらかに）
       const pt = pit[i] * st;
-      const grime = smoothstep(0.58, 0.9, streak[i]) * o.grime;
+      const grime = smoothstep(0.55, 0.9, streak[i]) * o.grime;
+      const wet = smoothstep(0.58, 0.85, damp[i]) * o.damp;
       const mortarLum = o.mortar * (0.85 + 0.35 * fine[i]) * (1 - 0.45 * deep);
-      lum[i] = (st * tone * (0.8 + 0.3 * surf[i] + 0.12 * (fine[i] - 0.5)) * (1 - 0.35 * pt) * (1 - 0.12 * sp) * (0.86 + 0.14 * pillow) + (1 - st) * mortarLum) * (1 - grime) * (1 - 0.5 * c);
-      mask[i] = clamp01(st * (id2 < o.tintBlocks ? 0.55 + 0.45 * surf[i] : smoothstep(0.62, 0.85, surf[i]) * 0.5) + (1 - st) * 0.55 + grime * 0.6);
-      cav[i] = (1 - (1 - st) * (0.45 + 0.4 * deep)) * (1 - 0.45 * pt) * (1 - 0.5 * c) * (1 - 0.15 * sp);
-      rough[i] = 1.02 + 0.08 * (1 - st) - 0.12 * st * surf[i];
-      height[i] = pillow * (0.62 + 0.16 * surf[i] + 0.06 * fine[i] + tilt * 0.22 - 0.05 * sp) - (1 - st) * 0.12 * deep - 0.08 * pt - 0.12 * c;
+      lum[i] = (st * tone * (0.8 + 0.3 * surf[i] + 0.12 * (fine[i] - 0.5)) * (1 - 0.35 * pt) * (1 - 0.15 * sp) * (0.84 + 0.16 * pillow) + (1 - st) * mortarLum) * (1 - grime) * (1 - wet) * (1 - 0.5 * c);
+      mask[i] = clamp01(st * (id2 < o.tintBlocks ? 0.5 + 0.5 * surf[i] : smoothstep(0.62, 0.85, surf[i]) * 0.5) + (1 - st) * (0.55 + 0.35 * deep) + grime * 0.5 + wet * 0.4);
+      cav[i] = (1 - (1 - st) * (0.35 + 0.4 * deep)) * (1 - 0.45 * pt) * (1 - 0.5 * c) * (1 - 0.15 * sp);
+      rough[i] = 1.02 + 0.08 * (1 - st) - 0.12 * st * surf[i] - 0.1 * wet;
+      height[i] = pillow * (0.62 + 0.16 * surf[i] + 0.06 * fine[i] + tilt * 0.22 - 0.07 * sp) - (1 - st) * 0.12 * deep - 0.08 * pt - 0.12 * c;
     }
   }
   return { lum: meanOne(lum), mask, cav, rough, height: blur(height, n, 1), normal: o.normal };
@@ -111,14 +133,14 @@ function masonryGen(n, o) {
 defineSurface('masonry', {
   size: 512,
   defaults: { scale: 1 / 3.2, normal: 1.0, macro: 0.35, macroScale: 0.17, baseAO: [0.5, 1.5] },
-  gen: (n) => masonryGen(n, { seed: 800, rows: [40, 96], cols: [56, 220], joint: 1.7, pillow: 12, rough: 10, tone: [0.66, 1.2], mortar: 0.36, tintBlocks: 0.22, grime: 0.3, normal: 2.0 }),
+  gen: (n) => masonryGen(n, { seed: 800, rows: [36, 110], cols: [56, 240], joint: 1.6, pillow: 12, rough: 18, tone: [0.55, 1.25], mortar: 0.46, tintBlocks: 0.3, grime: 0.4, damp: 0.3, split: 0.35, corner: 14, pits: 0.05, normal: 2.0 }),
 });
 
 // ---------------- 切り石（柱・柱の帯・ゲート・門柱）：大きめでそろった石。目地は細い ----------------
 defineSurface('ashlar', {
   size: 512,
   defaults: { scale: 1 / 2.4, normal: 1.0, macro: 0.3 },
-  gen: (n) => masonryGen(n, { seed: 820, rows: [70, 110], cols: [120, 230], joint: 1.4, pillow: 10, rough: 3, tone: [0.82, 1.12], mortar: 0.75, tintBlocks: 0.15, grime: 0.22, normal: 2.4 }),
+  gen: (n) => masonryGen(n, { seed: 820, rows: [70, 110], cols: [120, 230], joint: 1.3, pillow: 10, rough: 4, tone: [0.7, 1.18], mortar: 0.7, tintBlocks: 0.25, grime: 0.28, damp: 0.2, split: 0.1, corner: 7, pits: 0.025, normal: 2.4 }),
 });
 
 /**
@@ -134,10 +156,10 @@ function flagstoneGen(n, o) {
   const wear = fbm(n, 5, 3, 903);
   const wx = fbm(n, 6, 3, 904);
   const wy = fbm(n, 6, 3, 905);
-  const crk = blur(cracks(n, 906, { count: Math.round(10 * k * k), len: [40 * k, 120 * k], width: 0.9 * k, wiggle: 0.25, kink: 0.05, branch: 0.008 }), n, 1);
+  const crk = blur(cracks(n, 906, { count: Math.round(16 * k * k), len: [40 * k, 140 * k], width: 1.0 * k, wiggle: 0.25, kink: 0.05, branch: 0.01 }), n, 1);
   const crkSel = fbm(n, 3, 3, 907);
   const chip = fbm(n, 24, 3, 908);
-  const pit = pits(n, 26, 909, 0.25, 0.2);
+  const pit = pits(n, 26, 909, 0.07, 0.18);
   const stain = fbm(n, 7, 4, 911);
   // セルごとの割り方（セルの中の座標 0〜C の長方形の並び）
   const plans = [
@@ -177,8 +199,9 @@ function flagstoneGen(n, o) {
       const e = Math.min(eb, ei) - (chip[i] - 0.5) * 4 * k;
       const st = smoothstep(J, J + 3.5 * k, e);
       const id = hash(cell, sid, 910);
-      const tone = 0.76 + 0.44 * id;
-      const c = crk[i] * smoothstep(0.4, 0.6, crkSel[i]) * st;
+      const tone = 0.62 + 0.6 * id * id;
+      const broken = hash(sid + 3, cell, 912) < 0.3 ? 1 : 0; // 割れた石（ひびが通る）
+      const c = crk[i] * Math.max(broken, smoothstep(0.45, 0.62, crkSel[i])) * st;
       const pt = pit[i] * st;
       const worn = smoothstep(0.35, 0.8, wear[i]) * st;
       const dirt = smoothstep(0.55, 0.85, stain[i]);
@@ -188,7 +211,7 @@ function flagstoneGen(n, o) {
         : clamp01((1 - st) * 0.7 + st * (smoothstep(0.6, 0.85, surf[i]) * 0.3 + dirt * 0.45) + c * 0.4);
       cav[i] = (0.35 + 0.65 * st) * (1 - 0.4 * pt) * (1 - 0.5 * c);
       rough[i] = 1.04 - 0.22 * worn + 0.06 * (1 - st);
-      height[i] = st * (0.72 + 0.16 * surf[i] + 0.06 * fine[i] + (id - 0.5) * 0.08) - 0.08 * pt - 0.14 * c;
+      height[i] = st * (0.72 + 0.16 * surf[i] + 0.06 * fine[i] + (id - 0.5) * 0.16) - 0.08 * pt - 0.16 * c;
     }
   }
   return { lum: meanOne(lum), mask, cav, rough, height: blur(height, n, 1), normal: 3.0 };

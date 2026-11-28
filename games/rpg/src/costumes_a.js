@@ -72,22 +72,22 @@ function lancerHi(k) {
   k.bx(0.5, 0.08, 0.46, iron, 0, 1.595, 0, R, { r: 0.025, top: [0.9, 0.9], bot: [1, 1] }); // えり当て
   k.b(0.52, 0.02, 0.48, ironDark, 0, 1.56, 0);
   // 肩当て：鉄の縁と鋲の革の重ね板
-  k.pauldrons(surf(0x5c3a20, 'leather'), ironDark, 0.98, 2);
+  k.pauldrons(surf(0x6a4426, 'leather'), metal(0xa3abb2), 0.9, 2);
   k.gloves(LEATHER, 0.22);
   k.boots(LEATHER, 0.32);
 }
 
 /** 槍兵の兜の下の短い髪（char_hair の房：[th0, ph0, len, dph, w, lift]）。兜のふちより下のえり足と耳の上だけ */
 const LANCER_NAPE = [
-  ...hairRing(7, 1.55, 0.55, Math.PI - 1.3, Math.PI + 1.3, { w: 0.14, lift: 0.22, jit: 0.25 }),
-  ...hairRing(2, 1.5, 0.5, -1.35, 1.35, { w: 0.11, lift: 0.08 }),
+  ...hairRing(8, 1.5, 0.6, Math.PI - 1.35, Math.PI + 1.35, { w: 0.17, lift: 0.07, jit: 0.2, taper: 0.6 }),
+  ...hairRing(2, 1.45, 0.55, -1.35, 1.35, { w: 0.12, lift: 0.03, taper: 0.6 }),
 ];
 
 export const COSTUMES_A = {
   // 魔法使い：ルーン刺繍のローブにマント、とんがり帽子、長い髪
   mage: {
     body: 0x64b5f6, cape: 0x1e4f8a, pants: 0x1e3550,
-    capeLook: { clasp: 0xd4b15a, hem: 0x10294a },
+    capeLook: { clasp: 0xd4b15a, hem: 0x10294a, flare: 0.15 }, // すそを後ろへ張り出してローブのひだの上にかぶせる
     make(k) {
       if (k.hi) return mageHi(k);
       k.hair(0xd9dfe8, 'long');

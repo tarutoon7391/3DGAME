@@ -10,7 +10,7 @@
 // three や DOM を import しない（tools/rpg-balance が Node で読む）
 
 export const AREA_SURFACE = {
-  forest: { ground: 0x5b8538, wall: 0x2c5a26, wallTop: 0x36672c },
+  forest: { ground: 0x5b8538, wall: 0x2a5628, wallTop: 0x38682c },
   canyon: { ground: 0xa8875f, wall: 0x9a7458, wallTop: 0xa88468 },
   dungeon: { ground: 0x34303a },
   castle: { ground: 0x29242f },
@@ -19,16 +19,16 @@ export const AREA_SURFACE = {
     palette: { wall: 0x3e2729, trim: 0x74403a, rock: 0x2d1c1d, pillar: 0x4a2c2f, tileA: 0x30211f, tileB: 0x2a1c1b, flame: 0xff5252, flameGlow: 0xd50000, carpet: 0x2e2270 },
   },
   wilds: {
-    ground: 0x7a9244,
-    palette: { wall: 0x8c877a, trim: 0x9e998b, rock: 0x7e786c, pillar: 0x8c877a, tileA: 0x7a9244, tileB: 0x7e9548, flame: 0xffeb3b, flameGlow: 0xffc107, carpet: 0x8d6e63 },
+    ground: 0x718c42,
+    palette: { wall: 0x8a867a, trim: 0x9a968a, rock: 0x86827a, pillar: 0x8a867a, tileA: 0x718c42, tileB: 0x7a8e48, flame: 0xffeb3b, flameGlow: 0xffc107, carpet: 0x8d6e63 },
   },
   dusk: {
-    ground: 0x85704f,
-    palette: { wall: 0x70604f, trim: 0x877360, rock: 0x625143, pillar: 0x70604f, tileA: 0x8c7a66, tileB: 0x84735f, flame: 0xffab40, flameGlow: 0xff6d00, carpet: 0x8d6e63 },
+    ground: 0x7e6c52,
+    palette: { wall: 0x6a645a, trim: 0x7a7266, rock: 0x6a6052, pillar: 0x6a645a, tileA: 0x857a6c, tileB: 0x7c7064, flame: 0xffab40, flameGlow: 0xff6d00, carpet: 0x8d6e63 },
   },
   frost: {
-    ground: 0xdde6ee,
-    palette: { wall: 0x8e9ba7, trim: 0xa9b5bf, rock: 0x7b8997, pillar: 0x8e9ba7, tileA: 0xcfdeea, tileB: 0xc5d3de, flame: 0x80d8ff, flameGlow: 0x40c4ff, carpet: 0x55609a },
+    ground: 0xbcc7d4,
+    palette: { wall: 0x8e9ba7, trim: 0xa9b5bf, rock: 0x7b8997, pillar: 0x8e9ba7, tileA: 0xc4d0dc, tileB: 0xb6c2d0, flame: 0x80d8ff, flameGlow: 0x40c4ff, carpet: 0x55609a },
   },
   sea: {
     ground: 0x143a47,
@@ -43,8 +43,8 @@ export const AREA_SURFACE = {
     palette: { wall: 0x2f2466, trim: 0x6a50cc, rock: 0x1d1740, pillar: 0x2f2466, tileA: 0x251e46, tileB: 0x1d1838, flame: 0xb388ff, flameGlow: 0x7c4dff, carpet: 0x40298a },
   },
   sky: {
-    ground: 0xe4e9ee,
-    palette: { wall: 0xe6e2da, trim: 0xd6b15c, rock: 0xd4d0c8, pillar: 0xeeeae3, tileA: 0xe8e4dc, tileB: 0xdee1e6, flame: 0xfff59d, flameGlow: 0xffd54f, carpet: 0x7fa6cf },
+    ground: 0xc9c6be,
+    palette: { wall: 0xd8d4cc, trim: 0xd6b15c, rock: 0xc2beb4, pillar: 0xdedad2, tileA: 0xd0ccc4, tileB: 0xc6c8cc, flame: 0xfff59d, flameGlow: 0xffd54f, carpet: 0x7fa6cf },
   },
   machine: {
     ground: 0x293338,

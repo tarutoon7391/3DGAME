@@ -65,7 +65,7 @@ function cliffGen(n, o) {
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const i = y * n + x;
-      let ys = y + (wob[i] - 0.5) * W + (wob2[i] - 0.5) * W * 0.3;
+      let ys = y + (wob[i] - 0.5) * W + (wob2[i] - 0.5) * W * 0.8;
       ys = ((ys % n) + n) % n;
       let b = 0;
       while (b < nb - 1 && ys >= cuts[b + 1]) b++;
@@ -108,7 +108,7 @@ function cliffGen(n, o) {
 defineSurface('cliff', {
   size: 512,
   defaults: { scale: 1 / 6, normal: 1.0, macro: 0.45, macroScale: 0.2 },
-  gen: (n) => cliffGen(n, { seed: 2500, band: [22, 120], joint: [150, 420], wob: 40, tone: [0.74, 1.2], normal: 2.6 }),
+  gen: (n) => cliffGen(n, { seed: 2500, band: [22, 120], joint: [150, 420], wob: 12, tone: [0.74, 1.2], normal: 2.6 }),
 });
 
 /**

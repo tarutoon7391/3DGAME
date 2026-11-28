@@ -17,10 +17,13 @@ function knightHi(k) {
   const R = k.R;
   // 板金：暗い鋼（紫の城の光でもラベンダー色のプラスチックに見えないよう、地色は暗く少し暖かい灰色・金属感は高め）。
   // くすみの汚れ（マスクの所に茶色）を足す。光は真鍮の縁と板のふちに細く出る
-  const steel = (c, flat = true) => mat(c, { metalness: 0.82, roughness: 0.46, flatShading: flat, surface: { kind: 'metal', tint: 0x4a3c30, tintAmt: 0.35 } });
-  const plate = steel(0x76777a);
-  const dark = steel(0x4d4f53);
-  const plateS = steel(0x76777a, false); // なめらかな陰影（兜・肩当て）
+  // 地色は少し暖かい灰色（金属は映り込みに地色が掛かるので、紫・青の空や光を映しても灰色に寄る）
+  const steel = (c, flat = true) => mat(c, { metalness: 0.75, roughness: 0.44, flatShading: flat, surface: { kind: 'metal', tint: 0x4a3c30, tintAmt: 0.28 } });
+  const plate = steel(0x8c8a86);
+  const dark = steel(0x5a5855);
+  const plateS = steel(0x8c8a86, false);
+  // 肩当ては真上のランタンの照り返しが丸く白く出ないよう、少し粗く
+  const plateR = mat(0x8c8a86, { metalness: 0.75, roughness: 0.58, flatShading: false, surface: { kind: 'metal', tint: 0x4a3c30, tintAmt: 0.28 } }); // なめらかな陰影（兜・肩当て）
   const trim = mat(0xa8863e, { metalness: 0.85, roughness: 0.4, flatShading: false, surface: { kind: 'metal' } }); // 真鍮の縁
   const black = 0x15161a;
   // ---- 兜 ----
@@ -31,7 +34,7 @@ function knightHi(k) {
   for (const y of [1.74, 1.68]) for (const a of [-0.5, -0.3, 0.3, 0.5]) k.b(0.026, 0.026, 0.02, black, Math.sin(a) * 0.3, y, Math.cos(a) * 0.3, R, 0, a, 0); // 息の穴
   k.cy(0.032, 0.042, 0.06, trim, 0, 2.255, -0.025); // 房飾りの台
   // 房飾り：頭頂の後ろから扇に広がって背中へ垂れる馬の毛（細い平たい毛の束。根元は暗く毛先は明るい。つやは控えめ）
-  part(geo('kn2_plume', () => plumeGeometry()), mat(0x8a1f25, { flatShading: false, roughness: 0.82, surface: { kind: 'hair' } }), 0, 0, 0, R);
+  part(geo('kn2_plume', () => plumeGeometry()), mat(0x6c181d, { flatShading: false, roughness: 0.9, surface: { kind: 'hair' } }), 0, 0, 0, R);
   k.bx(0.5, 0.1, 0.46, dark, 0, 1.575, 0, R, { r: 0.03 }); // えり当て
   // ---- 胸当て・背当て（稜線と真鍮の縁） ----
   k.bx(0.82, 0.76, 0.54, plate, 0, 1.22, 0, R, { r: 0.05, top: [1.03, 1.02], bot: [0.92, 0.94] });
@@ -48,7 +51,7 @@ function knightHi(k) {
     k.b(0.27, 0.025, 0.05, trim, x, 0.5, -0.282, R, -0.12);
   }
   // ---- 肩当て（丸い肩の板の下に3枚の板を重ね、真鍮の縁と鋲。内側に首を守る立てた板）・ひじ当て・籠手 ----
-  k.pauldrons(plateS, trim, 1.22, 3, true, 0.01);
+  k.pauldrons(plateR, trim, 1.1, 3, true, 0.01, 0.26);
   for (const a of k.arms) {
     k.bx(0.27, 0.2, 0.29, plate, 0, -0.32, 0, a, { r: 0.05 }); // ひじ当て
     k.bx(0.16, 0.12, 0.06, dark, 0, -0.32, -0.16, a, { r: 0.02 }); // ひじの扇

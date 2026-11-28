@@ -15,17 +15,20 @@ import { SurfaceMaterial } from './surface.js';
 
 /**
  * 手元の照り返しの設定（全部の一人称の材質で共有）
- *   uGearStudio  x：強さ、y：左右の光の帯の強さ、z：空の明るさ、w：床の明るさ
+ *   uGearStudio  x：強さ、y：左右の光の帯の強さ、z：空（真上）の明るさ、w：床（真下）の明るさ
  *   uGearStudio2 x：光の帯の位置（映り込む向きの横の成分）、y：左上の光の箱の強さ、z：エリアの環境マップの映り込みの倍率、w：地平の明るさ
  *   uGearTint    照り返しの色（少し青い白＝冷たい鋼に見せる）
  */
 export const GEAR_LIGHT = {
-  uGearStudio: { value: new THREE.Vector4(0.8, 3.0, 0.5, 0.05) },
-  uGearStudio2: { value: new THREE.Vector4(0.85, 1.2, 0.35, 0.0) },
+  uGearStudio: { value: new THREE.Vector4(0.8, 3.0, 0.45, 0.04) },
+  uGearStudio2: { value: new THREE.Vector4(0.85, 1.0, 0.4, 0.5) },
   uGearTint: { value: new THREE.Color(0xd6e8ff) },
 };
 
 // 映り込む向き r（ビュー空間：+Y 上、+Z はカメラの後ろ）→ 照り返しの明るさ。粗い面ほど光の帯をぼかして弱める
+//   空と床：地平がいちばん明るく、真上・真下へ暗くなる（構えた刃の平らな面は下の後ろを映すので、根元が暗く先が明るい筋になる）
+//   左右の縦長の光の帯：刃の縁の細い面（横を向く）が映して細い明るい線になる
+//   左上の光の箱：上を向いた面（鍔・籠手の甲）の照り
 const PARS = /* glsl */ `
 uniform vec4 uGearStudio;
 uniform vec4 uGearStudio2;
@@ -34,9 +37,10 @@ vec3 gearStudio( vec3 viewDir, vec3 n, float rough ) {
   vec3 r = reflect( - viewDir, n );
   float w = 0.05 + rough * 0.6;
   float k = 1.0 / ( 1.0 + rough * 4.0 );
-  float sky = mix( uGearStudio.w, uGearStudio.z, smoothstep( -0.2 - w, 0.5 + w, r.y ) );
-  sky += uGearStudio2.w * ( 1.0 - smoothstep( 0.0, 0.25 + w, abs( r.y + 0.05 ) ) );
-  float strip = ( 1.0 - smoothstep( 0.0, 0.08 + w, abs( abs( r.x ) - uGearStudio2.x ) - 0.05 ) ) * smoothstep( -0.4 - w, 0.0, r.y );
+  float sky = r.y >= 0.0
+    ? mix( uGearStudio2.w, uGearStudio.z, smoothstep( - w, 0.9 + w, r.y ) )
+    : mix( uGearStudio2.w, uGearStudio.w, smoothstep( - w, 0.95 + w, - r.y ) );
+  float strip = ( 1.0 - smoothstep( 0.0, 0.08 + w, abs( abs( r.x ) - uGearStudio2.x ) - 0.05 ) ) * smoothstep( -0.75 - w, -0.2, r.y );
   float box = 1.0 - smoothstep( 0.0, 0.25 + w, length( vec2( r.x + 0.2, r.y - 0.75 ) ) - 0.12 );
   return uGearTint * ( sky + ( strip * uGearStudio.y + box * uGearStudio2.y ) * k ) * uGearStudio.x;
 }

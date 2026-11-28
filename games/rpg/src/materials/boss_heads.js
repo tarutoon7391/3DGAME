@@ -106,7 +106,7 @@ export function head(K, M, style, o = {}) {
 
 // ---------------- たてがみ ----------------
 /**
- * たてがみの房の形：+Y へ長さ 1 伸び、先が +Z へ curl だけ曲がる。幅 1・厚み 0.45（平たい房）。キャッシュ済み
+ * たてがみの房の形：+Y へ長さ 1 伸び、先が +Z へ curl だけ曲がる。幅 1・厚み 0.7（厚みのある房）。キャッシュ済み
  * 頂点色（vpack）：R＝根元が暗く毛先が明るい、G＝毛先の差し色、B＝毛先が光る所（炎のたてがみ）
  */
 function tuftGeo(curl) {
@@ -116,10 +116,11 @@ function tuftGeo(curl) {
     const pts = [];
     for (let i = 0; i <= n; i++) {
       const t = i / n;
-      const r = 0.5 * Math.pow(1 - t, 0.75) * (1 + 0.35 * Math.sin(Math.PI * t)) + 0.012;
-      pts.push([0, t, curl * t * t, r, r * 0.45]);
+      const r = 0.5 * Math.pow(1 - t, 0.7) * (1 + 0.3 * Math.sin(Math.PI * t)) + 0.012;
+      pts.push([0, t, curl * t * t, r, r * 0.7]);
     }
-    return tube(pts, { sides: hi ? 5 : 4, up: [0, 0, -1], cap0: true, cap1: false, vc: (t) => [0.2 + 0.8 * Math.pow(t, 0.85), smooth(0.5, 1, t), smooth(0.45, 1, t)] });
+    // 根元は暗く（重なった房の陰）、先へ明るく。炎のたてがみは先の 3 割だけ光る
+    return tube(pts, { sides: hi ? 6 : 4, up: [0, 0, -1], cap0: true, cap1: false, vc: (t) => [0.15 + 0.85 * Math.pow(t, 1.3), smooth(0.6, 1, t), Math.pow(smooth(0.62, 1, t), 1.5)] });
   });
 }
 

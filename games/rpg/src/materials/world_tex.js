@@ -17,6 +17,7 @@ function meanOne(a) {
 /**
  * 草：細い葉（線）を何万本も「はんこ」で押して重ねる。上に重なった葉ほど高く明るい。葉の少ない所は暗い土がのぞく
  * o.len：葉の長さ（ピクセル、512 のとき）、o.lean：葉の向きのそろい（null でばらばら＝真上から見た芝）、o.dry：枯れ葉の割合
+ * o.bare：踏まれて土が出た所の多さ（0〜1）、o.tall：背の高い枯れ草の房の多さ、o.flowers：小さな花の数（512 のとき）
  */
 function grassGen(n, o) {
   const R = rng(o.seed);
@@ -24,13 +25,37 @@ function grassGen(n, o) {
   const dens = fbm(n, 6, 4, o.seed + 1); // 茂り具合（数十 cm の斑）
   const dry = fbm(n, 4, 4, o.seed + 2); // 枯れやすい所
   const soil = fbm(n, 24, 3, o.seed + 3);
+  const bareF = fbm(n, 3, 4, o.seed + 4); // 踏まれた所（大きな斑）
+  const tallF = fbm(n, 5, 3, o.seed + 5); // 背の高い草の房
   const H = new Float32Array(n * n);
   const L = new Float32Array(n * n);
   const M = new Float32Array(n * n);
+  const bare = new Float32Array(n * n);
   for (let i = 0; i < n * n; i++) {
     H[i] = -0.2;
     L[i] = 0.3 + 0.16 * soil[i];
     M[i] = 0.75; // 土は枯れ色（tint）に寄せる
+    bare[i] = (o.bare || 0) * smoothstep(0.55, 0.75, bareF[i]);
+    L[i] += 0.42 * bare[i]; // 踏まれた所は乾いた明るい土
+    M[i] += 0.2 * bare[i];
+  }
+  // 踏まれて土が出た所の小石
+  if (o.bare) {
+    for (let p = 0; p < Math.round(500 * k * k); p++) {
+      const x = R() * n;
+      const y = R() * n;
+      if (R() > bare[(y | 0) * n + (x | 0)] * 1.4) continue;
+      const r = (1 + R() * R() * 3.5) * k;
+      const br = 0.9 + 0.5 * R();
+      stamp(n, x, y, r, r * (0.6 + 0.35 * R()), R() * Math.PI, (i, u, v, d) => {
+        const h = -0.1 + 0.15 * Math.sqrt(1 - d);
+        if (h > H[i]) {
+          H[i] = h;
+          L[i] = 0.5 * br * (0.85 + 0.2 * -v);
+          M[i] = 0.3;
+        }
+      });
+    }
   }
   const count = Math.round(n * n * o.blades);
   for (let b = 0; b < count; b++) {
@@ -38,12 +63,13 @@ function grassGen(n, o) {
     const y = R() * n;
     const i0 = (y | 0) * n + (x | 0);
     const d = dens[i0];
-    if (R() > 0.3 + 0.85 * d) continue; // まばらな所は土が見える
-    const len = (o.len[0] + R() * (o.len[1] - o.len[0])) * k;
+    if (R() > (0.3 + 0.85 * d) * (1 - bare[i0])) continue; // まばらな所・踏まれた所は土が見える
+    const tall = o.tall ? smoothstep(0.62, 0.8, tallF[i0]) * o.tall : 0;
+    const len = (o.len[0] + R() * (o.len[1] - o.len[0])) * k * (1 + 0.9 * tall);
     const wid = (0.75 + R() * 0.7) * k;
     const ang = o.lean == null ? R() * Math.PI * 2 : o.lean + (R() - 0.5) * o.leanVar;
-    const h0 = R() * 0.45 + d * 0.35;
-    const isDry = R() < 0.04 + o.dry * smoothstep(0.42, 0.78, dry[i0]) ? 1 : 0;
+    const h0 = R() * 0.45 + d * 0.35 + tall * 0.3;
+    const isDry = R() < 0.04 + o.dry * smoothstep(0.42, 0.78, dry[i0]) + tall * 0.6 ? 1 : 0;
     const br = 0.72 + 0.56 * R();
     stamp(n, x, y, len * 0.5, wid * 0.5, ang, (i, u, v) => {
       const t = (u + 1) * 0.5; // 0＝根元 → 1＝葉先
@@ -55,11 +81,25 @@ function grassGen(n, o) {
       }
     });
   }
+  // 小さな花（白・黄の点。明るく、tint の枯れ色に寄せて黄みに）
+  for (let f = 0; f < Math.round((o.flowers || 0) * k * k); f++) {
+    const x = R() * n;
+    const y = R() * n;
+    const r = (1.1 + R() * 0.8) * k;
+    const yellow = R() < 0.5;
+    stamp(n, x, y, r, r, 0, (i, u, v, d) => {
+      if (H[i] < 1.2) {
+        H[i] = 1.2;
+        L[i] = 1.7 - 0.4 * d;
+        M[i] = yellow ? 0.8 : 0.15;
+      }
+    });
+  }
   const lum = new Float32Array(n * n);
   const cav = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
   for (let i = 0; i < n * n; i++) {
-    const e = smoothstep(-0.2, 0.8, H[i]);
+    const e = Math.max(smoothstep(-0.2, 0.8, H[i]), bare[i] * 0.8); // 踏まれた土は影にしない
     lum[i] = L[i] * (0.55 + 0.6 * e);
     cav[i] = 0.5 + 0.5 * e;
     rough[i] = 1.08 - 0.16 * e;
@@ -78,7 +118,7 @@ defineSurface('grass', {
 defineSurface('meadow', {
   size: 512,
   defaults: { scale: 0.22, macro: 0.65, macroScale: 0.14, normal: 0.8 },
-  gen: (n) => grassGen(n, { seed: 310, blades: 0.17, len: [10, 22], lean: 0.5, leanVar: 1.4, dry: 0.65, normal: 2.0 }),
+  gen: (n) => grassGen(n, { seed: 310, blades: 0.17, len: [10, 22], lean: 0.5, leanVar: 1.4, dry: 0.65, bare: 0.7, tall: 1, flowers: 90, normal: 2.0 }),
 });
 
 /**
@@ -192,13 +232,13 @@ defineSurface('dirt', {
     const M = field(n, (x, y, i) => 0.6 * smoothstep(0.55, 0.8, damp[i]));
     const C = new Float32Array(n * n).fill(1);
     // 小石：少し盛り上がった明るい粒と、半分埋まった暗い粒
-    const peb = Math.round(2200 * k * k);
+    const peb = Math.round(1100 * k * k);
     for (let p = 0; p < peb; p++) {
       const x = R() * n;
       const y = R() * n;
-      if (R() > gravel[(y | 0) * n + (x | 0)] * 1.6 - 0.25) continue; // 小石は寄り集まる
+      if (R() > smoothstep(0.45, 0.8, gravel[(y | 0) * n + (x | 0)]) * 1.3) continue; // 小石は寄り集まる（まばらな所は無い）
       const r = (0.9 + R() * R() * R() * 7) * k;
-      const br = R() < 0.6 ? 1.05 + 0.35 * R() : 0.55 + 0.25 * R();
+      const br = R() < 0.6 ? 1.0 + 0.25 * R() : 0.7 + 0.2 * R();
       const tilt = R() * Math.PI * 2;
       const tc = Math.cos(tilt);
       const ts = Math.sin(tilt);

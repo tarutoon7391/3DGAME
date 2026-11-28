@@ -297,4 +297,40 @@ defineSurface('gpolish', {
   },
 });
 
-export const GEAR_KINDS = ['gsteel', 'giron', 'ggold', 'ggrip', 'gwood', 'gplain', 'gplate', 'gglove', 'gcloth', 'gwoodn', 'gpolish'];
+// ---------------- 刀の柄巻き：黒い絹の組紐を斜めに巻き、すき間に白い鮫皮が菱形にのぞく ----------------
+// 1 枚＝4.8cm に菱形が 2×2（菱形 1 つ 2.4cm）。mask＝鮫皮の窓（tint の白を混ぜる）。紐は斜めの細い撚りの筋
+defineSurface('gtsuka', {
+  size: 128,
+  defaults: { space: 'object', scale: 20.8, normal: 0.6, rough: 1 },
+  gen(n) {
+    const grain = worley(n, 40, 301, 1); // 鮫皮の粒
+    const lum = new Float32Array(n * n);
+    const mask = new Float32Array(n * n);
+    const cav = new Float32Array(n * n);
+    const rough = new Float32Array(n * n);
+    const height = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const i = y * n + x;
+        const u = (x + 0.5) / n;
+        const v = (y + 0.5) / n;
+        const fu = (u * 2) % 1;
+        const fv = (v * 2) % 1;
+        const d = Math.abs(fu - 0.5) + Math.abs(fv - 0.5); // 菱形の中心で 0、角で 1
+        const win = 1 - smoothstep(0.26, 0.34, d); // 鮫皮の窓
+        // 紐の撚り：上を通る紐の向き（交差ごとに入れ替わる）に沿った細い筋
+        const cell = (Math.floor(u * 2) + Math.floor(v * 2)) % 2;
+        const tw = Math.sin(((cell ? u + v : u - v) * n * 0.5) * Math.PI) * 0.5 + 0.5;
+        const g = smoothstep(0.02, 0.18, grain.f2[i] - grain.f1[i]);
+        lum[i] = win > 0.5 ? 0.85 + 0.15 * g : 0.8 + 0.4 * tw;
+        mask[i] = win;
+        cav[i] = 1 - 0.55 * smoothstep(0.24, 0.32, d) * (1 - smoothstep(0.32, 0.42, d)); // 窓の縁（紐の陰）
+        rough[i] = win > 0.5 ? 1.1 : 0.75 + 0.3 * (1 - tw);
+        height[i] = (1 - win) * (0.6 + 0.2 * tw) + win * g * 0.15;
+      }
+    }
+    return { lum, mask, cav, rough, height, normal: 1.4 };
+  },
+});
+
+export const GEAR_KINDS = ['gsteel', 'giron', 'ggold', 'ggrip', 'gwood', 'gplain', 'gplate', 'gglove', 'gcloth', 'gwoodn', 'gpolish', 'gtsuka'];

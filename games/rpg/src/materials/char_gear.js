@@ -21,12 +21,12 @@ export function pauldronGeometry(s = 1, lames = 2, haute = false) {
   const plate = [];
   const trim = [];
   // 肩の丸い板（外へ低く、内へ高く切った楕円体の一部）
-  const cx = 0.02 * s;
-  const cy = -0.07 * s;
-  const ea = 0.2 * s;
-  const eb = 0.15 * s;
+  const cx = 0.025 * s;
+  const cy = -0.035 * s;
+  const ea = 0.21 * s;
+  const eb = 0.105 * s;
   const ec = 0.19 * s;
-  const thMax = (ph) => 0.95 + 0.38 * Math.cos(ph);
+  const thMax = (ph) => 1.0 + 0.42 * Math.cos(ph);
   const capP = (k, v0 = 0, v1 = 1) => (u, v, o) => {
     const ph = u * Math.PI * 2;
     const th = 0.001 + (thMax(ph) - 0.001) * (v0 + (v1 - v0) * v);
@@ -45,23 +45,23 @@ export function pauldronGeometry(s = 1, lames = 2, haute = false) {
     trim.push({ g: rivet(), m });
   }
   // 下に重ねる板（腕を外・前・後ろから包む帯。下ほど少し大きく、上の板の下へもぐる）
-  const phw = 1.9;
+  const phw = 1.75;
   for (let i = 0; i < lames; i++) {
-    const yt = (0.01 - i * 0.066) * s;
-    const hl = 0.088 * s;
-    const r0 = (0.168 + 0.013 * i) * s;
+    const yt = (0.0 - i * 0.062) * s;
+    const hl = 0.086 * s;
+    const r0 = (0.188 + 0.02 * i) * s;
     const lameP = (k, v0 = 0, v1 = 1) => (u, v, o) => {
       const ph = (u - 0.5) * 2 * phw;
       const vv = v0 + (v1 - v0) * v;
-      const r = (r0 + 0.032 * s * vv) * (1 + 0.08 * Math.cos(ph)) * k;
-      o.set(cx + r * Math.cos(ph) + 0.02 * s * vv * Math.cos(ph), yt - hl * vv, r * Math.sin(ph) * 0.95);
+      const r = (r0 + 0.045 * s * vv) * (1 + 0.1 * Math.cos(ph)) * k;
+      o.set(cx + r * Math.cos(ph) + 0.025 * s * vv * Math.cos(ph), yt - hl * vv, r * Math.sin(ph) * 0.92);
     };
     // 上の板にかくれる上の方は暗く、両端も少し暗く
     plate.push({ g: shellGeometry(lameP(1), { cols: 16, rows: 3, th: 0.014 * s, ref: [cx, yt, 0], shade: (u, v) => (0.55 + 0.45 * sm(0.05, 0.55, v)) * (1 - 0.2 * sm(0.75, 1, Math.abs(2 * u - 1))) }) });
     trim.push({ g: shellGeometry(lameP(1.03, 0.78, 1), { cols: 16, rows: 1, th: 0.011 * s, ref: [cx, yt, 0], shade: () => 1 }) });
-    for (const ph of [-1.2, 0, 1.2]) {
-      const r = (r0 + 0.032 * s * 0.5) * (1 + 0.08 * Math.cos(ph));
-      const p = new THREE.Vector3(cx + r * Math.cos(ph) + 0.01 * s * Math.cos(ph), yt - hl * 0.45, r * Math.sin(ph) * 0.95);
+    for (const ph of [-1.15, 0, 1.15]) {
+      const r = (r0 + 0.045 * s * 0.45) * (1 + 0.1 * Math.cos(ph));
+      const p = new THREE.Vector3(cx + r * Math.cos(ph) + 0.025 * s * 0.45 * Math.cos(ph), yt - hl * 0.45, r * Math.sin(ph) * 0.92);
       const n = new THREE.Vector3(Math.cos(ph), 0, Math.sin(ph)).normalize();
       trim.push({ g: rivet(), m: new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n), new THREE.Vector3(0.012 * s, 0.008 * s, 0.012 * s)) });
     }
@@ -209,22 +209,24 @@ export function greatHelmGeometry() {
  */
 export function plumeGeometry() {
   const list = [];
-  const n = 15;
-  for (let i = 0; i < n; i++) {
-    const f = i / (n - 1) - 0.5; // -0.5〜0.5
-    const x = f * 0.26;
-    const len = 0.1 + 0.12 * (1 - Math.abs(f) * 2) + 0.03 * Math.sin(i * 2.3);
-    const lift = 0.05 * Math.cos(i * 1.7);
-    const pts = [[x * 0.15, 2.23, -0.02], [x * 0.45, 2.34 + lift * 0.3, -0.12], [x * 0.85, 2.33 + lift, -0.3], [x * 1.15, 2.16, -0.44], [x * 1.4, 1.98 - len * 0.5, -0.51], [x * 1.6, 1.86 - len, -0.53]];
-    list.push({
-      g: tubeAlong(pts, {
-        radial: 5,
-        segs: 10,
-        rad: (t) => [0.03 * (1 - 0.75 * t) + 0.004, 0.011 * (1 - 0.6 * t) + 0.002],
-        up: (p, t, o) => o.set(p.x * 0.3, p.y - 1.95, p.z + 0.05),
-        shade: (t, side) => (0.5 + 0.55 * Math.min(1, t / 0.7)) * (side < -0.3 ? 0.75 : 1) * (i % 3 === 1 ? 0.9 : 1),
-      }),
-    });
+  // 2段：外の長い束（台から高く弧を描いて扇に広がり、背中の上へ垂れる）と、上に重ねる短い束（ふくらみ）
+  for (const [n, scale, hi] of [[11, 1, 0], [7, 0.72, 0.04]]) {
+    for (let i = 0; i < n; i++) {
+      const f = i / (n - 1) - 0.5; // -0.5〜0.5
+      const a = Math.abs(f) * 2; // 0＝真ん中、1＝端
+      const apex = 2.43 + hi - 0.09 * a + 0.02 * Math.sin(i * 2.1);
+      const fall = (0.06 + 0.12 * (1 - a) + 0.03 * Math.cos(i * 1.3)) * scale;
+      const pts = [[f * 0.05, 2.255, -0.03], [f * 0.1, apex - 0.02, -0.09], [f * 0.16, apex, -0.2 * scale], [f * 0.24 * scale, apex - 0.1 * scale, -0.08 - 0.28 * scale], [f * 0.3 * scale, 2.2 - fall * 0.5, -0.1 - 0.36 * scale], [f * 0.34 * scale, 2.1 - fall, -0.1 - 0.4 * scale]];
+      list.push({
+        g: tubeAlong(pts, {
+          radial: 5,
+          segs: 10,
+          rad: (t) => [0.036 * (1 - 0.7 * t) + 0.004, 0.016 * (1 - 0.5 * t) + 0.003],
+          up: (p, t, o) => o.set(p.x * 0.3, p.y - 1.95, p.z + 0.05),
+          shade: (t, side) => (0.48 + 0.55 * Math.min(1, t / 0.75)) * (side < -0.3 ? 0.72 : 1) * (i % 3 === 1 ? 0.88 : 1) * (hi ? 1.06 : 1),
+        }),
+      });
+    }
   }
   return mergeGeos(list);
 }

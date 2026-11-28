@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { box, sphere, cyl, cone, part } from './models.js';
 import { makeBeast } from './materials/boss_beast.js';
 import { makeOgre } from './materials/boss_ogre.js';
-import { cached, bodyMaterial, skinMat, eyeMat, glowMat, glassMat, mouthMat } from './materials/monster_parts.js';
+import { cached, bodyMaterial, skinMat, eyeMat, glowMat, glassMat, mouthMat, tone } from './materials/monster_parts.js';
 
 // 箱の代わりの丸い塊（楕円体）と、角ばった岩の塊（20 面体）。形は共有（dispose しない）
 const BALL = cached('extBall', () => new THREE.SphereGeometry(1, 10, 8));
@@ -29,7 +29,7 @@ const EXT_SKIN = {
   crab: { kind: 'm_shell', rough: 0.4, scale: 0.9, belly: 'm_plate' },
   serpent: { kind: 'm_scale', rough: 0.5, scale: 1.2, belly: 'm_plate' },
   golem: { kind: 'm_rock', rough: 0.95, scale: 0.6, belly: 'm_rock', flat: true },
-  eye: { kind: 'm_hide', rough: 0.45, scale: 1.5, belly: 'm_membrane', bellyRough: 0.22, bellyTint: 0xb71c1c },
+  eye: { kind: 'm_hide', rough: 0.45, scale: 1.5, belly: 'm_membrane', bellyRough: 0.22, bellyVein: 0.5 },
   saucer: { kind: 'metal', rough: 0.4, metal: 0.7, scale: 1.4, belly: 'metal' },
   kaiju: { kind: 'm_scale', rough: 0.55, scale: 0.8, belly: 'm_plate' },
 };
@@ -51,12 +51,14 @@ export function makeExtMonster(color, look = {}) {
   // 体（個体ごと。ロジックが emissive を書き、ボスを消すときに dispose）と、色ごとに共有の材質
   const sk = EXT_SKIN[monster] || EXT_SKIN.kaiju;
   const tk = Math.sqrt(Math.max(0.6, scale) / 2);
-  const bodyMat = bodyMaterial(color, sk.kind, { roughness: sk.rough, metalness: sk.metal ?? 0, flat: !!sk.flat, scale: sk.scale * tk, tintK: 1.3, tintAmt: 0.4, macro: 0.2 });
+  // 地色は鮮やかな色ほど暗く、データの色は模様（マスク）の所の差し色に。溜め・被弾の発光は模様の所に集める
+  const tn = tone(color);
+  const bodyMat = bodyMaterial(color, sk.kind, { roughness: sk.rough, metalness: sk.metal ?? 0, flat: !!sk.flat, scale: sk.scale * tk, macro: 0.2, ...tn, accAmt: 0.45, accK: tn.accK * 1.3, texGlow: 1, bFloor: 0.2 });
   const group = new THREE.Group();
   const root = pivot(group, 0, 0, 0);
   const horn = skinMat(hornColor, 'm_bone', { roughness: 0.45, flat: true, scale: 2.5 });
   const em = eyeMat(eye, 1.4);
-  const bel = skinMat(belly, sk.belly, { roughness: sk.bellyRough ?? 0.6, metalness: sk.metal ?? 0, scale: 1.2, ...(sk.bellyTint ? { tint: sk.bellyTint, tintAmt: 0.55 } : {}) });
+  const bel = skinMat(belly, sk.belly, { roughness: sk.bellyRough ?? 0.6, metalness: sk.metal ?? 0, scale: 1.2, ...(sk.bellyVein ? { accAmt: 0.8, accK: sk.bellyVein } : {}) });
   const glowM = glowMat(look.glow ?? eye, 1.6);
   const fin = skinMat(look.fin ?? hornColor, 'm_membrane', { roughness: 0.7, double: true, scale: 0.9 });
   let armL;

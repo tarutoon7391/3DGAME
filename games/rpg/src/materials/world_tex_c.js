@@ -143,17 +143,20 @@ defineSurface('timber', {
 
 /**
  * 絨毯：テクスチャ1枚＝4m（scale 0.25）。幅 4m の絨毯（x＝-2〜2）は u＝-0.5〜0.5 なので、テクスチャの左右の中央（x＝n/2）が
- * 絨毯の縁、テクスチャの左右の端（x＝0）が絨毯の中央になる。縁取りの帯・菱形の連続模様・中央のメダリオン・毛足・すり減り
- * mask＝模様の糸（tint の色）
+ * 絨毯の縁、テクスチャの左右の端（x＝0）が絨毯の中央になる。
+ * 縁取りは細い2本の線と、その間の小さな模様の帯。中の地は無地に近い織りのむら（大きな模様は繰り返しが目立つので入れない）。
+ * 毛足・織り目・縁のほつれ・歩く所のすり切れ。mask＝模様の糸（tint の色）
  */
 defineSurface('carpet', {
   size: 512,
-  defaults: { scale: 0.25, normal: 0.6, rough: 0.5 },
+  defaults: { scale: 0.25, normal: 0.6, rough: 0.5, macro: 0.5, macroScale: 0.3 },
   gen(n) {
     const pile = fbm(n, 96, 2, 1501);
     const mott = fbm(n, 6, 4, 1502);
     const wear = stretchFbm(n, 3, 1, 3, 1503);
     const fray = fbm(n, 40, 3, 1504);
+    const weave = stretchFbm(n, 128, 16, 2, 1505); // 縦糸のすじ
+    const dam = fbm(n, 10, 3, 1506); // 地のかすかな織り模様
     const lum = new Float32Array(n * n);
     const mask = new Float32Array(n * n);
     const cav = new Float32Array(n * n);
@@ -165,34 +168,27 @@ defineSurface('carpet', {
         const fromEdge = Math.abs(x - n / 2) / W; // 絨毯の縁からの距離（m）
         const fromMid = Math.min(x, n - x) / W; // 絨毯の中央からの距離（m）
         const v = y / W; // 長さ方向（m）
-        let pat = 0;
-        if (fromEdge < 0.04) pat = 0; // いちばん外の暗い縁
-        else if (fromEdge < 0.08) pat = 1; // 外の線
-        else if (fromEdge < 0.34) {
-          // 縁取りの帯：菱形の連続模様
-          const t = (fromEdge - 0.08) / 0.26;
-          const dz = Math.abs(((v / 0.3) % 1) - 0.5) * 2;
-          const dd = Math.abs(t - 0.5) * 2 + dz;
-          pat = dd < 0.75 && dd > 0.55 ? 1 : dd < 0.3 ? 0.8 : 0;
-        } else if (fromEdge < 0.38) pat = 1; // 内の線
-        else {
-          // 中の地：大きな菱形の格子と、中央のメダリオン
-          const gz = Math.abs(((v / 2) % 1) - 0.5) * 2; // 2m ごと
-          const gx = fromMid / 1.6;
-          const dia = gx + gz;
-          pat = Math.abs(dia - 0.85) < 0.035 ? 0.9 : 0;
-          if (dia < 0.32 && dia > 0.27) pat = 1;
-          if (dia < 0.14) pat = 0.7;
+        // 縁取りの帯は2本：幅 4m の絨毯の縁（0m）と、幅 2.8m の細い絨毯の縁（0.6m）。4m の絨毯では外と内の二重の縁取りになる
+        const fe = fromEdge < 0.6 ? fromEdge : fromEdge - 0.6;
+        const line = (a, w) => 1 - smoothstep(w * 0.5, w, Math.abs(fe - a));
+        let pat = Math.max(line(0.075, 0.016), line(0.29, 0.014));
+        if (fe > 0.1 && fe < 0.27) {
+          // 帯の中の小さな模様（0.25m ごとの小さな菱形の輪郭）
+          const t = (fe - 0.185) / 0.085;
+          const dz = (((v / 0.25) % 1) - 0.5) * 2;
+          const dd = Math.abs(t) + Math.abs(dz);
+          pat = Math.max(pat, (1 - smoothstep(0.05, 0.1, Math.abs(dd - 0.6))) * 0.8);
         }
-        const edgeDark = fromEdge < 0.04 ? 0.55 : 1;
-        const worn = smoothstep(0.55, 0.85, wear[i]) * (1 - smoothstep(0.4, 1.2, fromMid)); // 歩く真ん中がすり減る
-        lum[i] = (0.84 + 0.22 * pile[i] + 0.14 * (mott[i] - 0.5)) * edgeDark * (1 + 0.18 * worn) * (fromEdge < 0.02 ? 0.8 + 0.2 * fray[i] : 1);
-        mask[i] = pat * (0.85 + 0.15 * pile[i]) * (1 - 0.35 * worn);
-        cav[i] = 0.8 + 0.2 * pile[i];
-        height[i] = pile[i] * 0.6 + pat * 0.15;
+        if (fe > 0.34) pat = 0;
+        const edgeDark = fe < 0.035 ? 0.6 + 0.25 * fray[i] : 1;
+        const worn = smoothstep(0.5, 0.85, wear[i]) * (1 - smoothstep(0.3, 1.1, fromMid)); // 歩く真ん中がすり切れる
+        lum[i] = (0.86 + 0.18 * pile[i] + 0.12 * (mott[i] - 0.5) + 0.06 * (weave[i] - 0.5) + 0.05 * (dam[i] - 0.5)) * edgeDark * (1 + 0.16 * worn);
+        mask[i] = pat * (0.8 + 0.2 * pile[i]) * (1 - 0.55 * worn);
+        cav[i] = 0.82 + 0.18 * pile[i];
+        height[i] = pile[i] * 0.6 + pat * 0.1 - worn * 0.2;
       }
     }
-    return { lum: meanOne(lum), mask, cav, height, normal: 1.4 };
+    return { lum: meanOne(lum), mask, cav, height, normal: 1.2 };
   },
 });
 
@@ -212,23 +208,42 @@ defineSurface('ice', {
   },
 });
 
-// ---------------- 雪：やわらかいうねりと、ところどころきらめく粒（粗さの低い点） ----------------
+// ---------------- 雪：風でできた細かい波（風紋）と、ゆるい吹きだまり。ところどころ固まった所（mask＝青い影の tint）と、
+// きらめく粒（粗さの低い点）。白一色にならないように、明暗はやや強め ----------------
 defineSurface('snow', {
-  size: 256,
-  defaults: { scale: 0.35, normal: 0.8, macro: 0.4 },
+  size: 512,
+  defaults: { scale: 0.22, normal: 1.0, macro: 0.5, macroScale: 0.16 },
   gen(n) {
     const R = rng(1700);
-    const soft = fbm(n, 5, 5, 1701);
-    const fine = fbm(n, 32, 3, 1702);
-    const rough = field(n, () => 1);
-    const lum = field(n, (x, y, i) => 0.92 + 0.12 * soft[i] + 0.06 * (fine[i] - 0.5));
-    for (let s = 0; s < 900; s++) {
-      const i = Math.floor(R() * n) * n + Math.floor(R() * n);
-      rough[i] = 0.25;
-      lum[i] = 1.15;
+    const drift = fbm(n, 3, 5, 1701);
+    const rw = fbm(n, 4, 3, 1702); // 風紋のうねり
+    const fine = fbm(n, 48, 2, 1703);
+    const crust = fbm(n, 6, 4, 1704);
+    const rough = new Float32Array(n * n);
+    const lum = new Float32Array(n * n);
+    const mask = new Float32Array(n * n);
+    const height = new Float32Array(n * n);
+    for (let i = 0; i < n * n; i++) {
+      const x = i % n;
+      const y = (i / n) | 0;
+      // 風紋：うねりながら平行にならぶ波（周期 1/16 枚）。波の山はとがり、谷はなだらか
+      const ph = ((16 * x + 6 * y) / n) * Math.PI * 2 + (rw[i] - 0.5) * 14; // 周期の数は整数（つなぎ目が出ないように）
+      const rp = Math.pow(0.5 + 0.5 * Math.sin(ph), 3); // 1＝山
+      const sheltered = smoothstep(0.35, 0.7, drift[i]); // 吹きだまり（なめらか）ほど風紋が弱い
+      const rr = rp * (1 - 0.75 * sheltered) * (0.6 + 0.4 * fine[i]);
+      const cr = smoothstep(0.58, 0.82, crust[i]) * (1 - sheltered);
+      lum[i] = (0.86 + 0.2 * drift[i] + 0.05 * (fine[i] - 0.5)) * (1 + 0.06 * rr) * (1 - 0.06 * cr);
+      mask[i] = clamp01((1 - rr) * 0.25 * (1 - sheltered) + cr * 0.55 + (1 - smoothstep(0.15, 0.45, drift[i])) * 0.35);
+      rough[i] = 1.0 - 0.15 * cr;
+      height[i] = drift[i] * 0.6 + rr * 0.1 + fine[i] * 0.05;
     }
-    const height = field(n, (x, y, i) => soft[i] * 0.7 + fine[i] * 0.3);
-    return { lum: meanOne(lum), rough, height, normal: 1.6 };
+    // きらめく粒（光を強く返す小さな点）
+    for (let k2 = 0; k2 < 2200; k2++) {
+      const i = Math.floor(R() * n) * n + Math.floor(R() * n);
+      rough[i] = 0.15;
+      lum[i] *= 1.18;
+    }
+    return { lum: meanOne(lum), mask, rough, height: blur(height, n, 1), normal: 1.8 };
   },
 });
 
@@ -263,15 +278,18 @@ defineSurface('cloud', {
   },
 });
 
-// ---------------- 金属の板（機械要塞）：大きさのそろわない板・継ぎ目・角の鋲・すじ傷・汚れ。mask＝鋲（maskMetal でより金属に） ----------------
+// ---------------- 金属の板（機械要塞）：2×2 のセル（cells: 2 で使うと1つ＝床の石1枚）ごとに割り方のちがう板・継ぎ目・角の鋲・すじ傷。
+// 汚れはセルごとに位置がちがう（同じしみが同じ並びで繰り返さないように）。mask＝鋲（maskMetal でより金属に） ----------------
 defineSurface('metalpanel', {
   size: 512,
-  defaults: { scale: 0.25, normal: 1.0, macro: 0.3, maskMetal: [1, 1] },
+  defaults: { scale: 0.25, normal: 1.0, macro: 0.4, maskMetal: [1, 1] },
   gen(n) {
     const R = rng(2000);
     const k = n / 512;
-    const rowsC = [0, ...splitCuts(R, n, 64 * k, 192 * k)];
-    const colsC = [0, ...splitCuts(R, n, 64 * k, 256 * k)];
+    const C = n / 2;
+    // セルごとの板の割り方（セルの縁は必ず継ぎ目）
+    const plans = [];
+    for (let c = 0; c < 4; c++) plans.push({ rows: [0, ...splitCuts(R, C, 48 * k, 150 * k)], cols: [0, ...splitCuts(R, C, 64 * k, 256 * k)] });
     const brush = stretchFbm(n, 64, 2, 3, 2001);
     const grime = fbm(n, 6, 4, 2002);
     const scr = cracks(n, 2003, { count: 60, len: [8, 40], width: 0.45, wiggle: 0.05, kink: 0.02, branch: 0 });
@@ -282,25 +300,27 @@ defineSurface('metalpanel', {
     const height = new Float32Array(n * n);
     const find = (cuts, v) => { let b = 0; while (b < cuts.length - 2 && v >= cuts[b + 1]) b++; return b; };
     for (let y = 0; y < n; y++) {
-      const r = find(rowsC, y);
       for (let x = 0; x < n; x++) {
         const i = y * n + x;
-        const c = find(colsC, x);
-        const dx = Math.min(x - colsC[c], colsC[c + 1] - x);
-        const dy = Math.min(y - rowsC[r], rowsC[r + 1] - y);
+        const cell = (y >= C ? 2 : 0) + (x >= C ? 1 : 0);
+        const lx = x % C;
+        const ly = y % C;
+        const { rows, cols } = plans[cell];
+        const r = find(rows, ly);
+        const c = find(cols, lx);
+        const dx = Math.min(lx - cols[c], cols[c + 1] - lx);
+        const dy = Math.min(ly - rows[r], rows[r + 1] - ly);
         const e = Math.min(dx, dy);
         const seam = smoothstep(1 * k, 2.6 * k, e);
-        const id = hash(r, c, 2004);
+        const id = hash(r + cell * 17, c, 2004);
         // 角の鋲（板の四隅から 8px 内側）
-        const rx = Math.min(x - colsC[c], colsC[c + 1] - x) - 8 * k;
-        const ry = Math.min(y - rowsC[r], rowsC[r + 1] - y) - 8 * k;
-        const d = Math.hypot(rx, ry) / (3 * k);
+        const d = Math.hypot(dx - 8 * k, dy - 8 * k) / (3 * k);
         const rivet = d < 1 ? Math.sqrt(1 - d * d) : 0;
-        const g = smoothstep(0.55, 0.85, grime[i]);
-        lum[i] = ((0.8 + 0.3 * id) * (0.92 + 0.12 * brush[i]) * (1 - 0.3 * g) + 0.25 * scr[i] + 0.2 * rivet) * (0.4 + 0.6 * seam);
+        const g = smoothstep(0.6, 0.88, grime[i]) * 0.6;
+        lum[i] = ((0.82 + 0.26 * id) * (0.92 + 0.12 * brush[i]) * (1 - 0.25 * g) + 0.25 * scr[i] + 0.2 * rivet) * (0.4 + 0.6 * seam);
         mask[i] = rivet > 0 ? 1 : 0;
-        cav[i] = (0.35 + 0.65 * seam) * (1 - 0.2 * g);
-        rough[i] = 0.95 + 0.3 * g + 0.12 * (id - 0.5) - 0.25 * scr[i]; // 粗さの倍率（材質の roughness に掛かる）
+        cav[i] = (0.35 + 0.65 * seam) * (1 - 0.15 * g);
+        rough[i] = 0.95 + 0.25 * g + 0.12 * (id - 0.5) - 0.25 * scr[i]; // 粗さの倍率（材質の roughness に掛かる）
         height[i] = seam * 0.6 + rivet * 0.3 + (id - 0.5) * 0.05;
       }
     }

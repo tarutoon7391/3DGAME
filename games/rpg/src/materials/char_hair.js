@@ -11,9 +11,11 @@ const PW = 3.2;
 
 /** 髪の外形の上の点：th＝てっぺんからの角度、ph＝まわりの角度（0＝正面 +Z、π＝後ろ）、off＝外へのふくらみ（割合） */
 export function scalp(th, ph, off = 0, out = new THREE.Vector3()) {
-  const dx = Math.sin(th) * Math.sin(ph);
-  const dy = Math.cos(th);
-  const dz = Math.sin(th) * Math.cos(ph);
+  return scalpDir(Math.sin(th) * Math.sin(ph), Math.cos(th), Math.sin(th) * Math.cos(ph), off, out);
+}
+
+/** 向き (dx, dy, dz)（長さ1）の先の、髪の外形の上の点 */
+function scalpDir(dx, dy, dz, off, out) {
   const t = 1 / Math.pow(Math.abs(dx / A[0]) ** PW + Math.abs(dy / A[1]) ** PW + Math.abs(dz / A[2]) ** PW, 1 / PW);
   return out.set(dx, dy, dz).multiplyScalar(t * (1 + off)).add(C);
 }
@@ -87,14 +89,39 @@ function lockGeometry([th0, ph0, len, dph = 0, w = 0.15, lift = 0.1, drop = 0, t
     const o = new THREE.Vector3(e.x - C.x, 0, e.z - C.z).normalize();
     for (const [k, out] of [[0.35, 0.03], [0.7, 0.035], [1, 0.015]]) pts.push(new THREE.Vector3(e.x + o.x * out, e.y - drop * k, e.z + o.z * out));
   }
+  return strand(pts, w, taper, tone, { thick, root, tip, segs: drop > 0 ? segs + 3 : segs });
+}
+
+/** 房の管（平たい断面・根元が暗く毛先が明るい・頭側の面は暗い） */
+function strand(pts, w, taper, tone, { thick = 0.32, root = 0.6, tip = 1.12, segs = 6 } = {}) {
   return tubeAlong(pts, {
     radial: 6,
-    segs: drop > 0 ? segs + 3 : segs,
+    segs,
     rad: (t) => [Math.max(0.004, (w / 2) * (1 - taper * Math.pow(t, 1.25))), Math.max(0.003, (w / 2) * thick * (1 - 0.7 * t))],
     up: outward,
     shade: (t, side) => tone * (root + (tip - root) * Math.min(1, t / 0.8) ** 0.8) * (side < -0.2 ? 0.72 : 1),
   });
 }
+
+/**
+ * 前から後ろへなでつけた房（上から見て平行に流れる）：[lat, ps0, ps1, w, lift, tone, taper]
+ *   lat＝横の位置（負が左・正が右。±1.5 で耳の上）、ps0→ps1＝前後の角度（負＝おでこ側、0＝てっぺん、正＝後ろ。2.3 でえり足）
+ */
+function laneGeometry([lat, ps0, ps1, w = 0.15, lift = 0.1, tone = 1, taper = 0.8]) {
+  const pts = [];
+  const d = new THREE.Vector3();
+  for (let i = 0; i <= 5; i++) {
+    const t = i / 5;
+    const ps = ps0 + (ps1 - ps0) * t;
+    d.set(lat, Math.cos(ps), -Math.sin(ps)).normalize();
+    pts.push(scalpDir(d.x, d.y, d.z, 0.03 + lift * t * t, new THREE.Vector3()));
+  }
+  return strand(pts, w, taper, tone, { root: 0.64, tip: 1.1 });
+}
+
+/** なでつけた房の列：lats の横の位置ごとに、ps0→ps1 の房（少しずつ長さと明るさをずらす） */
+const lanes = (lats, ps0, ps1, { w = 0.15, lift = 0.1, taper = 0.8 } = {}) =>
+  lats.map((lat, i) => [lat, ps0 + 0.06 * Math.sin(i * 2.3), ps1 + 0.12 * Math.sin(i * 1.7 + 1), w, lift, [1, 0.9, 1.07, 0.95][i % 4], taper]);
 
 /** 前髪・横の毛先など、生え際から下へ流れる房（頭の外形の上を流れるので th0 は生え際の近く） */
 const ring = (n, th, len, from, to, opt = {}) => {
@@ -124,13 +151,17 @@ export const HAIR_STYLES = {
       ...ring(2, 1.15, 0.75, -1.2, 1.2, { w: 0.1, lift: 0.02 }),
     ],
   },
+  // 剣士：おでこから後ろへなでつけ、毛先は後ろ・えり足で少しはねる（上から見て房が平行に流れる）。前髪は左右に2房
   hero: {
+    lanes: [
+      ...lanes([-1.25, -0.78, -0.3, 0.18, 0.64, 1.1], -0.98, 0.8, { w: 0.18, lift: 0.07 }),
+      ...lanes([-1.05, -0.55, -0.06, 0.42, 0.9, 1.35], 0.2, 1.7, { w: 0.17, lift: 0.08 }),
+      ...lanes([-0.95, -0.48, 0, 0.48, 0.95], 1.25, 2.15, { w: 0.15, lift: 0.12 }),
+      ...lanes([-2.6, -1.9, 1.9, 2.6], -0.55, 1.45, { w: 0.14, lift: 0.05 }),
+    ],
     locks: [
-      ...ring(6, 0.1, 1.1, 0.5, 0.5 + (2 * PI * 5) / 6, { w: 0.18, lift: 0.12 }),
-      ...ring(8, 0.6, 1.05, PI - 1.8, PI + 1.8, { w: 0.16, lift: 0.16, dph: away(0.2), jit: 0.2 }),
-      ...ring(6, 1.2, 1.05, PI - 1.15, PI + 1.15, { w: 0.15, lift: 0.18, jit: 0.25 }),
-      ...ring(3, 0.82, 0.42, -0.62, -0.08, { w: 0.13, lift: 0.07, dph: -0.15 }),
-      ...ring(1, 0.82, 0.46, 0.5, 0.5, { w: 0.13, lift: 0.07, dph: 0.18 }),
+      ...ring(1, 0.95, 0.45, -0.42, -0.42, { w: 0.12, lift: 0.07, dph: -0.2 }),
+      ...ring(1, 0.95, 0.42, 0.5, 0.5, { w: 0.11, lift: 0.07, dph: 0.22 }),
       ...ring(2, 1.12, 0.8, -1.22, 1.22, { w: 0.1, lift: 0.03 }),
     ],
   },
@@ -146,9 +177,9 @@ export const HAIR_STYLES = {
   spiky: {
     cap: { back: 2.2 },
     locks: [
-      ...ring(5, 0.08, 0.7, 0.3, 0.3 + (2 * PI * 4) / 5, { w: 0.18, lift: 0.75 }),
-      ...ring(8, 0.55, 0.65, 0.2, 0.2 + (2 * PI * 7) / 8, { w: 0.17, lift: 0.6, jit: 0.2 }),
-      ...ring(6, 1.15, 0.7, PI - 1.4, PI + 1.4, { w: 0.15, lift: 0.4, jit: 0.2 }),
+      ...ring(5, 0.08, 0.7, 0.3, 0.3 + (2 * PI * 4) / 5, { w: 0.19, lift: 0.5 }),
+      ...ring(8, 0.55, 0.65, 0.2, 0.2 + (2 * PI * 7) / 8, { w: 0.18, lift: 0.42, jit: 0.2 }),
+      ...ring(6, 1.15, 0.7, PI - 1.4, PI + 1.4, { w: 0.16, lift: 0.3, jit: 0.2 }),
       ...ring(2, 1.12, 0.7, -1.22, 1.22, { w: 0.1, lift: 0.04 }),
     ],
   },
@@ -187,6 +218,7 @@ export const HAIR_STYLES = {
 export function hairGeometry(style) {
   const S = HAIR_STYLES[style] || HAIR_STYLES.short;
   const list = [{ g: capGeometry(S.cap) }];
+  for (const L of S.lanes || []) list.push({ g: laneGeometry(L) });
   for (const L of S.locks) list.push({ g: lockGeometry(L) });
   return mergeGeos(list);
 }

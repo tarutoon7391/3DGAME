@@ -4,8 +4,8 @@
 
 /** 城系の既定（ステージ2 冥王の城の色）：紫がかった暗い石 */
 export const CASTLE_SURFACE = {
-  wall: 0x403b46, trim: 0x5a5062, rock: 0x35303a, pillar: 0x4a4452, tileA: 0x3d3842, tileB: 0x36313b,
-  flame: 0xe040fb, flameGlow: 0xaa00ff, carpet: 0x6a1622,
+  wall: 0x45404a, trim: 0x5a5062, rock: 0x3a3540, pillar: 0x4c4654, tileA: 0x48434e, tileB: 0x403b46,
+  flame: 0xe040fb, flameGlow: 0xaa00ff, carpet: 0x3e1117, // 絨毯は暗いえんじ（金の線は質感の tint）
   door: 0x4c3628, // 扉（屋内。鉄の帯つきの板の扉）
   doorOutdoor: 0x6a5038, // 扉（屋外のエリア。木の門）
   torchPost: 0x3c2d22, // 松明の柱（木）

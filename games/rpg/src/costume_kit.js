@@ -311,14 +311,16 @@ export function kit(h) {
     /**
      * 重ね板の肩当て（high）：丸い肩の板の下に lames 枚の板を重ね、ふちの帯と鋲を付ける（materials/char_gear.js）
      * plate・trim：色か材質、s：大きさの倍率（1 で幅 0.32）、haute：内側に首を守る立てた板。右腕（外が -X）は鏡に映す
+     * tilt：外へ下がる傾き（肩の線に沿わせる。上から見て丸い皿に見えないように）
      */
-    pauldrons(plate, trim, s = 1, lames = 2, haute = false, y = 0) {
+    pauldrons(plate, trim, s = 1, lames = 2, haute = false, y = 0, tilt = 0.3) {
       const G = geo(`paul2_${s}_${lames}_${haute}`, () => pauldronGeometry(s, lames, haute));
       const pm = smooth(plate);
       const tm = smooth(trim);
       k.arms.forEach((a, i) => {
         for (const [g, m] of [[G.plate, pm], [G.trim, tm]]) {
           const o = part(g, m, 0, y, 0, a);
+          o.rotation.z = i === 1 ? tilt : -tilt;
           if (i === 1) o.scale.x = -1;
         }
       });

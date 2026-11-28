@@ -34,6 +34,7 @@ export const WEAPONS = { ...WEAPONS_A, ...WEAPONS_B, ...WEAPONS_C, ...WEAPONS_D,
 const NAMED = {
   g: 0x4e342e, w: 0x8d6e63, W: 0x6d4c41, d: 0x37474f, s: 0xb0bec5, au: 0xd4af37, // 金は少し落ち着いた真鍮寄りの色（鮮やかな山吹色は松明の照り返しで電球のように光る）
   wh: 0xeceff1, k: 0x212121, red: 0xc62828,
+  ito: 0x1c1b22, // 刀の柄巻き（黒い組紐。すき間に白い鮫皮がのぞく）
 };
 
 /** 持ち方ごとの、手に対する武器の向き（ビューモデル用） */
@@ -63,6 +64,7 @@ const LOOKS = {
   w: { kind: 'gwood', metal: 0, rough: 0.62, tint: 0x4a2f1c, tintAmt: 0.45 },
   W: { kind: 'gwood', metal: 0, rough: 0.58, tint: 0x2e1c10, tintAmt: 0.45 },
   k: { kind: 'gplain', metal: 0.1, rough: 0.42 },
+  ito: { kind: 'gtsuka', metal: 0, rough: 0.6, tint: 0xe9e4d6, tintAmt: 1 },
   wh: { kind: 'gplain', metal: 0, rough: 0.5 },
   red: { kind: 'gplain', metal: 0, rough: 0.42 },
 };
@@ -86,6 +88,8 @@ function lookFor(c, variant) {
   const metal = Math.max(0.7, base.metal);
   const rough = base.kind === 'gsteel' ? base.rough : 0.34;
   if (variant === 'edge') return { kind: 'gsteel', metal: Math.min(1, metal + 0.12), rough: rough * 0.45, lighten: 0.3 };
+  // 刃文：刃の側の白く曇った帯（磨きの粒で光を散らすので、金属感を下げて明るく粗く）
+  if (variant === 'hamon') return { kind: 'gsteel', metal: 0.3, rough: 0.5, lighten: 0.75, tint: 0xf0f3f5, tintAmt: 0.4 };
   if (variant === 'fuller') return { kind: 'gsteel', metal, rough: Math.min(0.75, rough * 1.9), darken: 0.58, tint: 0x4a4038, tintAmt: 0.35 }; // 樋：くすんだ溝（汚れがたまる）
   // 平らな面：鋼の反射率（明るさ 0.7 くらい）より暗くしすぎない（環境マップの映り込みで明るさが決まる）
   return { kind: 'gsteel', metal, rough: rough * 1.2, darken: 0.72, tint: 0x6f7a84, tintAmt: 0.25 };
@@ -119,8 +123,8 @@ function makeGeo(kind, a, hi) {
   }
   if (kind === 't') return new THREE.TorusGeometry(a[0], a[1], hi ? 8 : 6, (a[2] || 12) * (hi && a[0] >= 0.04 ? 2 : 1), a[3] || Math.PI * 2);
   if (kind === 'o') return new THREE.OctahedronGeometry(a[0], 0);
-  // 刃：[len, w, th, taper, 樋の深さ, 切っ先の長さ, 片刃]／切っ先：[len, w, th, 片刃]
-  if (kind === 'bl') return bladeGeometry(a[0], a[1], a[2], a[3] ?? 1, a[4] || 0, a[5] || 0, !!a[6]);
+  // 刃：[len, w, th, taper, 樋の深さ, 切っ先の長さ, 片刃, 反り]／切っ先：[len, w, th, 片刃]
+  if (kind === 'bl') return bladeGeometry(a[0], a[1], a[2], a[3] ?? 1, a[4] || 0, a[5] || 0, !!a[6], a[7] || 0);
   if (kind === 'bt') return bladeGeometry(0, a[1], a[2], 1, 0, a[0], !!a[3]);
   // 回転体：[まわりの分割, r0, y0, r1, y1, ...]。r が負の所で折れ線を切る（角になる）
   if (kind === 'L') {
@@ -141,7 +145,7 @@ function geo(kind, a, scl) {
   let g = geoCache.get(key);
   if (g) return g;
   g = makeGeo(kind, a, hi);
-  if (scl) for (const x of g.core ? [g.core, g.edge, g.fuller] : [g]) x?.scale(scl[0], scl[1], scl[2]);
+  if (scl) for (const x of g.core ? [g.core, g.edge, g.fuller, g.hamon] : [g]) x?.scale(scl[0], scl[1], scl[2]);
   geoCache.set(key, g);
   return g;
 }
@@ -209,6 +213,7 @@ function layout(id, spec) {
       put(c, 'blade', g.core, pos, rot);
       put(c, 'edge', g.edge, pos, rot);
       if (g.fuller) put(c, isHigh() ? 'fuller' : 'blade', g.fuller, pos, rot); // 画質 low は樋も平らな面と同じ材質（描く回数を増やさない）
+      if (g.hamon) put(c, isHigh() ? 'hamon' : 'edge', g.hamon, pos, rot); // 刃文（low は刃の縁と同じ材質）
     } else put(c, '', g, pos, rot);
   }
   for (const gr of groups.values()) {

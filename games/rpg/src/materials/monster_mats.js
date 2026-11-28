@@ -41,6 +41,24 @@ export function lightness(hex) {
   return hsl.l;
 }
 
+/** 鮮やかさ（0〜1）：彩度が高く、ほどほどに明るい色ほど 1（光って見えやすい赤・橙・水色など） */
+export function vividOf(hex) {
+  _c.setHex(hex);
+  const hsl = {};
+  _c.getHSL(hsl);
+  const t = Math.min(1, Math.max(0, (hsl.l - 0.25) / 0.3));
+  return hsl.s * t * t * (3 - 2 * t);
+}
+
+/**
+ * 体の地色の暗さ（BossMaterial の baseK・baseSat・accK）：鮮やかで明るい色ほど地色を暗くする（光って見える赤一色を避ける）。
+ * 暗い色・白っぽい色はほぼそのまま。k：暗くする強さ
+ */
+export function tone(hex, k = 0.5) {
+  const v = vividOf(hex);
+  return { baseK: Math.max(0.3, 1 - k * v), baseSat: 1 - 0.25 * v, accK: 1 + 0.15 * v };
+}
+
 // ---------------- 材質 ----------------
 const MATS = new Map();
 function shared(key, make) {
@@ -53,7 +71,7 @@ function shared(key, make) {
 }
 
 /** surface の指定（undefined の項目は入れない：既定値を消さないように） */
-const SURF_KEYS = ['scale', 'normal', 'rough', 'cav', 'lum', 'macro', 'macroScale', 'baseK', 'baseSat', 'accAmt', 'accMacro', 'accK', 'texGlow', 'bFloor', 'selfGlow', 'vpack'];
+const SURF_KEYS = ['scale', 'normal', 'rough', 'cav', 'lum', 'macro', 'macroScale', 'baseK', 'baseSat', 'accAmt', 'accMacro', 'accK', 'texGlow', 'glowPow', 'emisK', 'bFloor', 'selfGlow', 'vpack'];
 function surf(kind, o) {
   const s = { kind, space: 'object' };
   for (const k of SURF_KEYS) if (o[k] !== undefined) s[k] = o[k];
@@ -64,6 +82,7 @@ function surf(kind, o) {
 const PARS = /* glsl */ `
 uniform vec4 uBoss;
 uniform vec4 uBossAcc;
+uniform vec4 uBoss2;
 `;
 // 頂点色：vpack のときは R だけを明るさに使い、G・B は差し色と光る所として取っておく
 const COLOR = /* glsl */ `
@@ -88,13 +107,17 @@ const ACCENT = /* glsl */ `
   }
 #endif
 `;
-// 発光：ロジックが書く emissive（被弾の白・溜めの赤）は割れ目・毛先（マスク）と頂点色 B の所に集め、ほかは uBoss.z だけ残す。
+// 発光：ロジックが書く emissive（溜めの赤・弱体の色）は割れ目・毛先（マスク）と頂点色 B の所に集め、ほかは uBoss.z だけ残す。
+// 被弾の白（彩度の無い色）は手ごたえが分かるように体全体にも半分ほど残す。uBoss2.x：発光全体の強さ、uBoss2.y：マスクのとがり（大きいほど細い所だけ）
 // uBoss.w：自分で光る割れ目（溶岩の獣）。材質の色×彩度に比例するので、時間停止の灰色の複製では光らない
 const EMIS = /* glsl */ `
 #ifdef SURF
   {
-    float bGM = clamp( sA.g * uBossAcc.w + bVGlow, 0.0, 1.0 );
-    totalEmissiveRadiance *= mix( uBoss.z, 1.0, bGM );
+    float bGM = clamp( pow( sA.g, uBoss2.y ) * uBossAcc.w + bVGlow, 0.0, 1.0 );
+    vec3 bE = totalEmissiveRadiance;
+    float bEx = max( bE.r, max( bE.g, bE.b ) );
+    float bWhite = bEx > 1e-4 ? min( bE.r, min( bE.g, bE.b ) ) / bEx : 0.0;
+    totalEmissiveRadiance *= mix( mix( uBoss.z, 0.55, bWhite ), 1.0, bGM ) * uBoss2.x;
     if ( uBoss.w > 0.0 ) {
       float bMx = max( diffuse.r, max( diffuse.g, diffuse.b ) );
       float bSat = ( bMx - min( diffuse.r, min( diffuse.g, diffuse.b ) ) ) / max( bMx, 1e-4 );
@@ -106,10 +129,11 @@ const EMIS = /* glsl */ `
 
 /**
  * ボスの材質のクラス：SurfaceMaterial に「地色と差し色の塗り分け」「発光をマスクの所に集める」「頂点色の詰め方」を足したもの。
- * 設定は surface の中（baseK・baseSat・accAmt・accMacro・accK・texGlow・bFloor・selfGlow・vpack）なので clone・copy で写る
+ * 設定は surface の中（baseK・baseSat・accAmt・accMacro・accK・texGlow・glowPow・emisK・bFloor・selfGlow・vpack）なので clone・copy で写る
  *   baseK：地色の明るさ（データの色への倍率）、baseSat：地色の彩度（1＝そのまま、0＝灰色）
  *   accAmt：質感のマスクの所を差し色にする量、accMacro：大きな斑を差し色にする量（high）、accK：差し色の明るさ（データの色への倍率）
- *   texGlow：質感のマスクの所を光らせる量、bFloor：マスクの外に残す発光（0〜1）、selfGlow：自分で光る強さ（溶岩の割れ目）
+ *   texGlow：質感のマスクの所を光らせる量、glowPow：マスクのとがり（大きいほど細い所だけ光る）、emisK：発光全体の強さ
+ *   bFloor：マスクの外に残す発光（0〜1）、selfGlow：自分で光る強さ（溶岩の割れ目）
  *   vpack：頂点色を R＝明るさ・G＝差し色・B＝光る所 として読む
  */
 export class BossMaterial extends SurfaceMaterial {
@@ -119,6 +143,7 @@ export class BossMaterial extends SurfaceMaterial {
     if (s && this.surfUniforms) {
       this.surfUniforms.uBoss = { value: new THREE.Vector4(s.baseK ?? 1, s.baseSat ?? 1, s.bFloor ?? 0.35, s.selfGlow ?? 0) };
       this.surfUniforms.uBossAcc = { value: new THREE.Vector4(s.accAmt ?? 0, s.accMacro ?? 0, s.accK ?? 1, s.texGlow ?? 1) };
+      this.surfUniforms.uBoss2 = { value: new THREE.Vector4(s.emisK ?? 1, s.glowPow ?? 1, 0, 0) };
       if (s.vpack) this.defines.BOSS_VPACK = '';
       else delete this.defines.BOSS_VPACK;
     } else if (this.defines) delete this.defines.BOSS_VPACK;

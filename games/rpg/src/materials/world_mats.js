@@ -45,7 +45,7 @@ const S = {
   banner: { kind: 'cloth', space: 'world', scale: 2.5, tint: 0xc0973f, tintAmt: 0.3, mat: { roughness: 0.95 } },
   metal: { kind: 'metal', space: 'world', scale: 1.5 },
   // 花（白い玉の花・床の小さな花）：真っ白にしない。上が明るく下が暗い
-  flower: { kind: 'stone', scale: 3, normal: 0.3, upAO: 0.45, color: 0xd8d2c2, mat: { roughness: 0.75 } },
+  flower: { kind: 'stone', scale: 3, normal: 0.3, upAO: 0.5, color: 0xb0a898, mat: { roughness: 0.85 } },
   // 発光：光るのは大きな割れ目の熱い区間だけ。上を向いた面（見下ろし）と高い所は弱く
   lava: { kind: 'lava', flow: [0.0, -0.035], mat: { emissiveIntensity: 2.4, roughness: 0.6 } },
   basaltHot: { kind: 'basalt', emis: true, emisFloor: 0, emisMacro: 0.85, emisUp: 0.25, emisHigh: [0.35, 2.5, 9], mat: { emissive: 0xff4a12, emissiveIntensity: 1.9 } },
@@ -55,7 +55,7 @@ const S = {
 const v = (base, over) => ({ ...base, ...over });
 
 /** 生け垣（森の迷路の壁・笠石）：3方向から貼って斜めの面で伸びない。上は明るい若葉、根元は暗い青緑 */
-const HEDGE = { kind: 'hedge', tint: 0x9cbc4c, tintAmt: 0.55, tri: true, smooth: true, macroTint: 0.12, foot: [0x16302a, 0.6, 1.4], baseAO: [0.5, 1.2], upAO: 0.3, top: [0x86ad44, 0.3] };
+const HEDGE = { kind: 'hedge', tint: 0x94b44a, tintAmt: 0.5, tri: true, smooth: true, macroTint: 0.12, foot: [0x16302a, 0.6, 1.4], baseAO: [0.5, 1.2], upAO: 0.3, top: [0x7a9e40, 0.25] };
 
 /**
  * 高台（屋外の入口通路の両脇の岩盤）の岩：横の面は地層の岩壁、上の面（高さ wallH）は地面と同じ質感で覆う。

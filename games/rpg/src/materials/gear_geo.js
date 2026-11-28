@@ -181,96 +181,116 @@ export function shell(pts, nrm, thick) {
 }
 
 // ---------------- 刃 ----------------
-// 断面（上半分、左の刃先 → 右の刃先）：刃先の細い面 → 斜めの面（刃の縁）→ 平らな面 → 樋（溝）→ 平らな面 → 斜めの面 → 刃先
-// 下半分は上下を反転。刃の縁（斜めの面と刃先の面）は edge、樋の溝は fuller、平らな面は core に分ける（edge は磨いた明るい材質、fuller はくすんだ材質で描く）
+// 断面（上半分を左 → 右へ作り、下半分は上下を反転して右 → 左へ戻る）。辺ごとに描く材質を分ける：
+//   E：刃の縁（刃先の細い研ぎの面と刃先。磨いた明るい材質＝細い明るい線に見える）
+//   C：平らな面・大きな斜めの面・棟（研ぎ上げた鋼）
+//   F：樋（溝。くすんだ材質）
+//   H：刃文（片刃の刃側の帯。白く曇った材質）
+// 両刃：刃先 → 研ぎの面 E → 斜めの面 C → 平らな面 C → 樋 F → 平らな面 → 斜めの面 → 研ぎの面 → 刃先
+// 片刃（刀）：棟（-X）→ 鎬地 → 鎬（いちばん厚い）→ 平地 C → 刃文 H → 研ぎの面 E → 刃先（+X）
 const FUL = [0, 0.7, 1.31, Math.PI / 2]; // 樋の丸みの角度（肩 → 中央）
-
-/** 高さ y の断面の点（上半分は左→右、下半分は右→左）。a：半幅、b：半厚、fd：樋の深さ */
-function section(a, b, fd, single) {
-  const e = a > 0 ? Math.max(0.0005, b * 0.08) : 0; // 刃先の厚み（真っ鋭いと見えないので少し残す）。切っ先の点は 0
-  const f = a * (single ? 0.36 : 0.56); // 平らな面の半幅（片刃は刃の縁が広い）
-  const fw = a * 0.3; // 樋の半幅
-  const up = [];
-  // 片刃（刀）は左（-X）を棟（厚い背）にする
-  up.push(single ? [-a, b * 0.82] : [-a, e]);
-  up.push(single ? [-a * 0.8, b] : [-f, b]);
-  up.push([-fw, b]);
-  for (let k = 1; k < FUL.length; k++) up.push([-fw * Math.cos(FUL[k]), b - fd * Math.sin(FUL[k])]);
-  for (let k = FUL.length - 2; k >= 0; k--) up.push([fw * Math.cos(FUL[k]), b - fd * Math.sin(FUL[k])]);
-  up.push([f, b]);
-  up.push([a, e]);
-  const down = up.slice().reverse().map(([x, z]) => [x, -z]);
-  return up.concat(down);
-}
-// 断面の辺ごとの「刃の縁か」（section の点の並びに合わせる。最後の辺は左の刃先の面へ戻る）
-function edgeFlags(count, single) {
-  const half = count / 2;
-  const flags = [];
-  for (let k = 0; k < count; k++) {
-    const kk = k < half ? k : k - half; // 上半分・下半分で同じ並び（下は右から）
-    let isEdge;
-    if (k === half - 1 || k === count - 1) isEdge = !single || k === half - 1; // 刃先の面（右・左）。片刃の左は棟
-    else if (k < half) isEdge = kk === 0 ? !single : kk === half - 2; // 上：左の斜め・右の斜め
-    else isEdge = kk === 0 || (kk === half - 2 && !single); // 下：右の斜め・左の斜め
-    flags.push(isEdge);
-  }
-  return flags;
-}
-// 断面の辺ごとの「樋（溝）の中か」（上半分は辺 2〜7、下半分も同じ並び）
-function fullerFlags(count) {
-  const half = count / 2;
-  const flags = [];
-  for (let k = 0; k < count; k++) {
-    const kk = k < half ? k : k - half;
-    flags.push(kk >= 2 && kk <= half - 4);
-  }
-  return flags;
-}
+const MB = 0.13; // 刃先の研ぎの面の幅（半幅に対する割合）
 
 /**
- * 刃の形 { core, edge, fuller }（fuller は樋の中。樋が無ければ null）。y は -len/2〜+len/2（中心が原点。tipLen があれば先がさらに上へ伸びる）、幅は x、厚みは z
- * taper：根元に対する先の幅、fuller：樋の深さ（厚みに対する割合。0 で樋なし）、single：片刃（-X が棟）
- * len = 0 にすると切っ先だけ（-tipLen/2〜+tipLen/2）
+ * 高さ1つ分の断面 { pts: [[x, z], ...]（一周）, kinds: 辺ごとの種類（pts[i] → pts[i+1]） }
+ * a：半幅、b：半厚、fd：樋の深さ、single：片刃、hz：刃文の境の位置（片刃。0＝鎬 〜 1＝刃先）、xs：横のずれ（反り・切っ先）
  */
-export function bladeGeometry(len, w, th, taper = 1, fuller = 0, tipLen = 0, single = false) {
-  const rows = []; // [y, 半幅, 半厚, 樋の深さ]
+function section(a, b, fd, single, hz, xs) {
+  const e = a > 0 ? Math.max(0.0004, b * 0.07) : 0; // 刃先の厚み（真っ鋭いと見えないので少し残す）。切っ先の点は 0
+  const xe = a * (1 - MB); // 研ぎの面の始まり
+  const up = [];
+  const uk = [];
+  const P = (x, z, k) => { up.push([x + xs, z]); if (k) uk.push(k); };
+  if (single) {
+    const sh = -a * 0.3; // 鎬の位置
+    const eb = e + (b - e) * 0.34; // 研ぎの面の始まりの厚み
+    const xh = sh + (xe - sh) * hz; // 刃文の境
+    const bh = b + (eb - b) * hz + (b - eb) * 0.07 * Math.sin(Math.PI * hz); // 平地は少しふくらむ（肉置き）
+    P(-a, b * 0.48, 'C'); // 棟の角
+    P(-a * 0.93, b * 0.84, 'C'); // 棟 → 鎬地
+    P(sh, b, 'C'); // 鎬地 → 鎬
+    P(xh, bh, 'H'); // 平地 → 刃文の境
+    P(xe, eb, 'E'); // 刃文 → 研ぎの面
+    P(a, e);
+  } else {
+    const f = a * 0.56; // 平らな面の半幅
+    const fw = a * 0.3; // 樋の半幅
+    const eb = e + (b - e) * 0.42;
+    P(-a, e, 'E');
+    P(-xe, eb, 'C');
+    P(-f, b, 'C');
+    P(-fw, b, 'F');
+    for (let k = 1; k < FUL.length; k++) P(-fw * Math.cos(FUL[k]), b - fd * Math.sin(FUL[k]), 'F');
+    for (let k = FUL.length - 2; k >= 1; k--) P(fw * Math.cos(FUL[k]), b - fd * Math.sin(FUL[k]), 'F');
+    P(fw, b, 'C');
+    P(f, b, 'C');
+    P(xe, eb, 'E');
+    P(a, e);
+  }
+  const down = up.slice().reverse().map(([x, z]) => [x, -z]);
+  // 一周の辺：上半分 → 刃先の面（右）→ 下半分（同じ並びを逆に）→ 左の端（両刃は刃先の面、片刃は棟）
+  const kinds = [...uk, 'E', ...uk.slice().reverse(), single ? 'C' : 'E'];
+  return { pts: up.concat(down), kinds };
+}
+
+/** 切っ先の丸み（u：0＝付け根 〜 1＝先）→ 半幅の倍率。ふくらみのある曲線（先だけ急に細くなる） */
+const tipK = (u) => (u >= 1 ? 0 : Math.pow(Math.max(0, Math.cos((u * Math.PI) / 2)), 0.8));
+const TIP_U = [0, 0.22, 0.42, 0.6, 0.74, 0.86, 0.95, 1];
+
+/**
+ * 刃の形 { core, edge, fuller, hamon }（fuller は樋の中、hamon は刃文の帯。無ければ null）。
+ * y は -len/2〜+len/2（中心が原点。tipLen があれば先がさらに上へ伸びる）、幅は x、厚みは z
+ * taper：根元に対する先の幅、fuller：樋の深さ（厚みに対する割合。0 で樋なし）、single：片刃（-X が棟。刃文つき）
+ * curve：反り（先が棟の側＝-X へずれる量 m）。len = 0 にすると切っ先だけ（-tipLen/2〜+tipLen/2）
+ */
+export function bladeGeometry(len, w, th, taper = 1, fuller = 0, tipLen = 0, single = false, curve = 0) {
+  const rows = []; // [y, 半幅, 半厚, 樋の深さ, 刃文の境, 横のずれ]
   const a0 = w / 2;
   const b0 = th * (single ? 0.4 : 0.32); // 元のひし形の刃（th が中央の厚み）より平たく見えるので、平らな面は少し薄くする
   const fEnd = 0.72;
   const y0 = len > 0 ? -len / 2 : -tipLen / 2;
+  const total = len + tipLen;
+  const bend = (y) => (curve && total > 0 ? -curve * Math.pow((y - y0) / total, 2) : 0); // 反り：先ほど棟の側へ
+  // 刃文の境：鎬と刃先の間をゆるく波打つ（のたれ）。片刃だけ
+  const wave = (s) => 0.3 + 0.09 * Math.sin(s * 23 + 0.6) + 0.05 * Math.sin(s * 51 + 2.1);
   if (len > 0) {
-    for (const s of [0, 0.04, fEnd - 0.1, fEnd, 1]) {
+    // 片刃・反りのある刃は、刃文の波と反りを描くために段を細かくする
+    const S = single || curve ? [0, 0.04, 0.12, 0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92, 1] : [0, 0.04, fEnd - 0.1, fEnd, 1];
+    for (const s of S) {
       const fd = fuller > 0 ? b0 * fuller * (s < fEnd - 0.1 ? 1 : s < fEnd ? 1 - (s - (fEnd - 0.1)) / 0.1 : 0) * (s === 0 ? 0.7 : 1) : 0;
-      rows.push([y0 + len * s, a0 * (1 + (taper - 1) * s), b0 * (1 - 0.22 * s), fd]);
+      const y = y0 + len * s;
+      rows.push([y, a0 * (1 + (taper - 1) * s), b0 * (1 - 0.22 * s), fd, wave(s), bend(y)]);
     }
   }
   if (tipLen > 0) {
     const aT = len > 0 ? a0 * taper : a0;
     const bT = b0 * 0.78; // 刃の最後の段と同じ厚み（切っ先を別の部品にしても段がつかない）
     const yT = len > 0 ? y0 + len : y0;
-    const U = [[0, 1, 1], [0.38, 0.76, 0.82], [0.72, 0.4, 0.5], [1, 0, 0]];
-    for (const [u, ka, kb] of U) {
+    for (const u of TIP_U) {
       if (len > 0 && u === 0) continue; // 刃の最後の段と同じ
-      rows.push([yT + tipLen * u, aT * ka, bT * kb, 0]);
+      const ka = tipK(u);
+      const y = yT + tipLen * u;
+      // 片刃の切っ先は棟の線をまっすぐ保ち、刃の側だけ丸く細くなる（ふくら）
+      const shift = single ? -aT * (1 - ka) : 0;
+      rows.push([y, aT * ka, bT * Math.pow(ka, 0.7), 0, wave(1) * (1 - u) + 0.45 * u, bend(y) + shift]);
     }
   }
-  const secs = rows.map(([, a, b, fd]) => section(a, b, fd, single));
-  const count = secs[0].length;
-  const flags = edgeFlags(count, single);
-  const fflags = fullerFlags(count);
-  const core = [];
-  const edge = [];
-  const ful = [];
+  const secs = rows.map(([, a, b, fd, hz, xs]) => section(a, b, fd, single, hz, xs));
+  const count = secs[0].pts.length;
+  const kinds = secs[0].kinds;
+  const out = { C: [], E: [], F: [], H: [] };
   const push = (arr, p) => arr.push(p[0], p[1], p[2]);
   for (let r = 0; r < rows.length - 1; r++) {
     const ya = rows[r][0];
     const yb = rows[r + 1][0];
-    const A = secs[r];
-    const Bs = secs[r + 1];
+    const A = secs[r].pts;
+    const Bs = secs[r + 1].pts;
     const point = rows[r + 1][1] === 0;
     for (let k = 0; k < count; k++) {
       const k1 = (k + 1) % count;
-      const arr = flags[k] ? edge : fflags[k] && (rows[r][3] > 0 || rows[r + 1][3] > 0) ? ful : core; // 樋の溝がある段だけ
+      let kind = kinds[k];
+      if (kind === 'F' && !(rows[r][3] > 0 || rows[r + 1][3] > 0)) kind = 'C'; // 樋の溝がある段だけ
+      const arr = out[kind];
       const pa = [A[k][0], ya, A[k][1]];
       const pb = [A[k1][0], ya, A[k1][1]];
       const pc = [Bs[k1][0], yb, Bs[k1][1]];
@@ -280,16 +300,22 @@ export function bladeGeometry(len, w, th, taper = 1, fuller = 0, tipLen = 0, sin
     }
   }
   // 根元のふた（下向き）と、切っ先が無いときの上のふた
-  const cap = (sec, y, down) => {
+  const cap = (sec, y, xs, down) => {
     for (let k = 0; k < count; k++) {
       const k1 = (k + 1) % count;
-      const p = [sec[k][0], y, sec[k][1]];
-      const q = [sec[k1][0], y, sec[k1][1]];
-      if (down) { push(core, [0, y, 0]); push(core, q); push(core, p); }
-      else { push(core, [0, y, 0]); push(core, p); push(core, q); }
+      const p = [sec.pts[k][0], y, sec.pts[k][1]];
+      const q = [sec.pts[k1][0], y, sec.pts[k1][1]];
+      if (down) { push(out.C, [xs, y, 0]); push(out.C, q); push(out.C, p); }
+      else { push(out.C, [xs, y, 0]); push(out.C, p); push(out.C, q); }
     }
   };
-  cap(secs[0], rows[0][0], true);
-  if (rows[rows.length - 1][1] > 0) cap(secs[secs.length - 1], rows[rows.length - 1][0], false);
-  return { core: fromTris(core), edge: fromTris(edge), fuller: ful.length ? fromTris(ful) : null };
+  cap(secs[0], rows[0][0], rows[0][5], true);
+  const last = rows[rows.length - 1];
+  if (last[1] > 0) cap(secs[secs.length - 1], last[0], last[5], false);
+  return {
+    core: fromTris(out.C),
+    edge: fromTris(out.E),
+    fuller: out.F.length ? fromTris(out.F) : null,
+    hamon: out.H.length ? fromTris(out.H) : null,
+  };
 }
