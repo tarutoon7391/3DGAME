@@ -1,18 +1,23 @@
-// 技の演出をレシピ（data/skillvis.js）から組み立てて出す。鎖鎌使いより後の職業の技はこれで動く
+// 技の演出をレシピ（data/skillvis.js）から組み立てて出す。鎖鎌使いより後の職業の技と、前からの職業の技の上乗せはこれで動く
 //   cast(p, sk, d) … 技を使った瞬間（jobs.js の run から。全員の画面で）
 //   tick(p, sk, n, ticks) … 周囲攻撃の1回ごと / zone(z) … 置いたエリア・時間差の一撃の見た目
-//   frames … バフ中の画面の縁の色（自分にかかっているバフ）
+//   frames … バフ中の画面の縁の光（自分にかかっているバフ。effects/kit_buff.js の makeVignette）
+// 部品：skillvis_kit.js（光・回るマーク・膜・投げる物・落ちてくる物）、effects/kit_gun.js（銃口の火・硝煙・照準の光・弾の雨）、
+//       effects/kit_burst.js（地面の光の輪・昇る粒・火花・煙）、effects/kit_zoneloop.js（エリアで出し続けるマーク）
 import * as THREE from 'three';
-import { starTexture, glyphTexture, smokeTexture, petalTexture, shieldIconTexture, coinIconTexture, wingIconTexture } from './fxtex.js';
+import { starTexture, glyphTexture, shieldIconTexture, coinIconTexture, wingIconTexture } from './fxtex.js';
 import { SKILL_VIS, BUFF_FRAMES } from './data/skillvis.js';
 import { createVisKit } from './skillvis_kit.js';
+import { createZoneLoops } from './effects/kit_zoneloop.js';
+import { makeVignette, vignetteOpacity, setOpacity } from './effects/kit_buff.js';
+import { fxStyle, fixedPal } from './effects/skill_style.js';
 
-const sprite = (map, color, opacity = 1, additive = true) => new THREE.SpriteMaterial({
-  map, color, transparent: true, opacity, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-});
 const later = (sec, fn) => (sec > 0 ? setTimeout(fn, sec * 1000) : fn());
+const grayPal = () => fixedPal('gunsmoke', 0xffffff, 0xc9c2b8, 0x77716a, 0x9b958d);
+/** burst に属性の味付けを足す属性（炎・血・土は火花で足りるので足さない） */
+const ACCENT_EL = new Set(['ice', 'electric', 'holy', 'nature', 'arcane', 'dark', 'poison']);
 
-export function createSkillVis({ game, add, mesh, slash, column, slam, streak }) {
+export function createSkillVis({ game, add, mesh, slash, column, slam, streak, kit, gun }) {
   const fx = () => game.skillFx;
 
   // ---------------- 場所 ----------------
@@ -33,6 +38,7 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
     if (at === 'target') {
       const b = c.target || nearestBoss(p);
       if (b) return { x: b.pos.x, z: b.pos.z, y: Math.min(2.6, (b.hpY ?? 2.5) * 0.55), obj: b };
+      if (d?.bx !== undefined) return { x: d.bx, z: d.bz, y: 1.3 }; // 技が狙ったボス（まだ起きていなくても弾はそこへ飛ぶ）
       at = 'front';
       dist = 6;
     }
@@ -44,71 +50,8 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
     return { x: p.pos.x, z: p.pos.z, y: 1.2 };
   }
 
-  const { flash, orbit, scatter, dome, net, lob, fallers } = createVisKit({ game, add, mesh, where, nearestBoss });
-
-  // ---------------- エリアの見た目（置いている間ずっと） ----------------
-  const zoneRecs = [];
-  function zoneLoop(z, o) {
-    zoneRecs.push({ z, o, cd: 0, t: 0 });
-  }
-  function updateZones(dt) {
-    for (let i = zoneRecs.length - 1; i >= 0; i--) {
-      const R = zoneRecs[i];
-      const { z, o } = R;
-      if (z.fake) z.t -= dt; // 技の一瞬だけの渦（吸い込みなど）
-      if (z.removed || z.t <= 0) {
-        zoneRecs.splice(i, 1);
-        continue;
-      }
-      R.t += dt;
-      R.cd -= dt;
-      if (R.cd > 0) continue;
-      R.cd = o.every ?? 0.15;
-      const a = Math.random() * Math.PI * 2;
-      const rr = z.r * Math.sqrt(Math.random()) * 0.92;
-      const x = z.x + Math.sin(a) * rr;
-      const zz = z.z + Math.cos(a) * rr;
-      if (o.type === 'bolt') fx().bolt?.(x, zz, z.color, 0.6);
-      else if (o.type === 'zap') fx().groundZap?.(x, zz, z.color);
-      else if (o.type === 'fall') {
-        // 上から降ってくるマーク（雨・ナイフ・花びら・雪）
-        const m = sprite(o.glyph ? glyphTexture(o.glyph) : o.tex === 'petal' ? petalTexture() : starTexture(), o.color ?? z.color, 1, !o.normal);
-        const sp = new THREE.Sprite(m);
-        const h = o.h ?? 6;
-        add(sp, o.life ?? 0.5, (k) => {
-          sp.position.set(x, h * (1 - k) + 0.2, zz);
-          sp.scale.setScalar(o.size ?? 0.6);
-          m.rotation = o.spin ? k * o.spin : Math.PI;
-          m.opacity = k > 0.85 ? (1 - k) / 0.15 : 1;
-        }, [m]);
-        if (o.splash) game.fx?.burst?.(x, 0.2, zz, o.color ?? z.color, 3, { speed: 2, up: 1.5, life: 0.3, size: 0.08 });
-      } else if (o.type === 'rise') {
-        // 地面から湧き上がるマーク（炎・回復・音符・泡）
-        const m = sprite(o.glyph ? glyphTexture(o.glyph) : o.tex === 'smoke' ? smokeTexture() : o.tex === 'petal' ? petalTexture() : starTexture(), o.color ?? z.color, 1, !o.normal);
-        const sp = new THREE.Sprite(m);
-        add(sp, o.life ?? 1, (k) => {
-          sp.position.set(x, 0.3 + k * (o.h ?? 2), zz);
-          sp.scale.setScalar((o.size ?? 0.5) * (o.grow ? 0.5 + k * o.grow : 1));
-          m.opacity = Math.sin(k * Math.PI) * (o.opacity ?? 1);
-          m.rotation = k * (o.spin ?? 0);
-        }, [m]);
-      } else if (o.type === 'swirl') {
-        // 中心へ吸い込まれる渦（ブラックホール・重力・大嵐）
-        const m = sprite(o.tex === 'smoke' ? smokeTexture() : starTexture(), o.color ?? z.color, 1, !o.normal);
-        const sp = new THREE.Sprite(m);
-        const r0 = z.r;
-        const a0 = a;
-        const dir = o.out ? -1 : 1;
-        add(sp, o.life ?? 0.9, (k) => {
-          const rr2 = dir > 0 ? r0 * (1 - k) : r0 * k;
-          const aa = a0 + k * (o.turn ?? 4);
-          sp.position.set(z.x + Math.sin(aa) * rr2, (o.y ?? 0.4) + (o.lift ? k * o.lift : 0), z.z + Math.cos(aa) * rr2);
-          sp.scale.setScalar((o.size ?? 0.6) * (dir > 0 ? 1 - k * 0.6 : 0.5 + k));
-          m.opacity = Math.sin(k * Math.PI) * (o.opacity ?? 1);
-        }, [m]);
-      }
-    }
-  }
+  const { flash, orbit, scatter, dome, net, lob, fallers } = createVisKit({ game, add, mesh, where, nearestBoss, kit });
+  const loops = createZoneLoops({ game, add });
 
   // ---------------- レシピを実行 ----------------
   function step(c, s) {
@@ -130,7 +73,10 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
       }
       case 'ring': {
         const w = where(c, o.where ?? 'self', o.dist);
-        fx().iconRing?.(o.where && o.where !== 'self' ? { pos: { x: w.x, z: w.z } } : p, o.r ?? c.sk.radius ?? 8, col, o.tex === 'shield' ? shieldIconTexture() : o.tex === 'coin' ? coinIconTexture() : o.tex === 'wing' ? wingIconTexture() : o.glyph ? glyphTexture(o.glyph) : starTexture(), o.n ?? 10, o.dur ?? 1.2, o.rise ?? 0.5);
+        const rr = o.r ?? c.sk.radius ?? 8;
+        fx().iconRing?.(o.where && o.where !== 'self' ? { pos: { x: w.x, z: w.z } } : p, rr, col, o.tex === 'shield' ? shieldIconTexture() : o.tex === 'coin' ? coinIconTexture() : o.tex === 'wing' ? wingIconTexture() : o.glyph ? glyphTexture(o.glyph) : starTexture(), o.n ?? 10, o.dur ?? 1.2, o.rise ?? 0.5);
+        // 効く範囲を地面に知らせる光の輪（広がって消える）
+        if (rr >= 3) kit.groundRing(w.x, w.z, rr, col, 0.55, 0.45);
         break;
       }
       case 'song':
@@ -193,7 +139,11 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
         break;
       case 'burst': {
         const w = where(c, o.where ?? 'self', o.dist);
-        game.fx?.burst?.(w.x, o.y ?? w.y ?? 1.2, w.z, col, o.n ?? 30, { speed: o.speed ?? 7, up: o.up ?? 4, life: o.life ?? 0.6, size: o.size ?? 0.16 });
+        const y = o.y ?? w.y ?? 1.2;
+        game.fx?.burst?.(w.x, y, w.z, col, o.n ?? 30, { speed: o.speed ?? 7, up: o.up ?? 4, life: o.life ?? 0.6, size: o.size ?? 0.16 });
+        // 色が属性を言うときは味付け（氷のかけら・雷のはぜ・聖の昇る光・魔の文字・闇と毒の煙）。炎・土は火花だけで足りる
+        const st = fxStyle(col);
+        if (ACCENT_EL.has(st.el)) kit.accent(st.el, w.x, y, w.z, Math.min(5, 1.5 + (o.n ?? 30) * 0.06), st.pal, 0.8);
         break;
       }
       case 'shake':
@@ -232,6 +182,7 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
         const w = where(c, o.where ?? 'target', o.dist);
         column(w.x, w.z, o.r ?? 1.5, o.h ?? 9, col, o.dur ?? 0.5, null, 0.85);
         flash(w.x, 1, w.z, col, o.size ?? 6, 0.4);
+        kit.groundRing(w.x, w.z, (o.r ?? 1.5) * 2.2, col, 0.5, 0.6);
         break;
       }
       case 'clock': {
@@ -242,7 +193,7 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
       case 'suck': {
         // まわりから吸い込む渦（dur 秒）
         const w = where(c, o.where ?? 'self');
-        zoneLoop({ fake: true, x: w.x, z: w.z, r: o.r ?? c.sk.radius ?? 5, t: o.dur ?? 1, color: col }, { type: 'swirl', every: o.every ?? 0.03, turn: o.turn ?? 3, life: o.life ?? 0.6, size: o.size ?? 0.5, y: 1.2, out: !!o.out });
+        loops.loop({ fake: true, x: w.x, z: w.z, r: o.r ?? c.sk.radius ?? 5, t: o.dur ?? 1, color: col }, { type: 'swirl', every: o.every ?? 0.03, turn: o.turn ?? 3, life: o.life ?? 0.6, size: o.size ?? 0.5, y: 1.2, out: !!o.out });
         break;
       }
       case 'shieldwall':
@@ -259,15 +210,68 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
         break;
       case 'whiteout':
         if (p === game.me?.()) {
+          // 画面が光る：縁ほど濃く、まん中は薄い（光っている間も相手と予兆が見える）
           const el = document.createElement('div');
-          el.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:6;background:${o.css ?? '#fff'};opacity:0`;
+          const mask = 'radial-gradient(ellipse 72% 68% at 50% 52%,rgba(0,0,0,.38) 0%,rgba(0,0,0,.55) 45%,#000 100%)';
+          el.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:6;background:${o.css ?? '#fff'};opacity:0;-webkit-mask-image:${mask};mask-image:${mask}`;
           document.body.appendChild(el);
           add(new THREE.Group(), o.dur ?? 0.35, (k) => {
             el.style.opacity = ((k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8) * (o.max ?? 0.8)).toFixed(2);
             if (k >= 1) el.remove();
-          }, []);
+          }, [], () => el.remove());
         }
         break;
+      // ---- 銃の部品（effects/kit_gun.js） ----
+      case 'muzzle': // 銃口の火（n・every で連射、dual で左右交互、casing 薬莢、smoke 煙）。color を省くと火薬の色
+        gun.muzzle(p, { ...o, yaw: c.yaw, color: o.color });
+        break;
+      case 'gunsmoke': // 撃ったあとの硝煙
+        gun.gunsmoke(p, { ...o, yaw: c.yaw });
+        break;
+      case 'glint': { // 照準・溜めの光。where があればその場所（ボスの頭の上など）
+        if (o.where) {
+          const w = where(c, o.where, o.dist);
+          gun.glintAt(w.x, o.y ?? (w.obj ? (w.obj.hpY ?? 2.5) * 0.8 : w.y), w.z, col, o.size ?? 2, o.dur ?? 0.45);
+        } else gun.glint(p, { ...o, yaw: c.yaw, color: col });
+        break;
+      }
+      case 'tracers': { // 弾の雨（空から斜めに降る曳光弾）。color を省くと火薬の色
+        const w = where(c, o.where ?? 'target', o.dist);
+        gun.tracers(w.x, w.z, o.r ?? 3, o.color ?? null, o.n ?? 12, o.dur ?? 0.6, o);
+        break;
+      }
+      case 'tracer': { // 狙撃の弾道（銃口から相手まで光の線と、残る弾道の煙）
+        const w = where(c, o.where ?? 'target', o.dist ?? 14);
+        gun.tracer(p, w.x, w.z, o.color ?? null, { ...o, yaw: c.yaw });
+        break;
+      }
+      // ---- 粒の小さな演出（effects/kit_burst.js） ----
+      case 'shock': { // 地面に広がる光の輪
+        const w = where(c, o.where ?? 'self', o.dist);
+        kit.groundRing(w.x, w.z, o.r ?? c.sk.radius ?? 3, col, o.dur ?? 0.45, o.alpha ?? 0.65);
+        break;
+      }
+      case 'glow': { // 地面のやわらかい光
+        const w = where(c, o.where ?? 'self', o.dist);
+        kit.groundGlow(w.x, w.z, o.r ?? 2, col, o.dur ?? 0.6, o.alpha ?? 0.5);
+        break;
+      }
+      case 'motes': { // 昇る光の粒（tile：rune 文字の印 / spark 火の粉 / soft 光 / shard かけら）
+        const w = where(c, o.where ?? 'self', o.dist);
+        kit.motes(w.x, w.z, o.r ?? 1.2, col, o.n ?? 14, { tile: o.tile, rise: o.rise, life: o.life, spread: o.spread ?? 0.4, size: o.size, y: o.y });
+        break;
+      }
+      case 'sparks': { // 前（up で上）へ飛ぶ火花
+        const w = where(c, o.where ?? 'front', o.dist ?? 1.2);
+        const up = o.up ?? 0.3;
+        kit.sparks(w.x, o.y ?? w.y, w.z, Math.sin(c.yaw) * (o.fwd ?? 1), up, Math.cos(c.yaw) * (o.fwd ?? 1), col, o.n ?? 12, o.speed ?? 9, o.spread ?? 0.5, { life: o.life ?? 0.4 });
+        break;
+      }
+      case 'smoke': { // 煙（gray：灰色の煙、ほかは技の色の煙）
+        const w = where(c, o.where ?? 'self', o.dist);
+        kit.smoke(w.x, o.y ?? 0.4, w.z, o.gray ? grayPal() : fxStyle(col).pal, o.n ?? 6, o.size ?? 1.2, { alpha: o.alpha ?? 0.4, speed: o.speed ?? 1.5, vy: o.vy ?? 0.6, life: o.life ?? 1.2, spread: o.spread ?? 0.15 });
+        break;
+      }
       default:
         break;
     }
@@ -280,19 +284,12 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
     if (typeof document === 'undefined') return;
     frameT += dt;
     const me = game.me?.();
-    for (const [buff, css] of Object.entries(BUFF_FRAMES)) {
+    for (const buff in BUFF_FRAMES) {
       const b = me?.alive ? me.buffs?.[buff] : null;
       if (!b && !frameEls[buff]) continue;
       let el = frameEls[buff];
-      if (!el) {
-        el = document.createElement('div');
-        el.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .25s;box-sizing:border-box;box-shadow:inset 0 0 75px 16px rgba(${css},.5);border:4px solid rgba(${css},.75)`;
-        document.body.appendChild(el);
-        frameEls[buff] = el;
-      }
-      const on = b && b.t > 0;
-      const blink = on && b.t < 1.5 ? (Math.sin(frameT * 18) > 0 ? 1 : 0.3) : 1;
-      el.style.opacity = (on ? (0.75 + 0.25 * Math.sin(frameT * 3.5)) * blink : 0).toFixed(2);
+      if (!el) el = frameEls[buff] = makeVignette(BUFF_FRAMES[buff]);
+      setOpacity(el, vignetteOpacity(!!(b && b.t > 0), b?.t ?? 0, frameT));
     }
   }
 
@@ -303,7 +300,9 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
     cast(p, sk, d) {
       const R = SKILL_VIS[sk?.id];
       if (!R?.cast) return;
-      const c = { p, sk, d, yaw: d?.yaw ?? p.yaw };
+      // 自動で狙う技は、弾と同じくボスの方へ向けて出す（銃口の火・弾道）
+      const yaw = sk.aim && d?.bx !== undefined ? Math.atan2(d.bx - p.pos.x, d.bz - p.pos.z) : d?.yaw ?? p.yaw;
+      const c = { p, sk, d, yaw };
       for (const s of R.cast) step(c, s);
     },
     /** 周囲攻撃の1回ごと。true を返すと、いつもの輪は出さない */
@@ -320,7 +319,7 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
       const R = SKILL_VIS[z.skill];
       if (!R?.zone) return;
       if (R.zone.fall) fallers(z, R.zone.fall);
-      if (R.zone.loop) for (const o of [].concat(R.zone.loop)) zoneLoop(z, o);
+      if (R.zone.loop) for (const o of [].concat(R.zone.loop)) loops.loop(z, o);
     },
     /** 時間差の一撃が落ちた（レシピの land） */
     land(z) {
@@ -339,7 +338,7 @@ export function createSkillVis({ game, add, mesh, slash, column, slam, streak })
     /** 時間差の一撃：いつもの柱を出すか */
     hidesColumn: (id) => !!SKILL_VIS[id]?.zone?.fall,
     update(dt) {
-      updateZones(dt);
+      loops.update(dt);
       updateFrames(dt);
     },
   };

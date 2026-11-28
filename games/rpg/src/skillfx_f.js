@@ -3,15 +3,21 @@
 //   dragonFormFx 竜化（空から雷 → 光の中で赤い竜に変身。src/dragonform.js）
 //   randomFx 手品（帽子から取り出す）・大道芸（両手を上げて紙吹雪） / bigBang 大爆発 / teamHealFx くす玉（赤十字の緑の帯）
 //   fireWhirl 大旋風（火のついた桜吹雪の炎の竜巻）
+// 炎・火の粉・煙・閃光は GPU の粒（effects/area_fx.js。時間あたりの数で出す）
 import * as THREE from 'three';
-import { geo, glow, hotOf, ease, ringGeo } from './fxkit.js';
-import { starTexture, petalTexture, smokeTexture } from './fxtex.js';
+import { geo, ease } from './fxkit.js';
+import { petalTexture } from './fxtex.js';
 import { createDragonForms } from './dragonform.js';
+import { isHigh } from './quality.js';
+import { skillParticles, KIND } from './effects/skill_particles.js';
+import { fxStyle, scratchOpt } from './effects/skill_style.js';
+import { flame, sparks, smoke, glowFlash, groundRing, HEAL_RING } from './effects/area_fx.js';
+
+const so = scratchOpt();
 
 const sprite = (map, color, opacity = 1, additive = true) => new THREE.SpriteMaterial({
   map, color, transparent: true, opacity, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
 });
-const FIRE = [0xfff59d, 0xffca28, 0xff9800, 0xff5722, 0xd84315];
 const CONFETTI = [0xff5252, 0xffeb3b, 0x40c4ff, 0x69f0ae, 0xe040fb, 0xffab40, 0xffffff];
 
 /** 赤十字のマーク（白い角丸の四角に赤い十字。そのままの色で描く） */
@@ -52,14 +58,9 @@ export function createSkillFxF({ game, root, add, mesh }) {
   const fx = () => game.skillFx;
   const dragons = createDragonForms(game);
 
+  /** まぶしい光の玉（GPU の光の粒。スプライトを毎回作らない） */
   function flash(x, y, z, color, size, dur) {
-    const m = sprite(starTexture(), color);
-    const sp = new THREE.Sprite(m);
-    sp.position.set(x, y, z);
-    add(sp, dur, (k) => {
-      sp.scale.setScalar(size * (0.6 + 0.8 * ease(Math.min(1, k * 3))));
-      m.opacity = 1 - k;
-    }, [m]);
+    glowFlash(game, x, y, z, color, size * 0.55, dur, { grow: 1.5 });
   }
   /** 画面が白く光る（自分の画面だけ） */
   function whiteout(dur, color = '255,255,255') {
@@ -73,60 +74,64 @@ export function createSkillFxF({ game, root, add, mesh }) {
     }, []);
   }
 
-  // ---------------- 竜の息吹：前へ吐き出す炎 ----------------
+  // ---------------- 竜の息吹：前へ吐き出す炎（GPU の炎の粒。時間あたりの数で出す） ----------------
+  // sk.color があればその属性の色（毒の息など）。無ければ炎
   function breath(p, sk) {
     const big = dragons.active(p);
     const D = big ? 2.0 : 1.4; // 吐き続ける秒
     const LIFE = big ? 0.75 : 0.6;
-    const N = big ? 120 : 80;
     const range = (sk.range || 6) * (big ? 1.5 : 1);
-    const g = new THREE.Group();
-    const parts = [];
-    const mats = [];
-    for (let i = 0; i < N; i++) {
-      const m = sprite(smokeTexture(), FIRE[i % FIRE.length], 0);
-      const sp = new THREE.Sprite(m);
-      sp.visible = false;
-      g.add(sp);
-      mats.push(m);
-      parts.push({ sp, m, age: 99, v: new THREE.Vector3(), o: new THREE.Vector3(), s: 1 });
-    }
-    let next = 0;
+    const arc = (sk.arc || 1.2) * 0.8;
+    const st = fxStyle(sk.color ?? 0xff5722);
+    const pl = st.theme === 'fire' || st.theme === 'dust' ? fxStyle(0xff5722).pal : st.pal;
+    const hi = isHigh();
+    const rate = (big ? 150 : 100) * (hi ? 1 : 0.5);
     let acc = 0;
-    const rate = N / LIFE; // 1秒あたりに出す数
-    add(g, D + LIFE, (k, dt) => {
+    let accS = 0;
+    let accE = 0;
+    add(new THREE.Group(), D + LIFE, (k, dt) => {
       const t = k * (D + LIFE);
-      if (t < D) {
-        acc += dt * rate;
-        const o = big ? dragons.mouth(p) : { x: p.pos.x + Math.sin(p.yaw) * 0.7, y: 1.55 + (p.model?.root?.position.y || 0), z: p.pos.z + Math.cos(p.yaw) * 0.7 };
-        while (acc >= 1) {
-          acc -= 1;
-          const q = parts[next];
-          next = (next + 1) % N;
-          const a = p.yaw + (Math.random() - 0.5) * (sk.arc || 1.2) * 0.8;
-          const sp = range / LIFE;
-          q.o.set(o.x, o.y, o.z);
-          q.v.set(Math.sin(a) * sp, -(o.y - 0.5) / LIFE + (Math.random() - 0.3) * 1.5, Math.cos(a) * sp);
-          q.age = 0;
-          q.s = (big ? 1.1 : 0.6) + Math.random() * 0.5;
-          q.sp.visible = true;
+      if (t >= D) return;
+      const o = big ? dragons.mouth(p) : { x: p.pos.x + Math.sin(p.yaw) * 0.7, y: 1.55 + (p.model?.root?.position.y || 0), z: p.pos.z + Math.cos(p.yaw) * 0.7 };
+      const sp = range / LIFE;
+      const fall = -(o.y - 0.5) / LIFE;
+      acc += dt * rate;
+      while (acc >= 1) {
+        acc -= 1;
+        const a = p.yaw + (Math.random() - 0.5) * arc;
+        const s0 = (big ? 0.5 : 0.3) * (0.8 + Math.random() * 0.4);
+        flame(game, o.x, o.y, o.z, Math.sin(a) * sp, fall + (Math.random() - 0.3) * 1.5, Math.cos(a) * sp, LIFE * (0.75 + Math.random() * 0.45), s0, s0 * (big ? 4.2 : 3.6), pl, { acc: 1.6, drag: 0.5, alpha: 0.92, occl: 0.3, heat: 0.12 });
+      }
+      // 火の粉
+      accE += dt * (hi ? 40 : 15);
+      while (accE >= 1) {
+        accE -= 1;
+        const a = p.yaw + (Math.random() - 0.5) * arc * 1.2;
+        const v = sp * (0.6 + Math.random() * 0.6);
+        sparkOne(o.x, o.y, o.z, Math.sin(a) * v, fall * 0.5 + Math.random() * 2, Math.cos(a) * v, 0.5 + Math.random() * 0.5, pl);
+      }
+      // 炎の先から昇る煙（high だけ）
+      if (hi) {
+        accS += dt * (big ? 16 : 10);
+        while (accS >= 1) {
+          accS -= 1;
+          const a = p.yaw + (Math.random() - 0.5) * arc;
+          const d = range * (0.55 + Math.random() * 0.4);
+          smoke(game, o.x + Math.sin(a) * d, Math.max(0.6, o.y - 0.4 + Math.random()), o.z + Math.cos(a) * d, 0xff5722, 1, { size: big ? 1.2 : 0.8, grow: 2.2, life: 1.3, alpha: 0.3, rise: 0.8, spread: 0.4, speed: 0.8, palette: pl, lit: 0.5 });
         }
       }
-      for (const q of parts) {
-        if (q.age >= LIFE) {
-          q.sp.visible = false;
-          continue;
-        }
-        q.age += dt;
-        const u = Math.min(1, q.age / LIFE);
-        q.sp.position.copy(q.o).addScaledVector(q.v, q.age);
-        q.sp.position.y = Math.max(0.3, q.sp.position.y);
-        q.sp.scale.setScalar(q.s * (0.4 + 2.6 * u) * (big ? 1.4 : 1));
-        q.m.opacity = (u < 0.15 ? u / 0.15 : 1 - (u - 0.15) / 0.85) * 0.85;
-        q.m.rotation += dt * 2;
-      }
-    }, mats);
+    }, []);
     if (big) game.fx?.shake?.(0.3);
+  }
+  /** 決まった向きへ飛ぶ火の粉を1つ */
+  function sparkOne(x, y, z, vx, vy, vz, life, pl) {
+    const P = skillParticles(game.scene);
+    so.reset();
+    so.drag = 0.8;
+    so.acc = 1;
+    so.stretch = 0.03;
+    so.flicker = 1;
+    P.emit(KIND.SPARK, x, y, z, vx, vy, vz, life, 0.06, 0.04, pl, so);
   }
 
   // ---------------- 翼撃：竜の翼が生えて2回羽ばたく ----------------
@@ -183,27 +188,18 @@ export function createSkillFxF({ game, root, add, mesh }) {
       breathRing(p.pos.x, p.pos.z, sk.radius);
     }
   }
-  /** 着地点から外へ広がる炎の輪 */
+  /** 着地点から外へ広がる炎の輪（GPU の炎の粒が外へ走り、火の粉と煙） */
   function breathRing(x, z, r) {
-    const g = new THREE.Group();
-    g.position.set(x, 0, z);
-    const parts = [];
-    const mats = [];
-    for (let i = 0; i < 28; i++) {
-      const m = sprite(smokeTexture(), FIRE[i % FIRE.length]);
-      const sp = new THREE.Sprite(m);
-      g.add(sp);
-      mats.push(m);
-      parts.push({ sp, m, a: (i / 28) * Math.PI * 2 });
+    const pl = fxStyle(0xff5722).pal;
+    const n = isHigh() ? 40 : 20;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.2;
+      const sp = r / 0.5;
+      flame(game, x + Math.sin(a) * 0.6, 0.45, z + Math.cos(a) * 0.6, Math.sin(a) * sp, 0.8 + Math.random(), Math.cos(a) * sp, 0.5 + Math.random() * 0.25, 0.45, 1.3, pl, { acc: 2.2, drag: 2.2, alpha: 0.92, occl: 0.35, heat: 0.1 });
     }
-    add(g, 0.6, (k) => {
-      const rr = r * ease(k);
-      for (const o of parts) {
-        o.sp.position.set(Math.sin(o.a) * rr, 0.5 + k, Math.cos(o.a) * rr);
-        o.sp.scale.setScalar(1.2 + k * 1.6);
-        o.m.opacity = 1 - k;
-      }
-    }, mats);
+    sparks(game, x, 0.6, z, 0xff5722, 26, { speed: r * 2.6, up: 0.5, grav: 7, life: 0.6, size: 0.06, palette: pl });
+    smoke(game, x, 0.8, z, 0xff5722, 8, { size: 1.0, grow: 2.4, life: 1.5, alpha: 0.32, rise: 0.8, spread: r * 0.5, speed: r * 0.8, palette: pl, lit: 0.5 });
+    glowFlash(game, x, 0.6, z, 0xff8a50, r * 0.9, 0.3, { tile: 'soft', grow: 1.6, pull: 0 });
   }
 
   // ---------------- 竜化：空から雷 → 光の中で竜に ----------------
@@ -284,21 +280,16 @@ export function createSkillFxF({ game, root, add, mesh }) {
     if (p === game.me?.()) whiteout(0.35, '255,183,77');
   }
 
-  /** くす玉：赤十字のマークが並んだ緑の帯が広がる */
+  /** くす玉：赤十字のマークが並んだ回復の輪（地面の光る板：縁が明るく、十字の帯と波紋、低い光の壁）が広がる */
   function teamHealFx(p, sk) {
     if (sk.id !== 'kusudama') return;
     const R = sk.radius || 8;
     const g = new THREE.Group();
     g.position.set(p.pos.x, 0, p.pos.z);
-    const mBand = glow(0x66bb6a, 0.8);
-    const band = mesh(geo('healBand', () => new THREE.RingGeometry(0.78, 1, 64).rotateX(-Math.PI / 2)), mBand);
-    band.position.y = 0.1;
-    const mEdge = glow(0xb9f6ca, 1);
-    const edge = mesh(ringGeo(), mEdge);
-    edge.position.y = 0.13;
-    g.add(band, edge);
+    const ring = groundRing(0x66bb6a, R, HEAL_RING);
+    g.add(ring.group);
     const icons = [];
-    const mats = [mBand, mEdge];
+    const mats = [...ring.mats];
     for (let i = 0; i < 10; i++) {
       const m = sprite(crossTexture(), 0xffffff, 1, false);
       const sp = new THREE.Sprite(m);
@@ -309,10 +300,7 @@ export function createSkillFxF({ game, root, add, mesh }) {
     add(g, 1.3, (k, dt) => {
       const rr = 0.8 + (R - 0.8) * ease(Math.min(1, k / 0.6));
       const fade = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
-      band.scale.set(rr, 1, rr);
-      edge.scale.set(rr, 1, rr);
-      mBand.opacity = 0.75 * fade;
-      mEdge.opacity = fade;
+      ring.set(rr, fade, Math.max(0, 1 - k * 2.5) * 0.8, 0.7 * fade);
       for (const o of icons) {
         o.a += dt * 0.5;
         o.sp.position.set(Math.sin(o.a) * rr * 0.89, 0.55 + Math.sin(k * 8 + o.a) * 0.08, Math.cos(o.a) * rr * 0.89);
@@ -323,30 +311,46 @@ export function createSkillFxF({ game, root, add, mesh }) {
     confetti(p.pos.x, p.pos.z, 40, 3, 3);
   }
 
-  /** 大旋風：火のついた桜吹雪が、炎の竜巻になって回る */
+  /** 大旋風：火のついた桜吹雪（花びら）と、渦を巻いて昇る炎（GPU の炎の粒を竜巻の回る向きへ飛ばす） */
   function fireWhirl(p, dur) {
     const g = new THREE.Group();
     const parts = [];
     const mats = [];
-    for (let i = 0; i < 70; i++) {
-      const petal = i % 2 === 0;
-      const m = sprite(petal ? petalTexture() : smokeTexture(), petal ? (i % 4 ? 0xff8a65 : 0xffcdd2) : FIRE[i % FIRE.length]);
+    const n = isHigh() ? 36 : 20;
+    for (let i = 0; i < n; i++) {
+      const m = sprite(petalTexture(), i % 4 ? 0xff8a65 : 0xffcdd2);
       const sp = new THREE.Sprite(m);
       g.add(sp);
       mats.push(m);
-      parts.push({ sp, m, petal, a: Math.random() * 6.28, h: Math.random(), r: 0.8 + Math.random() * 3.6, ph: Math.random() });
+      parts.push({ sp, m, a: Math.random() * 6.28, h: Math.random(), r: 0.8 + Math.random() * 3.6, ph: Math.random() });
     }
+    const pl = fxStyle(0xff5722).pal;
+    let acc = 0;
+    let turn = 0;
     add(g, dur, (k, dt) => {
       g.position.set(p.pos.x, 0, p.pos.z);
       const fade = k < 0.1 ? k / 0.1 : k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1;
       for (const o of parts) {
         o.a += dt * (7 - o.r * 0.6);
-        o.h = (o.h + dt * (o.petal ? 0.5 : 0.9)) % 1;
+        o.h = (o.h + dt * 0.5) % 1;
         const rr = o.r * (0.6 + 0.6 * o.h); // 上ほど広がる竜巻
         o.sp.position.set(Math.sin(o.a) * rr, 0.2 + o.h * 4.5, Math.cos(o.a) * rr);
-        o.sp.scale.setScalar(o.petal ? 0.45 : 0.9 + o.h * 1.2);
+        o.sp.scale.setScalar(0.45);
         o.m.rotation += dt * 4;
-        o.m.opacity = fade * Math.sin(o.h * Math.PI) * (o.petal ? 1 : 0.8);
+        o.m.opacity = fade * Math.sin(o.h * Math.PI);
+      }
+      // 渦の炎：回る向き（接線）と上へ飛ぶ炎を、渦の外周の回る位置から出す
+      turn += dt * 6;
+      acc += dt * (isHigh() ? 90 : 40) * fade;
+      while (acc >= 1) {
+        acc -= 1;
+        const h = Math.random();
+        const rr = (1.0 + h * 2.4) * (0.8 + Math.random() * 0.4);
+        const a = turn + Math.random() * 6.283;
+        const tx = Math.cos(a);
+        const tz = -Math.sin(a);
+        const v = 5 + Math.random() * 2;
+        flame(game, p.pos.x + Math.sin(a) * rr, 0.3 + h * 3.6, p.pos.z + Math.cos(a) * rr, tx * v - Math.sin(a) * 0.8, 1.6 + Math.random(), tz * v - Math.cos(a) * 0.8, 0.35 + Math.random() * 0.2, 0.3, 0.75, pl, { acc: 1.5, drag: 1.8, alpha: 0.9, occl: 0.25, heat: 0.15 });
       }
     }, mats);
   }

@@ -81,7 +81,7 @@ void teleShape() {
   }
   AA = max(fwidth(E), 1e-4);
   INSIDE = smoothstep(-AA, AA * 0.5, E);
-  EDGE = exp(-max(E, 0.0) / clamp(SPAN * 0.17, 0.25, 0.9));
+  EDGE = exp(-max(E, 0.0) / clamp(SPAN * 0.12, 0.18, 0.6)); // 縁の帯（大きい予兆でも細めに）
   float kp = uK * SPAN;
   BEHIND = kp - PM;
   AAP = max(fwidth(PM), 1e-4);
@@ -111,10 +111,11 @@ void main() {
   teleShape();
   if (E < -0.3) discard; // 外の暗い縁取りより外は何もしない（板の角の分の重さを省く）
   // 一人称の濃さ（uOuter・uInner を上げる）は「光」に任せ、染めはほぼ同じ濃さのまま（床が赤一色にならないように）
-  // 進み具合の面の中ほど濃く染める（攻撃が近づくほど範囲全体が赤くなる）
-  float s = min(uOuter, 0.25) * (1.3 + 1.9 * EDGE) * INSIDE;
-  s += min(uInner, 0.5) * 1.0 * INNER * (0.4 + 0.6 * RATIO * RATIO);
-  s = min(0.9, s * (1.0 + uFlash * 0.6)) * uAppear;
+  // Round 1 の評価（予兆が目を奪う）を受けて、染めは縁に寄せて内側はほぼ素の床に（中心 約1割・縁 約4割、上限 6割）
+  // 進み具合の面は先端の帯だけ少し濃く染める（攻撃の近さは先端の線と縁の点滅で読む）
+  float s = min(uOuter, 0.25) * (0.1 + 0.7 * EDGE) * INSIDE;
+  s += min(uInner, 0.5) * INNER * (0.04 + 0.2 * RATIO * RATIO);
+  s = min(0.45, s * (1.0 + uFlash * 1.2)) * uAppear;
   vec3 f = mix(vec3(1.0), uTint, s);
   // 外側の細い暗い縁取り（明るい床で形を締める）
   float halo = (1.0 - INSIDE) * exp(min(E, 0.0) / 0.07) * 0.55 * uAppear;
@@ -140,7 +141,7 @@ void main() {
   #ifndef TELE_LITE
     band = smoothstep(0.72, 1.0, 0.5 + 0.5 * sin((FLOW * 1.35 + uSeed) * 6.2832));
   #endif
-  float fillA = uOuter * (0.15 + 0.95 * EDGE) * (1.0 + 0.45 * band * (0.3 + 0.7 * EDGE)) * INSIDE;
+  float fillA = uOuter * (0.02 + 0.45 * EDGE) * (1.0 + 0.45 * band * (0.3 + 0.7 * EDGE)) * INSIDE; // 縁のごく近くだけ薄く（評価：縁だけ・3割前後）
   // 縁の線（一人称の遠くでも 1.5px は残す）
   float rimW = max(0.055, AA * 1.6);
   float rim = INSIDE * (1.0 - smoothstep(rimW, rimW + AA, E));
@@ -157,7 +158,7 @@ void main() {
     }
   #endif
   // 進み具合：先端ほど濃い面と、細い先端の線（満ちたら縁の線に重なるので消す）
-  float innerA = uInner * (0.05 + 0.42 * RATIO * RATIO) * INNER;
+  float innerA = uInner * (0.02 + 0.22 * RATIO * RATIO) * INNER;
   float leadW = max(0.035, AAP * 1.4);
   float lead = (1.0 - smoothstep(leadW, leadW + AAP, abs(BEHIND))) * INSIDE * step(0.0005, uK) * (1.0 - smoothstep(0.97, 1.0, uK));
   float leadGlow = exp(-max(BEHIND, 0.0) / 0.35) * INNER;
@@ -167,11 +168,12 @@ void main() {
   vec4 acc = vec4(0.0);
   acc = over(acc, mix(uColFill, uColRim, EDGE * 0.5), min(1.0, fillA * ap * (1.0 + fl * 1.2)));
   acc = over(acc, mix(uColFill, uColRim, 0.5), min(1.0, innerA * ap * (1.0 + fl * 0.6)));
-  acc = over(acc, mix(uColRim, uColHot, 0.4), lead * 0.75 * ap);
-  acc = over(acc, uColRim, ring * 0.45 * ap);
-  acc = over(acc, mix(uColRim, uColHot, 0.12 + 0.55 * fl), rim * min(1.0, 0.72 + uOuter) * ap);
+  acc = over(acc, mix(uColRim, uColHot, 0.4), lead * 0.55 * ap);
+  acc = over(acc, uColRim, ring * 0.3 * ap);
+  // 縁の線（三人称 約5割・一人称 約6割。満ちる直前の点滅で強くなる）
+  acc = over(acc, mix(uColRim, uColHot, 0.12 + 0.55 * fl), rim * min(1.0, 0.25 + uOuter + fl * 0.4) * ap);
   // 加算の光（暗い床で光って見える分。明るい床を白っぽくしないよう控えめ）
-  vec3 G = uColRim * (rim * 0.22 + EDGE * INSIDE * (0.035 + 0.05 * band)) + uColHot * (leadGlow * 0.1 + lead * 0.12);
+  vec3 G = uColRim * (rim * 0.15 + EDGE * INSIDE * (0.025 + 0.04 * band)) + uColHot * (leadGlow * 0.08 + lead * 0.1);
   G *= ap * (1.0 + fl * 1.8);
 
   float A = acc.a;

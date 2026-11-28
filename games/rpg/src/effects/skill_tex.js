@@ -1,6 +1,7 @@
 // 技エフェクト用の手続き生成テクスチャ（外部画像なし）。どれも自前の種つき乱数で作る（Math.random の列を使わない）
-//   particleAtlas() … 粒の模様。256x256 RGBA、各チャンネルを 2x2 の4枚に分けた「4種類 x 4パターン」
-//       R＝炎のかたまり（もこもこの濃淡）／G＝煙のかたまり（やわらかい）／B＝火の粉・光の点／A＝光（0:丸 1:十字 2:輪 3:ゆらぐ光）
+//   particleAtlas() … 粒の模様。512x256 RGBA、各チャンネルを 4x2 の8枠に分けた「4種類 x 8パターン」
+//       R＝炎のかたまり（もこもこの濃淡）／G＝煙のかたまり（やわらかい）／B＝火の粉・光の点
+//       A＝光（0:丸 1:十字 2:輪 3:ゆらぐ光 5:横に伸びる光の筋 6:ひし形のかけら 7:文字の印）。4 は「ばらばら」の印なので 0 の写し
 //   decalAtlas() … 地面の跡。256x256 RGBA。R＝焦げ跡／G＝ひび割れの線／B＝ひびのにじんだ光／A＝地面を照らす丸い光
 //   fireSigilTexture() … 火の魔法陣（詠唱の足元）。白で描いて色で塗る
 import * as THREE from 'three';
@@ -58,19 +59,73 @@ function dataTex(data, w, h) {
   return t;
 }
 
+/** 光の模様の追加3枚（A チャンネルの 5〜7）：5 横に伸びる光の筋（レンズの光）／6 細長いひし形（氷・ガラスのかけら）／7 小さな文字の印（魔法の粒） */
+function extraGlowTiles(T) {
+  const rune = drawMask(T, (c) => {
+    const R = T / 2;
+    c.translate(R, R);
+    c.strokeStyle = '#fff';
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    const draw = (w) => {
+      c.lineWidth = w;
+      c.beginPath();
+      c.arc(0, 0, R * 0.56, 0, Math.PI * 2);
+      c.stroke();
+      c.beginPath(); // 中の印：上向きの矢と横棒（どの向きに回しても「文字」に見える形）
+      c.moveTo(0, R * 0.38);
+      c.lineTo(0, -R * 0.36);
+      c.moveTo(-R * 0.22, -R * 0.12);
+      c.lineTo(0, -R * 0.36);
+      c.lineTo(R * 0.22, -R * 0.12);
+      c.moveTo(-R * 0.26, R * 0.14);
+      c.lineTo(R * 0.26, R * 0.14);
+      c.stroke();
+      for (let i = 0; i < 4; i++) { // 輪の外の小さな目盛り
+        const a = i * Math.PI / 2 + Math.PI / 4;
+        c.beginPath();
+        c.moveTo(Math.cos(a) * R * 0.66, Math.sin(a) * R * 0.66);
+        c.lineTo(Math.cos(a) * R * 0.8, Math.sin(a) * R * 0.8);
+        c.stroke();
+      }
+    };
+    c.filter = 'blur(4px)';
+    c.globalAlpha = 0.7;
+    draw(R * 0.16);
+    c.filter = 'none';
+    c.globalAlpha = 1;
+    draw(R * 0.07);
+  });
+  return (tile, i, j, u, v, r) => {
+    const au = Math.abs(u);
+    const av = Math.abs(v);
+    if (tile === 5) return Math.exp(-av * av * 900) * Math.exp(-au * 1.5) * 0.95 + Math.exp(-av * av * 70) * Math.exp(-au * au * 5) * 0.3 + Math.exp(-r * r * 45) * 0.85;
+    if (tile === 6) {
+      const d = au * 3.0 + av * 1.08;
+      return smooth(1.0, 0.45, d) * (0.5 + 0.5 * Math.exp(-u * u * 90)) + Math.exp(-r * r * 30) * 0.3;
+    }
+    return rune[j * T + i] / 255;
+  };
+}
+
 let pAtlas = null;
-/** 粒の模様（4チャンネル x 4パターン）。最初の1回だけ作る */
+/**
+ * 粒の模様（4チャンネル x 8枠）。最初の1回だけ作る。512x256 に 128 の枠を 4 列 x 2 段（枠 t は 列 t%4・段 t/4）
+ * 枠 0〜3 は前と同じ模様、4 は 0 の写し（「ばらばら」の印に使う番号）、5〜7 は R・G・B が 1〜3 の写しで A だけ新しい光の模様
+ */
 export function particleAtlas() {
   if (pAtlas) return pAtlas;
-  const W = 256;
+  const W = 512;
+  const H = 256;
   const T = 128; // 1パターンの大きさ
-  const data = new Uint8Array(W * W * 4);
+  const data = new Uint8Array(W * H * 4);
   const rnd = seeded(0x51f7e3);
   const nA = valueNoise(rnd, 16);
   const nB = valueNoise(rnd, 16);
+  const extra = extraGlowTiles(T);
   for (let tile = 0; tile < 4; tile++) {
-    const ox = (tile % 2) * T;
-    const oy = Math.floor(tile / 2) * T;
+    const ox = tile * T;
+    const oy = 0;
     const sx = tile * 3.7 + 1.3;
     const sy = tile * 5.1 + 2.9;
     for (let j = 0; j < T; j++) {
@@ -107,10 +162,16 @@ export function particleAtlas() {
         data[k + 1] = Math.round(smoke * 255);
         data[k + 2] = Math.round(spark * 255);
         data[k + 3] = Math.round(glow * 255);
+        // 下の段（枠 4〜7）：R・G・B は上の段の写し。A は 4 が 0 の写し、5〜7 が新しい光
+        const k2 = ((T + j) * W + ox + i) * 4;
+        data[k2] = data[k];
+        data[k2 + 1] = data[k + 1];
+        data[k2 + 2] = data[k + 2];
+        data[k2 + 3] = tile === 0 ? data[k + 3] : Math.round(clamp01(extra(tile + 4, i, j, u, v, r)) * edge * 255);
       }
     }
   }
-  pAtlas = dataTex(data, W, W);
+  pAtlas = dataTex(data, W, H);
   return pAtlas;
 }
 
