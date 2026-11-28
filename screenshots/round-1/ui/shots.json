@@ -1,0 +1,28 @@
+{
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "gpu": "default",
+  "quality": "default",
+  "commit": "c322031",
+  "renderer": "ANGLE (AMD, AMD Radeon(TM) 860M Graphics (0x00001114) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "scenes": [
+    {
+      "id": "v17_title",
+      "title": "タイトル画面",
+      "file": "v17_title.png",
+      "state": null,
+      "errors": [],
+      "guard": []
+    },
+    {
+      "id": "v18_lobby",
+      "title": "準備画面（職業選択）",
+      "file": "v18_lobby.png",
+      "state": null,
+      "errors": [],
+      "guard": []
+    }
+  ]
+}
