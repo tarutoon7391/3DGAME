@@ -54,19 +54,31 @@ export function createCastFx({ game, add, mesh }) {
     o.alpha = 0.9;
     P.emit(KIND.GLOW, x, y, z, 0, 0, 0, 0.16, 0.5 * scale, 1.3 * scale, pal, o);
     const hi = isHigh();
-    // 前へ吹き出す小さな炎
+    // 前へ吹き出す小さな炎（炎の色だけ。ほかの属性は光のもや：氷・雷・聖・魔が火を吹かないように）
+    const el = fxStyle(color).el;
+    const fiery = el === 'fire' || el === 'blood';
     const nf = hi ? 5 : 2;
     for (let i = 0; i < nf; i++) {
       randDir(dir, 0.2);
       o.reset();
-      o.drag = 5;
-      o.acc = 1.2;
-      o.alpha = 0.8;
-      o.heat = 0.25;
-      o.occl = 0.05;
       const sp = 2 + Math.random() * 2.5;
-      P.emit(KIND.FIRE, x, y, z, (fx * 1.4 + dir[0] * 0.8) * sp, dir[1] * sp * 0.5, (fz * 1.4 + dir[2] * 0.8) * sp,
-        0.22 + Math.random() * 0.12, 0.25 * scale, 0.6 * scale, pal, o);
+      if (fiery) {
+        o.drag = 5;
+        o.acc = 1.2;
+        o.alpha = 0.8;
+        o.heat = 0.25;
+        o.occl = 0.05;
+        P.emit(KIND.FIRE, x, y, z, (fx * 1.4 + dir[0] * 0.8) * sp, dir[1] * sp * 0.5, (fz * 1.4 + dir[2] * 0.8) * sp,
+          0.22 + Math.random() * 0.12, 0.25 * scale, 0.6 * scale, pal, o);
+      } else {
+        o.tile = el === 'ice' ? GLOW_TILE.shard : el === 'arcane' || el === 'dark' ? GLOW_TILE.rune : GLOW_TILE.wisp;
+        o.drag = 4;
+        o.acc = el === 'ice' ? -2 : 0.8;
+        o.alpha = 0.85;
+        o.spin = (Math.random() - 0.5) * 4;
+        P.emit(KIND.GLOW, x, y, z, (fx * 1.4 + dir[0] * 0.8) * sp, dir[1] * sp * 0.5, (fz * 1.4 + dir[2] * 0.8) * sp,
+          0.25 + Math.random() * 0.12, 0.3 * scale, 0.55 * scale, pal, o);
+      }
     }
     const ns = hi ? 10 : 3;
     for (let i = 0; i < ns; i++) {

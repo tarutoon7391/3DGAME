@@ -15,6 +15,37 @@ export const columnGeo = () => geo('col', () => new THREE.CylinderGeometry(1, 1,
 export const beamGeo = () => geo('beam', () => new THREE.CylinderGeometry(1, 1, 1, 12, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5));
 export const ribbonGeo = () => geo('rib', () => new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0)); // +X へ 0..1
 export const ringGeo = () => geo('ring', () => new THREE.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2));
+/**
+ * 弧の帯（斬撃。XZ 平面、+Z 向きが真ん中で sectorGeo と同じ向き）。半径 inner〜1。
+ * UV：u＝弧に沿って 0（-X 側の端）→ 1、v＝内側 0 → 外側 1（effects/kit_shader.js の arcMat が読む）
+ */
+export const arcGeo = (arc, inner = 0.4) => geo('arc' + arc.toFixed(2) + ':' + inner, () => {
+  const seg = Math.max(10, Math.round((48 * arc) / Math.PI));
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg;
+    const th = -Math.PI / 2 - arc / 2 + t * arc;
+    const cx = Math.cos(th);
+    const sz = -Math.sin(th);
+    pos.push(cx * inner, 0, sz * inner, cx, 0, sz);
+    uv.push(t, 0, t, 1);
+    if (i < seg) {
+      const a = i * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+});
+/** 半球（膜）。半径1、底が y=0 */
+export const hemiGeo = () => geo('hemi', () => new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2));
+/** 地面の平らな板（2x2、XZ 平面） */
+export const flatGeo = () => geo('flat2', () => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2));
 
 export function glow(color, opacity = 1, map = null) {
   return new THREE.MeshBasicMaterial({

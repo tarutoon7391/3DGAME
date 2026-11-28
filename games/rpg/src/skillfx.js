@@ -2,19 +2,24 @@
 //   slash 扇の斬撃 / swing 通常攻撃の軌跡 / spin 回転斬り / dash 突進の残像 / slam 着地・叩きつけ
 //   beam 光線 / powerUp 自分を強化 / pillar 大きな光の柱 / curse ボスにかかる紋 / summon 召喚陣
 //   blink 瞬間移動 / execute とどめの十字斬り / hit 当たったときの光 / zoneAdded メテオ・矢の雨・落雷
-//   バフ中の味方の足元には、効果の種類ごとの色の輪が出る（update で自動）
+//   バフ中の味方の足元には、効果の種類ごとの模様の輪が出る（update で自動。src/effects/kit_buff.js）
+// 部品の中身は src/effects/kit_*.js（斬撃・柱・筋・陣・光線＝kit_prims.js、粒の小さな演出＝kit_burst.js、材質＝kit_shader.js）
 // 数値は src/data/skillfx.js
 import * as THREE from 'three';
 import { DUR, HIT, BUFF_COLOR, BUFF_IGNORE } from './data/skillfx.js';
-import { slashTexture, streakTexture, starTexture, sigilTexture } from './fxtex.js';
 import { skillParticles } from './effects/skill_particles.js';
 import { skillDecals } from './effects/skill_decals.js';
 import { createExplosionFx } from './effects/skill_explosion.js';
 import { createHitFx } from './effects/skill_hit.js';
 import { createCastFx } from './effects/skill_cast.js';
+import { createBurstKit } from './effects/kit_burst.js';
+import { createKitPrims } from './effects/kit_prims.js';
+import { createBuffFx, makeVignette, vignetteOpacity, setOpacity } from './effects/kit_buff.js';
+import { createZoneMarks } from './effects/kit_zone.js';
+import { createGunKit } from './effects/kit_gun.js';
+import { fxStyle } from './effects/skill_style.js';
+import { isHigh } from './quality.js';
 import { WEAPONS } from './weaponmodel.js';
-import { wallTexture, fillTexture } from './auratex.js';
-import { geo, sectorGeo, discGeo, columnGeo, beamGeo, ribbonGeo, ringGeo, glow, arrowGeo, hotOf, ease } from './fxkit.js';
 import { createSkillFxB } from './skillfx_b.js';
 import { createSkillFxC } from './skillfx_c.js';
 import { createSkillFxD } from './skillfx_d.js';
@@ -23,58 +28,36 @@ import { createSkillFxF } from './skillfx_f.js';
 import { createSkillFxG } from './skillfx_g.js';
 import { createSkillVis } from './skillvis.js';
 
-/** 矢の雨：上へ放った矢が落ちてくるまでの間（秒）。この間は矢を降らせない（見た目だけ） */
-const RAIN_DELAY = 0.4;
+/** 叩きつけで跳ねる土のかけらの色（暗い色なので core の粒が「陰の付く破片」にする） */
+const DEBRIS = 0x4e4035;
 
 export function createSkillFx(game) {
   const root = new THREE.Group();
   game.scene.add(root);
-  const fxs = []; // { t, dur, tick(k, dt), obj, mats }
+  const fxs = []; // { t, dur, tick(k, dt), obj, mats, onEnd }
   // 粒（炎・煙・火の粉・光）と地面の跡は GPU でまとめて描く（src/effects/skill_particles.js・skill_decals.js）。模様は起動時に1回だけ作る
   const particles = skillParticles(game.scene);
   const decals = skillDecals(game.scene);
 
-  /** エフェクトを1つ足す。tick(k, dt) は 0→1 で呼ばれる。obj は消すときに外す */
-  function add(obj, dur, tick, mats) {
+  /** エフェクトを1つ足す。tick(k, dt) は 0→1 で呼ばれる。obj は消すときに外す。onEnd：消えたとき（clear でも）に1回 */
+  function add(obj, dur, tick, mats, onEnd = null) {
     obj.traverse((o) => {
       o.frustumCulled = false;
       o.renderOrder = 3;
     });
     root.add(obj);
-    const f = { t: 0, dur, tick, obj, mats };
+    const f = { t: 0, dur, tick, obj, mats, onEnd };
     fxs.push(f);
     tick(0, 0);
     return f;
   }
   const mesh = (g, m) => new THREE.Mesh(g, m);
 
-  /** 扇の斬撃。roll：進む向きを軸にした傾き（0＝水平、π/2＝縦斬り） */
-  function slash(x, z, yaw, range, arc, color, { y = 1.1, roll = 0, dur = DUR.slash, sweep = 0.5 } = {}) {
-    arc = Math.min(arc, Math.PI * 2 - 0.01);
-    const g = new THREE.Group();
-    g.position.set(x, y, z);
-    g.rotation.set(0, yaw, 0);
-    const tilt = new THREE.Group();
-    tilt.rotation.z = roll;
-    g.add(tilt);
-    const mBlade = glow(hotOf(color, 0.55), 1, slashTexture());
-    const mGlow = glow(color, 0.55, slashTexture());
-    const blade = mesh(sectorGeo(arc), mBlade);
-    const halo = mesh(sectorGeo(Math.min(Math.PI * 2 - 0.01, arc * 1.1)), mGlow);
-    tilt.add(halo, blade);
-    add(g, dur, (k) => {
-      const e = ease(k);
-      const s = Math.max(0.3, range) * (0.7 + 0.35 * e);
-      blade.scale.set(s, 1, s);
-      halo.scale.set(s * 1.08, 1, s * 1.08);
-      blade.rotation.y = halo.rotation.y = (e - 0.5) * sweep;
-      mBlade.opacity = (1 - k) ** 1.4;
-      mGlow.opacity = 0.55 * (1 - k);
-    }, [mBlade, mGlow]);
-  }
+  const kit = createBurstKit(game); // 粒でできた小さな演出（光・地面の輪・昇る粒・火花・煙）
+  const { slash, column, sigil, streak, beam } = createKitPrims({ game, add, mesh, kit });
 
   /**
-   * 着地・叩きつけ：衝撃の輪（敵の衝撃と同じ部品）と、地面のひび割れ（割れ目から光が漏れて冷める）・照り返し・土ぼこり。
+   * 着地・叩きつけ：衝撃の輪（敵の衝撃と同じ部品）と、地面のひび割れ（割れ目から光が漏れて冷める）・照り返し・土ぼこり・跳ねる破片・地面の光の輪。
    * delay 秒後に出すこともできる。mark：地面の跡（'crack' ひび割れ／'scorch' 焦げ跡／'frost' 霜／'none' 跡なし）
    */
   function slam(x, z, r, color, delay = 0, mark = 'crack') {
@@ -86,244 +69,30 @@ export function createSkillFx(game) {
     }
     game.enemyFx?.impact(x, z, r, color, 'default');
     if (mark === 'none') return;
+    const earthy = fxStyle(color).el === 'dust'; // 土・鉄の色は光らせすぎない
     X.groundMark(mark, x, z, r * 0.9, color, DUR.crack);
-    X.groundLight(x, z, r * 1.3, color, 0.14, 0.7);
-    if (mark === 'crack') X.dust(x, z, r, Math.round(Math.min(12, 5 + r)));
-  }
-
-  /** 光の柱（足元から立ち上がる）。follow があればその人についていく */
-  function column(x, z, r, h, color, dur, follow = null, opacity = 0.85) {
-    const g = new THREE.Group();
-    g.position.set(x, 0, z);
-    const mCol = glow(color, opacity, wallTexture());
-    const mRing = glow(hotOf(color, 0.3), 1);
-    const mFill = glow(color, 0.5, fillTexture());
-    const col = mesh(columnGeo(), mCol);
-    const ring = mesh(ringGeo(), mRing);
-    const fill = mesh(discGeo(), mFill);
-    ring.position.y = 0.06;
-    fill.position.y = 0.05;
-    g.add(col, ring, fill);
-    add(g, dur, (k) => {
-      if (follow) g.position.set(follow.pos.x, 0, follow.pos.z);
-      const up = Math.min(1, k / 0.2);
-      const fade = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5;
-      col.scale.set(r * (1 + 0.15 * k), h * ease(up), r * (1 + 0.15 * k));
-      const rr = r * (0.6 + 1.0 * ease(Math.min(1, k / 0.4)));
-      ring.scale.set(rr, 1, rr);
-      fill.scale.set(r, 1, r);
-      mCol.opacity = opacity * fade;
-      mRing.opacity = fade;
-      mFill.opacity = 0.5 * fade;
-    }, [mCol, mRing, mFill]);
-  }
-
-  /** 地面の魔法陣（ゆっくり回る）。follow があればその相手の足元についていく */
-  function sigil(x, z, r, color, dur, follow = null, overhead = false) {
-    const g = new THREE.Group();
-    g.position.set(x, 0, z);
-    const m = glow(color, 1, sigilTexture());
-    const d = mesh(discGeo(), m);
-    d.position.y = 0.07;
-    g.add(d);
-    let sp = null;
-    let mSp = null;
-    if (overhead) {
-      mSp = new THREE.SpriteMaterial({ map: sigilTexture(), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-      sp = new THREE.Sprite(mSp);
-      g.add(sp);
-    }
-    add(g, dur, (k, dt) => {
-      if (follow) g.position.set(follow.pos.x, 0, follow.pos.z);
-      d.rotation.y += dt * 1.2;
-      const a = k < 0.12 ? k / 0.12 : k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
-      const s = r * (0.8 + 0.2 * ease(Math.min(1, k / 0.2)));
-      d.scale.set(s, 1, s);
-      m.opacity = a;
-      if (sp) {
-        sp.position.y = (follow?.hpY ?? 2.5) + 1.2;
-        sp.scale.setScalar(1.6);
-        mSp.rotation += dt * 1.5;
-        mSp.opacity = a;
-      }
-    }, mSp ? [m, mSp] : [m]);
-  }
-
-  /** 横に流れる光の筋（突進・瞬間移動）。(x0,z0) から (x1,z1) へ、先端ほど明るい */
-  function streak(x0, z0, x1, z1, width, color, dur, y = 1.0) {
-    const len = Math.hypot(x1 - x0, z1 - z0);
-    if (len < 0.1) return;
-    const g = new THREE.Group();
-    g.position.set(x0, y, z0);
-    g.rotation.y = Math.atan2(x1 - x0, z1 - z0) - Math.PI / 2;
-    const mA = glow(hotOf(color, 0.25), 1, streakTexture());
-    const mB = glow(hotOf(color, 0.6), 0.9, streakTexture());
-    const flat = mesh(ribbonGeo(), mA); // 水平
-    flat.rotation.x = -Math.PI / 2;
-    const up = mesh(ribbonGeo(), mB); // 垂直
-    g.add(flat, up);
-    add(g, dur, (k) => {
-      const w = width * (1 - 0.6 * k);
-      flat.scale.set(len, w, 1);
-      up.scale.set(len, w * 1.3, 1);
-      mA.opacity = 1 - k;
-      mB.opacity = 0.9 * (1 - k) ** 2;
-    }, [mA, mB]);
-  }
-
-  // ---------------- メテオ・矢の雨・落雷（jobs.js の設置物） ----------------
-  function zoneFx(z) {
-    const g = new THREE.Group();
-    g.position.set(z.x, 0, z.z);
-    const color = z.kind === 'meteor' ? 0xff7043 : z.kind === 'arrowrain' ? 0xc5e1a5 : z.color ?? 0xfff176;
-    const mSig = glow(color, 0.9, sigilTexture());
-    const sig = mesh(discGeo(), mSig);
-    sig.position.y = 0.07;
-    sig.scale.set(z.r, 1, z.r);
-    g.add(sig);
-    const mats = [mSig];
-    let trail = null;
-    let arrows = null;
-    let bolt = null;
-    if (z.kind === 'meteor') {
-      const mT = glow(0xff7043, 0.8);
-      const mT2 = glow(0xffe082, 0.9);
-      trail = new THREE.Group();
-      const c1 = mesh(geo('mtrail', () => new THREE.ConeGeometry(1.3, 6, 10).translate(0, 3, 0)), mT);
-      const c2 = mesh(geo('mtrail2', () => new THREE.ConeGeometry(0.8, 4, 8).translate(0, 2, 0)), mT2);
-      trail.add(c1, c2);
-      root.add(trail);
-      mats.push(mT, mT2);
-    } else if (z.kind === 'arrowrain') {
-      const mA = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3e2723 });
-      arrows = new THREE.InstancedMesh(arrowGeo(), mA, 24);
-      arrows.userData.seeds = Array.from({ length: 24 }, () => [Math.random(), Math.random(), Math.random()]);
-      g.add(arrows);
-      mats.push(mA);
-    } else if (z.kind === 'strike' && !['thunder', 'starfall', 'meteorshower'].includes(z.skill) && !V.hidesColumn(z.skill)) { // 落雷は落ちる瞬間に本物の稲妻（skillfx_d.js）
-      const mB = glow(color, 0.6, wallTexture());
-      bolt = mesh(columnGeo(), mB);
-      g.add(bolt);
-      mats.push(mB);
-    }
-    g.traverse((o) => {
-      o.frustumCulled = false;
-      o.renderOrder = 3;
-    });
-    root.add(g);
-    const t0 = Math.max(0.01, z.t);
-    let age = 0;
-    const rec = {
-      tick(dt) {
-        age += dt;
-        sig.rotation.y += dt * (z.kind === 'strike' ? 2.5 : 1);
-        const left = Math.max(0, z.t);
-        const urgency = 1 - left / t0; // 落ちるまでの近さ
-        mSig.opacity = 0.55 + 0.45 * urgency * (0.6 + 0.4 * Math.sin(age * (8 + urgency * 20)));
-        if (trail && z.rock) {
-          trail.position.copy(z.rock.position);
-          // 落ちてくる向き（右上から）に尾を伸ばす
-          trail.rotation.set(0, 0, Math.atan2(8, 18));
-        }
-        if (arrows) {
-          const tmp = new THREE.Object3D();
-          arrows.userData.seeds.forEach(([a, b, c], i) => {
-            // 上に放った矢が落ちてくるまで（RAIN_DELAY 秒）は降らせない
-            const ph = (Math.max(0, age - RAIN_DELAY) * 1.6 + c) % 1;
-            const rr = Math.sqrt(a) * z.r;
-            const yy = 9 * (1 - ph) + 0.6;
-            tmp.position.set(Math.sin(b * 6.28) * rr + 0.25 * (1 - ph), yy, Math.cos(b * 6.28) * rr);
-            tmp.rotation.set(Math.PI, b * 6.28, 0.12);
-            tmp.scale.setScalar(ph > 0.96 || age < RAIN_DELAY + c * 0.5 ? 0.01 : 1);
-            tmp.updateMatrix();
-            arrows.setMatrixAt(i, tmp.matrix);
-          });
-          arrows.instanceMatrix.needsUpdate = true;
-        }
-        if (bolt) {
-          const w = 0.3 + z.r * 0.25 * urgency;
-          bolt.scale.set(w, 9 * urgency, w);
-          bolt.material.opacity = 0.15 + 0.6 * urgency;
-        }
-      },
-      remove() {
-        root.remove(g);
-        if (trail) root.remove(trail);
-        mats.forEach((m) => m.dispose());
-        arrows?.dispose();
-        zoneSet.delete(rec);
-      },
-    };
-    zoneSet.add(rec);
-    if (z.mesh && z.kind !== 'meteor') z.mesh.visible = false; // 前の細い輪は魔法陣に置きかえる
-    z.aura = rec;
-  }
-  const zoneSet = new Set();
-
-  // ---------------- バフ中の足元の輪 ----------------
-  const buffRings = new Map(); // player → { g, rings: Map(cat → mesh) }
-  function buffCats(p) {
-    const cats = new Set();
-    for (const [name, b] of Object.entries(p.buffs || {})) {
-      if (!b || b.t <= 0 || BUFF_IGNORE.includes(name)) continue;
-      let any = false;
-      if (b.atkMul > 1 || b.mul > 1) { cats.add('atk'); any = true; }
-      if (b.dmgMul < 1 || name === 'taunt' || name === 'sanctuary') { cats.add('def'); any = true; }
-      if (b.speedMul > 1) { cats.add('speed'); any = true; }
-      if (b.regen) { cats.add('regen'); any = true; }
-      if (b.hp && name !== 'counter') { cats.add('shield'); any = true; }
-      if (b.critAdd) { cats.add('crit'); any = true; }
-      if (!any) cats.add('other');
-    }
-    return cats;
-  }
-  function updateBuffRings(dt) {
-    const seen = new Set();
-    for (const p of game.players || []) {
-      if (!p.alive) continue;
-      const cats = buffCats(p);
-      if (!cats.size) continue;
-      seen.add(p);
-      let rec = buffRings.get(p);
-      if (!rec) {
-        rec = { g: new THREE.Group(), rings: new Map(), age: 0 };
-        root.add(rec.g);
-        buffRings.set(p, rec);
-      }
-      rec.age += dt;
-      rec.g.position.set(p.pos.x, 0, p.pos.z);
-      let i = 0;
-      for (const c of Object.keys(BUFF_COLOR)) {
-        let m = rec.rings.get(c);
-        if (cats.has(c)) {
-          if (!m) {
-            m = mesh(geo('bsig', () => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)), glow(BUFF_COLOR[c], 0.8, sigilTexture()));
-            m.frustumCulled = false;
-            rec.g.add(m);
-            rec.rings.set(c, m);
-          }
-          const r = 0.9 + i * 0.35;
-          m.scale.set(r, 1, r);
-          m.position.y = 0.05 + i * 0.005;
-          m.rotation.y += dt * (i % 2 ? -1.4 : 1.4);
-          m.material.opacity = 0.55 + 0.25 * Math.sin(rec.age * 4 + i);
-          i++;
-        } else if (m) {
-          rec.g.remove(m);
-          m.material.dispose();
-          rec.rings.delete(c);
-        }
-      }
-    }
-    for (const [p, rec] of buffRings) {
-      if (seen.has(p)) continue;
-      root.remove(rec.g);
-      rec.rings.forEach((m) => m.material.dispose());
-      buffRings.delete(p);
+    X.groundLight(x, z, r * 1.3, color, 0.14, earthy ? 0.3 : 0.7);
+    kit.groundRing(x, z, r * 0.95, color, 0.4, earthy ? 0.3 : 0.5);
+    if (mark === 'crack') {
+      X.dust(x, z, r, Math.round(Math.min(12, 5 + r)));
+      game.fx?.burst?.(x, 0.25, z, DEBRIS, Math.round(Math.min(14, 5 + r * 1.6)), { speed: 2.5 + r * 0.6, up: 4.5 + r * 0.6, life: 0.8, size: 0.12, grav: 16 });
     }
   }
 
-  // ---------------- 影分身中の紫の枠（画面の縁） ----------------
+  /** 瞬間移動の出入り口：体の高さの光、地面の輪、細く昇る光の粒 */
+  function warpAt(x, z, color) {
+    kit.flash(x, 1.1, z, color, 2.6, 0.3, { rays: 2, sparks: 0.5, accent: 0.6 });
+    kit.groundRing(x, z, 1.3, color, 0.35, 0.65);
+    kit.motes(x, z, 0.6, color, isHigh() ? 10 : 4, { tile: 'spark', rise: 3.2, life: 0.5, spread: 0.12, size: 0.08 });
+  }
+
+  // ---------------- メテオ・矢の雨・落雷の地面の印（src/effects/kit_zone.js） ----------------
+  const zones = createZoneMarks({ root, mesh, hidesColumn: (id) => V.hidesColumn(id) });
+
+  // ---------------- バフ中の足元の輪（src/effects/kit_buff.js） ----------------
+  const buffs = createBuffFx({ game, root, kit }, BUFF_COLOR, BUFF_IGNORE);
+
+  // ---------------- 影分身中の紫の縁（画面の縁のやわらかい光） ----------------
   let cloneFrame = null;
   let frameT = 0;
   function updateCloneFrame(dt) {
@@ -331,24 +100,15 @@ export function createSkillFx(game) {
     const me = game.me?.();
     const b = me?.alive ? me.buffs?.clone : null;
     if (!b && !cloneFrame) return;
-    if (!cloneFrame) {
-      cloneFrame = document.createElement('div');
-      cloneFrame.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .2s;'
-        + 'box-shadow:inset 0 0 70px 16px rgba(179,136,255,.55);border:4px solid rgba(179,136,255,.75);box-sizing:border-box';
-      document.body.appendChild(cloneFrame);
-    }
+    if (!cloneFrame) cloneFrame = makeVignette('179,136,255');
     frameT += dt;
-    let o = 0;
-    if (b && b.t > 0) {
-      o = 0.75 + 0.25 * Math.sin(frameT * 4);
-      if (b.t < 1.5) o *= Math.sin(frameT * 18) > 0 ? 1 : 0.25; // もうすぐ切れる
-    }
-    cloneFrame.style.opacity = o.toFixed(2);
+    setOpacity(cloneFrame, vignetteOpacity(!!(b && b.t > 0), b?.t ?? 0, frameT));
   }
 
   const X = createExplosionFx({ game, column }); // 爆発・地面の跡・土ぼこり（src/effects/skill_explosion.js）
   const hitFx = createHitFx(game, HIT); // 当たったときの光（src/effects/skill_hit.js）
   const castKit = createCastFx({ game, add, mesh }); // 詠唱の光と足元の魔法陣（src/effects/skill_cast.js）
+  const gun = createGunKit({ game, kit, add, streak }); // 銃の技の銃口の火・煙・薬莢・照準の光・弾の雨・弾道（src/effects/kit_gun.js）
   const explosion = (x, z, r, color, big = false) => X.explosion(x, z, r, color, big, slam);
   const B = createSkillFxB({ game, root, add, mesh, column, sigil, streak, slash, slam, explosion });
   const Cx = createSkillFxC({ game, root, add, mesh, column, slash, streak });
@@ -356,7 +116,7 @@ export function createSkillFx(game) {
   const E = createSkillFxE({ game, root, add, mesh, slash, streak, column });
   const F = createSkillFxF({ game, root, add, mesh });
   const G = createSkillFxG({ game, root, add, mesh, slash, column, slam });
-  const V = createSkillVis({ game, add, mesh, slash, column, slam, streak }); // レシピで出す演出（data/skillvis.js）
+  const V = createSkillVis({ game, add, mesh, slash, column, slam, streak, kit, gun }); // レシピで出す演出（data/skillvis.js）
 
   return {
     ...B,
@@ -447,35 +207,12 @@ export function createSkillFx(game) {
       const x0 = p.pos.x;
       const z0 = p.pos.z;
       streak(x0, z0, x0 + Math.sin(yaw) * dist, z0 + Math.cos(yaw) * dist, Math.max(0.8, width * 1.2), color, DUR.dash);
-      streak(x0, z0, x0 + Math.sin(yaw) * dist, z0 + Math.cos(yaw) * dist, 0.25, 0xffffff, DUR.dash * 0.8, 1.5);
+      streak(x0, z0, x0 + Math.sin(yaw) * dist, z0 + Math.cos(yaw) * dist, 0.25, 0xffffff, DUR.dash * 0.8, 1.5, { flash: false });
     },
     slam,
     /** 光線：(x,z) から yaw 向きへ。壁で止まる */
     beam(x, z, yaw, len, width, color) {
-      const s = Math.sin(yaw);
-      const c = Math.cos(yaw);
-      let L = 1;
-      while (L < len && !game.world?.blocked?.(x + s * L, z + c * L, true)) L += 0.6;
-      const g = new THREE.Group();
-      g.position.set(x + s * 0.6, 1.2, z + c * 0.6);
-      g.rotation.y = yaw;
-      const mCore = glow(hotOf(color, 0.7), 1);
-      const mGlow = glow(color, 0.55);
-      const core = mesh(beamGeo(), mCore);
-      const outer = mesh(beamGeo(), mGlow);
-      const mEnd = new THREE.SpriteMaterial({ map: starTexture(), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-      const end = new THREE.Sprite(mEnd);
-      end.position.z = L;
-      g.add(outer, core, end);
-      add(g, DUR.beam, (k) => {
-        const w = Math.max(0.15, width) * (1 - k * 0.7);
-        core.scale.set(w * 0.22, w * 0.22, L);
-        outer.scale.set(w * 0.55, w * 0.55, L);
-        end.scale.setScalar(2.2 * (1 - k * 0.5));
-        mCore.opacity = 1 - k;
-        mGlow.opacity = 0.55 * (1 - k);
-        mEnd.opacity = 1 - k;
-      }, [mCore, mGlow, mEnd]);
+      beam(x, z, yaw, len, width, color, DUR.beam);
     },
     /** 自分を強化：足元から光の柱 */
     powerUp(p, color, big = false) {
@@ -484,20 +221,24 @@ export function createSkillFx(game) {
     /** 大きな光の柱（女神の祈り・全員蘇生など） */
     pillar(x, z, color, r = 1.8) {
       column(x, z, r, 14, color, DUR.pillar, null, 0.95);
+      kit.flash(x, 1.2, z, color, r * 3, 0.45);
     },
-    /** ボスにかかる紋（弱体化・時間停止・印） */
+    /** ボスにかかる紋（弱体化・時間停止・印）：足元の陣と影のたまり、頭の上の陣、陣から昇る文字の印 */
     curse(target, color) {
-      sigil(target.pos.x, target.pos.z, (target.radius || 1.5) + 1.8, color, DUR.curse, target, true);
+      const r = (target.radius || 1.5) + 1.8;
+      sigil(target.pos.x, target.pos.z, r, color, DUR.curse, target, true);
+      kit.flash(target.pos.x, (target.hpY ?? 2.5) * 0.6, target.pos.z, color, Math.min(6, 2.5 + r * 0.5), 0.3, { rays: 2, sparks: 0.5 });
+      kit.motes(target.pos.x, target.pos.z, r * 0.7, color, isHigh() ? 14 : 5, { tile: 'rune', rise: 1.4, life: 1.1, spread: 0.8, size: 0.32 });
     },
     /** 召喚陣 */
     summon(x, z, color) {
       sigil(x, z, 2, color, DUR.summon);
       column(x, z, 1.1, 3, color, DUR.summon * 0.8);
     },
-    /** 瞬間移動：出発点と到着点に光、間に筋 */
+    /** 瞬間移動：出発点で消え（光と輪と昇る粒）、到着点に現れ、間に筋 */
     blink(x0, z0, x1, z1, color) {
-      column(x0, z0, 0.7, 3, color, 0.45);
-      column(x1, z1, 0.7, 3, color, 0.45);
+      warpAt(x0, z0, color);
+      warpAt(x1, z1, color);
       streak(x0, z0, x1, z1, 0.5, color, 0.35, 1.2);
     },
     /** とどめの一撃：相手の上で大きく交差する斬撃 */
@@ -517,9 +258,13 @@ export function createSkillFx(game) {
     castFx(p, o) {
       castKit.castFx(p, o);
     },
+    /** 光（レシピの flash と同じ部品。粒でできた星と光の筋）。ほかの演出からも使える */
+    glint(x, y, z, color, size = 3, dur = 0.3) {
+      kit.flash(x, y, z, color, size, dur);
+    },
     /** メテオ・矢の雨・落雷（auras.js の zoneAdded から回ってくる） */
     zoneAdded(z) {
-      if (z.kind === 'meteor' || z.kind === 'arrowrain' || z.kind === 'strike') zoneFx(z);
+      if (z.kind === 'meteor' || z.kind === 'arrowrain' || z.kind === 'strike') zones.add(z);
       if (z.skill === 'thunder' || z.skill === 'tempest') D.crackle(z); // 魔法陣にイナヅマが走る
       if (z.skill === 'starfall' || z.skill === 'meteorshower') E.meteors(z); // 光る隕石が降る
       else if (z.kind === 'trap') Cx.trapFx(z); // トラバサミ・地雷
@@ -542,11 +287,12 @@ export function createSkillFx(game) {
           root.remove(f.obj);
           f.mats.forEach((m) => m.dispose());
           fxs.splice(i, 1);
+          f.onEnd?.();
         }
       }
-      for (const z of zoneSet) z.tick(dt);
+      zones.update(dt);
       Cx.updateTraps(dt);
-      updateBuffRings(dt);
+      buffs.update(dt);
       updateCloneFrame(dt);
       D.updateD(dt);
       V.update(dt);
@@ -557,10 +303,12 @@ export function createSkillFx(game) {
       for (const f of fxs) {
         root.remove(f.obj);
         f.mats.forEach((m) => m.dispose());
+        f.onEnd?.();
       }
       fxs.length = 0;
       particles.clear();
       decals.clear();
+      buffs.clear();
       F.dragonForm.clear(); // 竜化を解く
     },
   };

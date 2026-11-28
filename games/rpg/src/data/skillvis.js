@@ -8,6 +8,9 @@
 //   dome 膜 / burst 火花 / shake 揺れ / confetti 紙吹雪 / fire 吐き出す炎 / bind 鎖で縛る / net 網 / skulls ドクロ / drain 吸い取る風
 //   lob 投げる / clock 時計 / suck 吸い込む渦 / shieldwall 盾の壁 / rewind 時計の縁 / whiteout 画面が光る
 //   castfx 詠唱（杖の先の閃光と足元の魔法陣。r 半径・dur 長さ・sigil:false で魔法陣なし）
+//   銃：muzzle 銃口の火（n・every 連射、dual 左右交互、casing 薬莢、smoke 煙、color 省略で火薬の色） / gunsmoke 硝煙 / glint 照準の光 / tracers 弾の雨 / tracer 狙撃の弾道
+//   粒：shock 地面に広がる光の輪 / glow 地面の光 / motes 昇る光の粒（tile：rune・spark・soft・shard） / sparks 火花 / smoke 煙（gray で灰色）
+//   目立つ技の手直しは effects/kit_recipes.js（ここの演出の後ろに足す）
 const V = Math.PI / 2;
 const vm = (kind, dur, extra) => ['vm', { kind, dur, extra }];
 const vert = (o = {}) => ['slash', { roll: V, sweep: 1.1, arc: 1.4, y: 1.4, ...o }]; // 縦斬り
@@ -21,6 +24,7 @@ const smashTick = (color, r, big = false) => () => [vm('bigchop', 0.32), ['slam'
 
 import { SKILL_VIS_C, C_FRAMES } from './skillvis_c.js';
 import { SKILLVIS_E, SKILLVIS_C_E, C_FRAMES_E, GUN_JOBS_E } from './skillvis_e.js';
+import { mergeKitRecipes } from '../effects/kit_recipes.js';
 
 export const SKILL_VIS = {
   // ---- 剣士 ----
@@ -93,9 +97,10 @@ export const SKILL_VIS = {
   sake: { cast: [vm('raise', 0.6), ['orbit', { glyph: '○', color: 0xffab91, n: 10, r: 0.9, h: 2.2, rise: 0.7, size: 0.3 }]] },
   drunkstorm: { cast: [vm('barrage', 1.1)], tick: (n) => [['slash', { roll: (n * 1.7) % 3 - 1.5, sweep: n % 2 ? 1.6 : -1.6, r: 3.5, color: 0xff7043, dur: 0.2, yawOff: (n * 2.3) % 6 }], ['burst', { color: 0xffab91, n: 12, speed: 6, up: 3, life: 0.3 }]] },
   // ---- 狙撃手 ----
-  headshot: { cast: [['streak', { color: 0xc8e6c9, w: 0.35, dur: 0.35 }], ['flash', { where: 'target', color: 0xc8e6c9, size: 5, at: 0.05 }], ['burst', { where: 'target', color: 0xffffff, n: 20, speed: 9, at: 0.05 }], shake(0.3)] },
+  headshot: { cast: [['tracer', { color: 0xe8f5e9, w: 0.3, dur: 0.5 }], ['flash', { where: 'target', color: 0xc8e6c9, size: 5, at: 0.05 }], ['burst', { where: 'target', color: 0xffffff, n: 20, speed: 9, at: 0.05 }], shake(0.3)] },
   camo: { cast: [['orbit', { glyph: '❦', color: 0x558b2f, n: 10, r: 1, h: 2, size: 0.45, normal: true }]] },
-  railgun: { cast: [0, 0.18, 0.36].flatMap((t) => [['streak', { color: 0x76ff03, w: 0.9, dur: 0.35, at: t }], ['flash', { where: 'target', color: 0x76ff03, size: 6, at: t + 0.04 }], ['shake', { amt: 0.35, at: t }]]) },
+  // 徹甲弾：本物の弾と同じ 0.3 秒ごとに、緑の弾道の光と相手の上の光
+  railgun: { cast: [0, 0.3, 0.6].flatMap((t) => [['tracer', { color: 0x76ff03, w: 0.75, dur: 0.45, at: t }], ['flash', { where: 'target', color: 0x76ff03, size: 6, at: t + 0.04 }], ['shake', { amt: 0.35, at: t }]]) },
   // ---- 予言者 ----
   prophecy: { cast: [vm('raise', 0.6)], zone: { fall: { shape: 'light', fall: 0.4, big: true, boomR: 4 }, loop: { type: 'rise', glyph: '☉', every: 0.25, h: 3, size: 0.6, life: 1 } }, land: [['pillar', { where: 'self', r: 2, h: 12 }], shake(0.7)] },
   foresight: { cast: [vm('raise', 0.5), ['scatter', { glyph: '◉', css: '#fff9c4', self: true, n: 8 }], ['orbit', { glyph: '◉', color: 0xfff9c4, n: 6, r: 1, h: 2.2, size: 0.35 }]] },
@@ -309,6 +314,8 @@ export const SKILL_VIS = {
 Object.assign(SKILL_VIS, SKILL_VIS_C); // C キーの技（data/skillvis_c.js）
 // 職業 97〜114（data/skillvis_e.js）の Q・E・R と C
 Object.assign(SKILL_VIS, SKILLVIS_E, Object.fromEntries(Object.entries(SKILLVIS_C_E).map(([k, cast]) => ['c_' + k, { cast }])));
+// 目立つ技の手直し（銃の銃口の火・硝煙、癒しの光、守りの膜など。effects/kit_recipes.js）。前の演出の後ろに足す
+mergeKitRecipes(SKILL_VIS);
 
 /** バフ中の画面の縁の色（"r,g,b"）。キーはバフの名前 */
 export const BUFF_FRAMES = {

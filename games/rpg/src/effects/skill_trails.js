@@ -1,10 +1,11 @@
-// 飛んでいる弾の尾（画質 high だけ）：炎の尾・火の粉・煙・魔法の光の粒・冷気・稲妻の火花
-//   shotmodel.js の createShotRenderer が begin() と add() から呼ぶ。粒は skill_particles.js（描画は全部で1回）
-//   弾には名前（id）が無いので、前のフレームで一番近くにあった同じ形の弾を「さっきの位置」とみなし、その間を埋めるように出す
-//   出す数は「1秒あたり何個」× 経過時間（fps が高くても低くても同じ見た目）
+// 飛んでいる弾の尾の粒（画質 high だけ）：炎の尾・火の粉・煙・魔法の光の粒・冷気・稲妻の火花（＋ shot_styles.js の追加分）
+//   プレイヤーの弾は effects/shot_fx.js が trailFn() で出し方を取り出して使う（さっきの位置は弾の記録から）
+//   createShotTrails は「extra の形に trail を書いた」ほかの描き係用（弾に名前が無いので、前のフレームで一番近かった同じ形の弾をさっきの位置とみなす）
+//   出す数は「1秒あたり何個」× 経過時間（fps が高くても低くても同じ見た目）。粒は skill_particles.js（描画は全部で1回）
 import { isHigh } from '../quality.js';
 import { skillParticles, KIND, GLOW_TILE } from './skill_particles.js';
 import { fxStyle, scratchOpt } from './skill_style.js';
+import { MORE_STYLES } from './shot_styles.js';
 
 const o = scratchOpt();
 
@@ -87,20 +88,20 @@ const STYLES = {
   },
   // 冷気：白い冷気が尾を引いて薄れ、氷のきらめきが落ちる
   frost(P, pal, ax, ay, az, bx, by, bz, fx, fz, s, dt) {
-    let n = countFor(40, dt);
+    let n = countFor(30, dt);
     for (let i = 0; i < n; i++) {
       const u = Math.random();
       o.reset();
       o.drag = 2;
-      o.acc = -0.3;
-      o.alpha = 0.3;
+      o.acc = -0.6;
+      o.alpha = 0.17;
       o.lit = 0;
       o.fadeIn = 0.05;
       P.emit(KIND.SMOKE, ax + (bx - ax) * u, ay + (by - ay) * u, az + (bz - az) * u,
-        (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.6,
-        0.35 + Math.random() * 0.2, s * 1.2, s * 2.6, pal, o);
+        (Math.random() - 0.5) * 0.8, (Math.random() - 0.7) * 0.4, (Math.random() - 0.5) * 0.8,
+        0.4 + Math.random() * 0.25, s * 0.9, s * 2.2, pal, o);
     }
-    n = countFor(28, dt);
+    n = countFor(34, dt);
     for (let i = 0; i < n; i++) {
       const u = Math.random();
       o.reset();
@@ -108,7 +109,7 @@ const STYLES = {
       o.acc = -3;
       o.stretch = 0.015;
       o.flicker = 1;
-      const e = 0.03 + Math.random() * 0.03;
+      const e = 0.05 + Math.random() * 0.05;
       P.emit(KIND.SPARK, ax + (bx - ax) * u, ay + (by - ay) * u, az + (bz - az) * u,
         (Math.random() - 0.5) * 1.4, Math.random() * 0.6, (Math.random() - 0.5) * 1.4,
         0.35 + Math.random() * 0.3, e, e * 0.6, pal, o);
@@ -167,6 +168,13 @@ const STYLES = {
     }
   },
 };
+
+Object.assign(STYLES, MORE_STYLES);
+
+/** 尾の種類の名前 → 出し方（無ければ null） */
+export function trailFn(name) {
+  return (name && STYLES[name]) || null;
+}
 
 /**
  * 1つの弾の描き係（createShotRenderer）につき1つ。max：弾の最大数

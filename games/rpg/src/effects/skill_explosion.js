@@ -41,7 +41,8 @@ export function createExplosionFx({ game, column }) {
     } else if (kind === 'light') {
       d.place(DECAL.CRACK, x, z, r * 0.9, life, st.pal, { glow: 1.1, dark: 0.15, light: 0.35 });
     } else {
-      d.place(DECAL.CRACK, x, z, r, life, st.pal, { glow: 1.0, dark: 0.62, light: 0.18, char: extra?.char });
+      const earthy = st.el === 'dust'; // 土・鉄の色の叩きつけは、割れ目を光らせすぎない（魔法陣に見えないように）
+      d.place(DECAL.CRACK, x, z, r, life, st.pal, { glow: earthy ? 0.4 : 1.0, dark: earthy ? 0.78 : 0.62, light: earthy ? 0.08 : 0.18, char: extra?.char });
     }
   }
 
@@ -70,6 +71,15 @@ export function createExplosionFx({ game, column }) {
     }
   }
 
+  /** (x,z) のそばに大きな相手（ボス）がいるか */
+  function bigTargetNear(x, z, R) {
+    for (const b of game.bosses || []) {
+      if (!b.alive || (b.radius ?? 0) < 1.2) continue;
+      if (Math.hypot(b.pos.x - x, b.pos.z - z) < b.radius + R * 0.6) return true;
+    }
+    return false;
+  }
+
   /** 爆発：火の玉がふくらみ、光って、衝撃の輪が広がる。big は大爆発（大砲・大爆発フラスコ） */
   function explosion(x, z, r, color, big = false, slam = null) {
     const st = fxStyle(color);
@@ -80,6 +90,8 @@ export function createExplosionFx({ game, column }) {
     const R = Math.max(1, r) * (big ? 1.15 : 0.85);
     const y0 = 0.45 + R * 0.22;
     const bigK = big ? 1.3 : 1;
+    // 大きな相手（ボス）の足元で爆ぜたら、火の玉と煙を細く・低くして体を埋めない（相手が見えるように）
+    const bury = bigTargetNear(x, z, R) ? 0.72 : 1;
 
     // 一瞬の閃光（真っ白な塊にはしない：熱い色の丸い光が広がって消える）
     o.reset();
@@ -101,20 +113,21 @@ export function createExplosionFx({ game, column }) {
 
     // 煙：少し遅れて火の玉の上の方から湧き、昇りながら広がって残る（high だけ）。炎より先に並べる＝炎が煙の手前で光る
     if (hi && T.smoke > 0) {
-      const n = Math.round((big ? 12 : 7) * T.smoke);
+      // 煙は低く薄く：遅れて湧き、横へ広がりながらゆっくり昇る（相手の体を隠しきらない）
+      const n = Math.round((big ? 8 : 5) * T.smoke * (bury < 1 ? 0.6 : 1));
       for (let i = 0; i < n; i++) {
-        randDir(dir, 0.6);
-        const sp = R * (0.45 + Math.random() * 0.5);
+        randDir(dir, 0.35);
+        const sp = R * (0.5 + Math.random() * 0.5);
         o.reset();
-        o.delay = 0.03 + Math.random() * 0.12;
-        o.drag = 1.9;
-        o.acc = T.buoy * 0.4 + 0.7;
-        o.alpha = T.smokeA * (0.7 + Math.random() * 0.3);
+        o.delay = 0.08 + Math.random() * 0.14;
+        o.drag = 2.2;
+        o.acc = T.buoy * 0.25 + 0.4;
+        o.alpha = T.smokeA * 0.62 * bury * (0.7 + Math.random() * 0.3);
         o.lit = st.theme === 'fire' ? 0.4 : 0.25;
-        o.fadeIn = 0.08;
-        p.emit(KIND.SMOKE, x + dir[0] * R * 0.35, y0 + R * 0.25 + Math.abs(dir[1]) * R * 0.2, z + dir[2] * R * 0.35,
-          dir[0] * sp, Math.abs(dir[1]) * sp + R * 0.3, dir[2] * sp,
-          (1.4 + Math.random() * 0.7) * bigK, R * 0.5, R * (1.3 + Math.random() * 0.5), pal, o);
+        o.fadeIn = 0.1;
+        p.emit(KIND.SMOKE, x + dir[0] * R * 0.4, y0 + R * 0.05 + Math.abs(dir[1]) * R * 0.15, z + dir[2] * R * 0.4,
+          dir[0] * sp, Math.abs(dir[1]) * sp * 0.6 + R * 0.15, dir[2] * sp,
+          (1.0 + Math.random() * 0.5) * bigK, R * 0.35 * bury, R * (0.85 + Math.random() * 0.3) * bury, pal, o);
       }
     }
 
@@ -123,17 +136,18 @@ export function createExplosionFx({ game, column }) {
     for (let i = 0; i < nPuff; i++) {
       randDir(dir, 0.35);
       const rr = R * 0.28 * Math.cbrt(Math.random());
-      const sp = R * (1.4 + Math.random() * 1.4);
+      const sp = R * (1.8 + Math.random() * 1.5);
       o.reset();
-      o.drag = 4.2;
+      o.drag = 5.5;
       o.acc = T.buoy;
-      o.alpha = T.alpha * (0.8 + Math.random() * 0.2);
-      o.occl = T.occl;
+      o.alpha = T.alpha * (0.8 + Math.random() * 0.2) * (bury < 1 ? 0.85 : 1);
+      o.occl = T.occl * 0.75 * bury;
       o.heat = T.heat + (i < nPuff * 0.3 ? 0.2 : 0);
       o.spin = (Math.random() - 0.5) * 1.6;
+      // ボスの足元では火の玉を早く冷まして消す（爆ぜた勢いは残し、0.3 秒後には体が見える）
       p.emit(KIND.FIRE, x + dir[0] * rr, y0 + dir[1] * rr * 0.6, z + dir[2] * rr,
         dir[0] * sp, dir[1] * sp * 0.75 + R * 0.35, dir[2] * sp,
-        (0.5 + Math.random() * 0.32) * bigK, R * (0.42 + Math.random() * 0.16), R * (0.95 + Math.random() * 0.4), pal, o);
+        (0.36 + Math.random() * 0.22) * bigK * (bury < 1 ? 0.8 : 1), R * (0.42 + Math.random() * 0.12) * bury, R * (0.78 + Math.random() * 0.24) * bury * (bury < 1 ? 0.88 : 1), pal, o);
     }
     // 大爆発（炎）：上へ昇る火柱
     if (big && st.theme === 'fire') {
