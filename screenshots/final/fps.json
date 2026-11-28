@@ -1,0 +1,139 @@
+{
+  "seconds": 4,
+  "repeat": 3,
+  "viewport": "1920x1080",
+  "vsync": false,
+  "commit": "897ea5d",
+  "gpus": {
+    "default:q=low": {
+      "renderer": "ANGLE (AMD, AMD Radeon(TM) 860M Graphics (0x00001114) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "rows": [
+        {
+          "id": "01_forest",
+          "fps": 523,
+          "samples": [
+            521.9,
+            523,
+            528
+          ],
+          "calls": 87,
+          "triangles": 18638,
+          "errors": 0
+        },
+        {
+          "id": "02_castle",
+          "fps": 345.3,
+          "samples": [
+            315.7,
+            345.3,
+            369.3
+          ],
+          "calls": 107,
+          "triangles": 12134,
+          "errors": 0
+        },
+        {
+          "id": "03_wilds",
+          "fps": 692.1,
+          "samples": [
+            692,
+            692.1,
+            693.4
+          ],
+          "calls": 102,
+          "triangles": 18652,
+          "errors": 0
+        },
+        {
+          "id": "04_dusk",
+          "fps": 477.7,
+          "samples": [
+            373.2,
+            477.7,
+            501
+          ],
+          "calls": 121,
+          "triangles": 26307,
+          "errors": 0
+        },
+        {
+          "id": "05_lava",
+          "fps": 749.7,
+          "samples": [
+            748.7,
+            749.7,
+            749.9
+          ],
+          "calls": 74,
+          "triangles": 35563,
+          "errors": 0
+        }
+      ]
+    },
+    "default:q=high": {
+      "renderer": "ANGLE (AMD, AMD Radeon(TM) 860M Graphics (0x00001114) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "rows": [
+        {
+          "id": "01_forest",
+          "fps": 117.7,
+          "samples": [
+            117.5,
+            117.7,
+            118.1
+          ],
+          "calls": 205,
+          "triangles": 323955,
+          "errors": 0
+        },
+        {
+          "id": "02_castle",
+          "fps": 125.2,
+          "samples": [
+            124,
+            125.2,
+            125.5
+          ],
+          "calls": 178,
+          "triangles": 76906,
+          "errors": 0
+        },
+        {
+          "id": "03_wilds",
+          "fps": 161.5,
+          "samples": [
+            160.8,
+            161.5,
+            161.8
+          ],
+          "calls": 212,
+          "triangles": 235737,
+          "errors": 0
+        },
+        {
+          "id": "04_dusk",
+          "fps": 129.2,
+          "samples": [
+            116.4,
+            129.2,
+            130.3
+          ],
+          "calls": 213,
+          "triangles": 228204,
+          "errors": 0
+        },
+        {
+          "id": "05_lava",
+          "fps": 173.2,
+          "samples": [
+            173.2,
+            173.2,
+            173.8
+          ],
+          "calls": 114,
+          "triangles": 138467,
+          "errors": 0
+        }
+      ]
+    }
+  }
+}
