@@ -2,7 +2,7 @@
 // 台本 steps は { at（当たる時刻）, tele（その何秒前から予兆）, do（やること）, ... } の並び。時刻は技の開始からの秒（怒り中は windupMul 倍）
 // ホストだけが当たり判定をし、見た目は vfx（参加者にも送る）・予兆（ミラー）・弾（ミラー）で揃える
 // 参加者のボスは姿勢だけ poseSeq で同じ台本から作る（b.t と pattern は届いた状態）
-import { angleDiff, yawTo, rand } from './util.js';
+import { angleDiff, yawTo, rand, grand } from './util.js';
 import { armExt, fireExt, activeExt, poseExt } from './bossmoves_ext.js';
 
 const DEF_TELE = { hit: 0.5, zones: 0.6, mover: 0.5, rot: 0.6, safe: 0, check: 0, facing: 0, all: 0, still: 0.8 };
@@ -601,7 +601,7 @@ export function createMoveRunner(ctx) {
             a.hit.add(who);
             return true;
           }, fracOf(s), b.pos.x - sx, b.pos.z - sz);
-          if (Math.random() < 0.7) game.fx.burst(b.pos.x, 0.5, b.pos.z, color(s), 3, { speed: 2, up: 2, life: 0.4 });
+          if (grand() < 0.7) game.fx.burst(b.pos.x, 0.5, b.pos.z, color(s), 3, { speed: 2, up: 2, life: 0.4 });
           const px = b.pos.x;
           const pz = b.pos.z;
           game.world.collide(b.pos, b.radius);

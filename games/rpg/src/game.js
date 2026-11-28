@@ -30,7 +30,12 @@ import { openTitleMenu, openStageSelect, closeMenu } from './ui/menu.js';
 import { getChat, mountGame } from './ui/chat.js';
 import { openJobPicker } from './ui/jobpick.js';
 import { createNameplates } from './ui/nameplates.js';
-import { createLights, loadArea, updateAreaLogic, checkSeals, bossDown, makeRoom } from './area.js';
+import { loadArea, updateAreaLogic, checkSeals, bossDown, makeRoom } from './area.js';
+// 見た目改善の担当ごとの入口（docs/visual-plan.md）：ライト・描画（W1）、エリアの空気の演出（W4）、画質の設定
+import { createLights } from './lighting/lights.js';
+import { renderOptions, installPipeline } from './lighting/pipeline.js';
+import { createAmbientFx } from './effects/ambient.js';
+import { initQuality } from './quality.js';
 import { AREAS, AREA_ORDER, COURSES, courseOf } from './data/areas.js';
 import { JOBS, JOB_ORDER, REVIVE, DEFAULT_JOB } from './data/jobs.js';
 import { updateJobZones, inAegis, scaleSupport } from './jobs.js';
@@ -38,7 +43,7 @@ import { hurtPlayer } from './combat.js';
 import { createEraser } from './erase.js';
 import { createRaid } from './raid.js';
 import { createTouch, isTouchDevice } from './ui/touch.js';
-import { fmtTime, clamp } from './util.js';
+import { fmtTime, clamp, grand } from './util.js';
 
 const TITLE = '3DRPG 〜魔窟の主〜';
 const CONTROLS = [
@@ -61,15 +66,7 @@ const TOUCH_CONTROLS = [
 ].join('\n');
 
 export function createGame() {
-  const { renderer, scene, camera, start } = createApp({ canvas: document.getElementById('game') });
-  const input = createInput(renderer.domElement);
-  // スマホ（横持ち）：タッチ操作の画面を重ねる。PC は ?touch で試せる
-  const touch = isTouchDevice() ? createTouch({
-    allowMouse: new URLSearchParams(location.search).has('touch'),
-    onPause: () => pause(),
-    onView: () => { if (!game.down) game.setView(game.cam.fps ? 'tps' : 'fps', true); },
-  }) : null;
-  const audio = createAudio();
+  // セーブは先に読む（画質の設定をレンダラーを作る前に決めるため。読むだけで画面には何も出さない）
   const store = createSave('rpg');
   const saveData = store.load({ records: { clears: 0, bestTime: 0 }, progress: null });
   if (!saveData.records) saveData.records = { clears: 0, bestTime: 0 }; // ステージ1 の記録
@@ -80,6 +77,17 @@ export function createGame() {
   // 設定（視点・名前・職業）は進行とは別に保存する（クリアしても消えない）
   if (!saveData.settings || !['fps', 'tps'].includes(saveData.settings.view)) saveData.settings = { ...(saveData.settings || {}), view: VIEW.defaultMode };
   const saveSettings = () => store.save(saveData);
+  initQuality(saveData.settings.opts?.quality); // 画質（src/quality.js。URL の ?q= が優先）
+
+  const { renderer, scene, camera, start } = createApp({ canvas: document.getElementById('game'), ...renderOptions() });
+  const input = createInput(renderer.domElement);
+  // スマホ（横持ち）：タッチ操作の画面を重ねる。PC は ?touch で試せる
+  const touch = isTouchDevice() ? createTouch({
+    allowMouse: new URLSearchParams(location.search).has('touch'),
+    onPause: () => pause(),
+    onView: () => { if (!game.down) game.setView(game.cam.fps ? 'tps' : 'fps', true); },
+  }) : null;
+  const audio = createAudio();
 
   const game = {
     scene, camera, renderer, input, audio, touch,
@@ -105,7 +113,8 @@ export function createGame() {
   game.cam = createCameraRig(camera);
   scene.add(camera); // ビューモデルをカメラの子として描くため
   game.vm = createViewModel(renderer, camera);
-  game.lights = createLights(scene);
+  game.lights = createLights(scene, game); // ライト（lighting/lights.js）
+  game.pipeline = installPipeline(game); // 描画の設定・ポストプロセス（lighting/pipeline.js）
   game.enemies = createEnemies(game);
   game.projectiles = createProjectiles(game);
   game.eraser = createEraser(game); // 敵の攻撃を消す技の範囲（src/erase.js）
@@ -117,6 +126,7 @@ export function createGame() {
   game.bossVfx = createBossVfx(game); // ボスの固有技・必殺技の見た目
   game.hudView = createHudView(game);
   game.plates = createNameplates(game); // 頭上の名前と HP バー（味方・ボス）
+  game.ambient = createAmbientFx(game); // エリアの空気の演出（effects/ambient.js）
   game.modal = createModalHost(game);
   game.dialog = createDialog(game, game.modal);
   game.ui = { dialog: game.dialog };
@@ -185,7 +195,7 @@ export function createGame() {
     if (me.shift.t > 0) return;
     me.shift.t = JOBS.shifter.shiftEvery;
     const pool = JOB_ORDER.filter((j) => j !== 'shifter' && j !== me.jobId);
-    changeMyJob(pool[Math.floor(Math.random() * pool.length)], { shift: true });
+    changeMyJob(pool[Math.floor(grand() * pool.length)], { shift: true });
   }
   /** 職業を選べるステージか（ステージ1 は剣士固定） */
   const canChangeJob = () => courseOf(game.state.progress.area) !== COURSES[0];
@@ -1051,6 +1061,7 @@ export function createGame() {
       });
       guard('画面の表示', () => ui.update(dt));
       guard('名前の表示', () => game.plates.update());
+      if (active || game.raid) guard('エリアの空気', () => game.ambient.update(dt, time)); // effects/ambient.js
     }
   }
 

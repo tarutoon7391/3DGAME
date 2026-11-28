@@ -6,7 +6,12 @@
 // 数値は src/data/skillfx.js
 import * as THREE from 'three';
 import { DUR, HIT, BUFF_COLOR, BUFF_IGNORE } from './data/skillfx.js';
-import { slashTexture, streakTexture, starTexture, crackTexture, sigilTexture } from './fxtex.js';
+import { slashTexture, streakTexture, starTexture, sigilTexture } from './fxtex.js';
+import { skillParticles } from './effects/skill_particles.js';
+import { skillDecals } from './effects/skill_decals.js';
+import { createExplosionFx } from './effects/skill_explosion.js';
+import { createHitFx } from './effects/skill_hit.js';
+import { createCastFx } from './effects/skill_cast.js';
 import { WEAPONS } from './weaponmodel.js';
 import { wallTexture, fillTexture } from './auratex.js';
 import { geo, sectorGeo, discGeo, columnGeo, beamGeo, ribbonGeo, ringGeo, glow, arrowGeo, hotOf, ease } from './fxkit.js';
@@ -25,7 +30,9 @@ export function createSkillFx(game) {
   const root = new THREE.Group();
   game.scene.add(root);
   const fxs = []; // { t, dur, tick(k, dt), obj, mats }
-  const hits = [];
+  // 粒（炎・煙・火の粉・光）と地面の跡は GPU でまとめて描く（src/effects/skill_particles.js・skill_decals.js）。模様は起動時に1回だけ作る
+  const particles = skillParticles(game.scene);
+  const decals = skillDecals(game.scene);
 
   /** エフェクトを1つ足す。tick(k, dt) は 0→1 で呼ばれる。obj は消すときに外す */
   function add(obj, dur, tick, mats) {
@@ -66,23 +73,22 @@ export function createSkillFx(game) {
     }, [mBlade, mGlow]);
   }
 
-  /** 着地・叩きつけ：衝撃の輪（敵の衝撃と同じ部品）と、地面のひび割れ。delay 秒後に出すこともできる */
-  function slam(x, z, r, color, delay = 0) {
+  /**
+   * 着地・叩きつけ：衝撃の輪（敵の衝撃と同じ部品）と、地面のひび割れ（割れ目から光が漏れて冷める）・照り返し・土ぼこり。
+   * delay 秒後に出すこともできる。mark：地面の跡（'crack' ひび割れ／'scorch' 焦げ跡／'frost' 霜／'none' 跡なし）
+   */
+  function slam(x, z, r, color, delay = 0, mark = 'crack') {
     if (delay > 0) {
       add(new THREE.Group(), delay, (k) => {
-        if (k >= 1) slam(x, z, r, color);
+        if (k >= 1) slam(x, z, r, color, 0, mark);
       }, []);
       return;
     }
     game.enemyFx?.impact(x, z, r, color, 'default');
-    const m = glow(color, 0.9, crackTexture());
-    const d = mesh(discGeo(), m);
-    d.position.set(x, 0.04, z);
-    d.scale.set(r * 0.9, 1, r * 0.9);
-    d.rotation.y = Math.random() * Math.PI;
-    add(d, DUR.crack, (k) => {
-      m.opacity = k < 0.15 ? 1 : 0.9 * (1 - (k - 0.15) / 0.85);
-    }, [m]);
+    if (mark === 'none') return;
+    X.groundMark(mark, x, z, r * 0.9, color, DUR.crack);
+    X.groundLight(x, z, r * 1.3, color, 0.14, 0.7);
+    if (mark === 'crack') X.dust(x, z, r, Math.round(Math.min(12, 5 + r)));
   }
 
   /** 光の柱（足元から立ち上がる）。follow があればその人についていく */
@@ -340,7 +346,11 @@ export function createSkillFx(game) {
     cloneFrame.style.opacity = o.toFixed(2);
   }
 
-  const B = createSkillFxB({ game, root, add, mesh, column, sigil, streak, slash, slam });
+  const X = createExplosionFx({ game, column }); // 爆発・地面の跡・土ぼこり（src/effects/skill_explosion.js）
+  const hitFx = createHitFx(game, HIT); // 当たったときの光（src/effects/skill_hit.js）
+  const castKit = createCastFx({ game, add, mesh }); // 詠唱の光と足元の魔法陣（src/effects/skill_cast.js）
+  const explosion = (x, z, r, color, big = false) => X.explosion(x, z, r, color, big, slam);
+  const B = createSkillFxB({ game, root, add, mesh, column, sigil, streak, slash, slam, explosion });
   const Cx = createSkillFxC({ game, root, add, mesh, column, slash, streak });
   const D = createSkillFxD({ game, root, add, mesh });
   const E = createSkillFxE({ game, root, add, mesh, slash, streak, column });
@@ -499,32 +509,13 @@ export function createSkillFx(game) {
       slash(bx, bz, yaw, 4.5, 1.6, color, { y, roll: 0.9, dur: 0.45, sweep: 1.2 });
       slash(bx, bz, yaw, 4.5, 1.6, color, { y, roll: -0.9, dur: 0.45, sweep: -1.2 });
     },
-    /** 当たったときの光。from（撃った人）があれば、相手の体の手前（その人の側）に出す */
+    /** 当たったときの光。from（撃った人）があれば、相手の体の手前（その人の側）に出す（src/effects/skill_hit.js） */
     hit(target, color, crit, from = null) {
-      if (hits.length >= HIT.max) {
-        const old = hits.shift();
-        old.t = old.dur;
-      }
-      const m = new THREE.SpriteMaterial({ map: starTexture(), color: crit ? HIT.critColor : hotOf(color, 0.4), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, rotation: Math.random() * Math.PI });
-      const s = new THREE.Sprite(m);
-      const y = (target.hpY ?? 2) * 0.55;
-      let ox = 0;
-      let oz = 0;
-      if (from?.pos) {
-        const dx = from.pos.x - target.pos.x;
-        const dz = from.pos.z - target.pos.z;
-        const len = Math.hypot(dx, dz) || 1;
-        const r = (target.radius || 0.8) * 0.9;
-        ox = (dx / len) * r;
-        oz = (dz / len) * r;
-      }
-      s.position.set(target.pos.x + ox + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.5) * 0.6, target.pos.z + oz + (Math.random() - 0.5) * 0.5);
-      const size = crit ? HIT.critSize : HIT.size;
-      const f = add(s, DUR.hit, (k) => {
-        s.scale.setScalar(size * (k < 0.3 ? 0.4 + 2 * k : 1 - (k - 0.3) * 0.6));
-        m.opacity = k < 0.3 ? 1 : 1 - (k - 0.3) / 0.7;
-      }, [m]);
-      hits.push(f);
+      hitFx(target, color, crit, from);
+    },
+    /** 詠唱の光と足元の魔法陣（レシピの castfx から。src/effects/skill_cast.js）。o：{ color, r, dur, sigil, yaw } */
+    castFx(p, o) {
+      castKit.castFx(p, o);
     },
     /** メテオ・矢の雨・落雷（auras.js の zoneAdded から回ってくる） */
     zoneAdded(z) {
@@ -540,6 +531,8 @@ export function createSkillFx(game) {
     },
 
     update(dt) {
+      particles.update(dt);
+      decals.update(dt);
       for (let i = fxs.length - 1; i >= 0; i--) {
         const f = fxs[i];
         f.t += dt;
@@ -549,8 +542,6 @@ export function createSkillFx(game) {
           root.remove(f.obj);
           f.mats.forEach((m) => m.dispose());
           fxs.splice(i, 1);
-          const hi = hits.indexOf(f);
-          if (hi >= 0) hits.splice(hi, 1);
         }
       }
       for (const z of zoneSet) z.tick(dt);
@@ -568,7 +559,8 @@ export function createSkillFx(game) {
         f.mats.forEach((m) => m.dispose());
       }
       fxs.length = 0;
-      hits.length = 0;
+      particles.clear();
+      decals.clear();
       F.dragonForm.clear(); // 竜化を解く
     },
   };

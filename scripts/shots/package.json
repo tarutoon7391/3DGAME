@@ -1,0 +1,9 @@
+{
+  "name": "3dgame-shots",
+  "private": true,
+  "description": "見た目改善用のスクショ撮影・fps計測（開発専用。ゲーム本体の依存には入れない）",
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

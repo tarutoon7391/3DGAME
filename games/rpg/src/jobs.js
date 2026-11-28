@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { JOBS, JOB_ORDER, GAUGE } from './data/jobs.js';
 import { radiusHit, strike, forEachTarget, meleeArc } from './combat.js';
-import { angleDiff, yawTo } from './util.js';
+import { angleDiff, yawTo, grand } from './util.js';
 import { CLOSE } from './data/player.js';
 import { useCopiedMove, copyMoves, nearestBoss } from './jobs_copy.js';
 
@@ -282,8 +282,8 @@ const SKILLS = {
     startAction(p, 'cast', 0.3);
     game.sound.se('wave');
     for (let i = 0; i < 18; i++) {
-      const a = d.yaw + (Math.random() - 0.5) * q.arc;
-      const r = Math.random() * q.range;
+      const a = d.yaw + (grand() - 0.5) * q.arc;
+      const r = grand() * q.range;
       game.fx.burst(p.pos.x + Math.sin(a) * r, 1, p.pos.z + Math.cos(a) * r, 0xffcc80, 2, { speed: 3, up: 1, life: 0.35, grav: 0 });
     }
     if (local) meleeArc(game, p, d.yaw, q.mult, q.range, q.arc, { knock: 2.5, gauge: GAUGE.gainSkill });
@@ -301,10 +301,10 @@ const SKILLS = {
       tick -= dt;
       if (p.actT < e.dur && tick <= 0) {
         tick = e.every;
-        const a = p.yaw + (Math.random() - 0.5) * 0.8;
+        const a = p.yaw + (grand() - 0.5) * 0.8;
         game.fx.burst(p.pos.x + Math.sin(a) * 1.6, 1.2, p.pos.z + Math.cos(a) * 1.6, 0xffcc80, 3, { speed: 3, up: 1, life: 0.2, grav: 0 });
         game.skillFx?.fistShot(p, a, e.range + 1, 0xffcc80); // 拳の残像
-        game.skillFx?.fistShot(p, p.yaw + (Math.random() - 0.5) * 0.6, e.range + 1, 0xffcc80);
+        game.skillFx?.fistShot(p, p.yaw + (grand() - 0.5) * 0.6, e.range + 1, 0xffcc80);
         if (local) meleeArc(game, p, p.yaw, e.mult, e.range, 2, { gauge: 0 });
       } else if (p.actT >= e.dur && !finished) {
         finished = true;
@@ -613,8 +613,8 @@ const SKILLS = {
     startAction(p, 'cast', 0.3);
     game.sound.se('wave');
     for (let i = 0; i < 16; i++) {
-      const a = d.yaw + (Math.random() - 0.5) * e.arc;
-      const r = Math.random() * e.range;
+      const a = d.yaw + (grand() - 0.5) * e.arc;
+      const r = grand() * e.range;
       game.fx.burst(p.pos.x + Math.sin(a) * r, 1.2, p.pos.z + Math.cos(a) * r, 0xf48fb1, 2, { speed: 2, up: 1, life: 0.35, grav: 0 });
     }
     if (local) meleeArc(game, p, d.yaw, e.mult, e.range, e.arc, { gauge: GAUGE.gainSkill, brkMul: e.brkMul, knock: 1.5 });
@@ -744,11 +744,11 @@ function fireworks(game, x, z, r) {
   for (let i = 0; i < 9; i++) {
     setTimeout(() => {
       const c = HANABI_COLORS[i % HANABI_COLORS.length];
-      const a = Math.random() * Math.PI * 2;
-      const rr = i === 0 ? 0 : 1 + Math.random() * r;
+      const a = grand() * Math.PI * 2;
+      const rr = i === 0 ? 0 : 1 + grand() * r;
       const fx = x + Math.sin(a) * rr;
       const fz = z + Math.cos(a) * rr;
-      const fy = 5 + Math.random() * 4;
+      const fy = 5 + grand() * 4;
       // 打ち上がる筋と、丸く開く花
       game.fx.burst(fx, 1, fz, c, 6, { speed: 1, up: 14, life: 0.35, size: 0.12, grav: 0 });
       setTimeout(() => {
@@ -1025,8 +1025,8 @@ const GENERIC = {
     game.sound.se(sk.sound || 'swing');
     game.skillFx?.coneFx(p, d.yaw, sk); // 扇の斬撃（居合は縦斬り）
     for (let i = 0; i < 16; i++) {
-      const a = d.yaw + (Math.random() - 0.5) * sk.arc;
-      const r = Math.random() * sk.range;
+      const a = d.yaw + (grand() - 0.5) * sk.arc;
+      const r = grand() * sk.range;
       game.fx.burst(p.pos.x + Math.sin(a) * r, 1.1, p.pos.z + Math.cos(a) * r, sk.color, 2, { speed: 2.5, up: 1, life: 0.35, grav: 0 });
     }
     // 盗む：誰かに当たったら、自分の画面に上矢印（盗んだ印）
@@ -1058,7 +1058,7 @@ const GENERIC = {
     if (sk.aim && d.bx !== undefined) yaw = Math.atan2(d.bx - d.x, d.bz - d.z);
     const fire = (i) => {
       const base = sk.follow ? p.yaw : yaw; // follow：撃つたびに今向いている方向へ（ガトリング）
-      const a = base + (i - (n - 1) / 2) * (sk.spread || 0) + (sk.jitter ? (Math.random() - 0.5) * sk.jitter : 0);
+      const a = base + (i - (n - 1) / 2) * (sk.spread || 0) + (sk.jitter ? (grand() - 0.5) * sk.jitter : 0);
       game.skillFx?.muzzle?.(p); // 拳銃：銃口が光る
       const o = { pop: sk.pop, speed: sk.speed || 22, mult: sk.mult, color: sk.colors ? sk.colors[i % sk.colors.length] : sk.color, size: sk.size || 0.3, range: sk.range || 24, pierce: sk.pierce, explode: sk.explode, dot: sk.dot, split: sk.split, boomerang: sk.boomerang, local, gauge: sk.gaugeSelf ?? GAUGE.gainSkill, zap: !!sk.chain };
       if (sk.debuff) o.onHit = (t) => { if (t && game.bosses.includes(t)) game.bossCommand({ type: 'debuff', ...sk.debuff, sub: t.sub }); };
@@ -1367,7 +1367,7 @@ const GENERIC = {
       const list = copyMoves(p.buffs.copyboss.key);
       if (list.length) {
         d.ck = p.buffs.copyboss.key;
-        d.cm = list[Math.floor(Math.random() * list.length)];
+        d.cm = list[Math.floor(grand() * list.length)];
       }
     }
     if (d.cm !== undefined) {
@@ -1380,7 +1380,7 @@ const GENERIC = {
     }
     if (d.mimic === undefined) {
       const pool = JOB_ORDER.filter((j) => j !== p.jobId && JOBS[j].q.kind !== 'mimic');
-      d.mimic = pool[Math.floor(Math.random() * pool.length)];
+      d.mimic = pool[Math.floor(grand() * pool.length)];
     }
     const src = JOBS[d.mimic];
     if (!src) return;
@@ -1510,7 +1510,7 @@ const GENERIC = {
       if (b) {
         d.ck = b.key;
         const list = copyMoves(b.key);
-        d.cm = list[Math.floor(Math.random() * list.length)];
+        d.cm = list[Math.floor(grand() * list.length)];
       }
     }
     if (!d.ck) {
@@ -1609,7 +1609,7 @@ const GENERIC = {
   },
   random(game, p, d, local, sk) {
     // 道化師：候補のうち1つ（何が出たかは d.pick で他の人にも同じものを見せる）
-    if (d.pick === undefined) d.pick = Math.floor(Math.random() * sk.pool.length);
+    if (d.pick === undefined) d.pick = Math.floor(grand() * sk.pool.length);
     // ギャンブラーのダブルアップ：次の効果を2回（ハズレも）
     if (local && d.double === undefined && p.buffs.doubleup && (sk.id === 'dice' || sk.id === 'cardtrick')) {
       d.double = true;
@@ -1768,7 +1768,7 @@ function shoot(game, p, d, local) {
   if (b.debuff) o.onHit = (t) => { if (t && game.bosses.includes(t)) game.bossCommand({ type: 'debuff', ...b.debuff, sub: t.sub }); };
   game.skillFx?.muzzle?.(p); // 拳銃：銃口が光る
   for (let i = 0; i < n; i++) {
-    const jit = b.jitter ? (Math.random() - 0.5) * b.jitter : 0; // マシンガン：少しばらける
+    const jit = b.jitter ? (grand() - 0.5) * b.jitter : 0; // マシンガン：少しばらける
     game.projectiles.playerShot(p, d.x, d.z, d.yaw + (i - (n - 1) / 2) * (b.spread || 0) + jit, o);
   }
   game.sound.se('shoot');
@@ -1976,9 +1976,9 @@ export function updateJobZones(game, dt) {
       }
     } else if (z.kind === 'arrowrain') {
       z.tick -= dt;
-      if (Math.random() < 0.8) {
-        const a = Math.random() * Math.PI * 2;
-        const r = Math.random() * z.r;
+      if (grand() < 0.8) {
+        const a = grand() * Math.PI * 2;
+        const r = grand() * z.r;
         game.fx.burst(z.x + Math.sin(a) * r, 0.2, z.z + Math.cos(a) * r, 0xc5e1a5, 2, { speed: 1, up: 1, life: 0.25 });
       }
       if (z.tick <= 0) {
@@ -1989,9 +1989,9 @@ export function updateJobZones(game, dt) {
     } else if (z.kind === 'field') {
       // 継続ダメージ（と、heal があれば中の味方の回復）
       z.mat.opacity = 0.45 + 0.25 * Math.sin(z.age * 6);
-      if (Math.random() < 0.5) {
-        const a = Math.random() * Math.PI * 2;
-        const r = Math.random() * z.r;
+      if (grand() < 0.5) {
+        const a = grand() * Math.PI * 2;
+        const r = grand() * z.r;
         game.fx.burst(z.x + Math.sin(a) * r, 0.3, z.z + Math.cos(a) * r, z.color, 1, { speed: 1, up: 2, life: 0.4 });
       }
       z.tick -= dt;

@@ -2,6 +2,9 @@
 // 壁（InstancedMesh）・結界・番人と雑魚の配置・まわりの木や岩を組み立てる
 import * as THREE from 'three';
 import { seeded } from '../util.js';
+import { buildMazeWalls, dressMazeWalls, buildMazePaths, buildGatePosts, sealTexture } from './maze_dress.js';
+import { buildMazeOutskirts } from './outskirts.js';
+import { qualityGroup } from './kit.js';
 
 /**
  * 穴掘り法で迷路を作る。r=0 が北端。
@@ -102,23 +105,11 @@ export function buildMaze(ctx) {
       }
     }
   }
-  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  boxGeo.translate(0, 0.5, 0);
-  const wallMesh = new THREE.InstancedMesh(boxGeo, ctx.mat(def.wall), walls.length);
-  const capMesh = new THREE.InstancedMesh(boxGeo, ctx.mat(def.wallTop), walls.length);
-  const mtx = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const pos = new THREE.Vector3();
-  const scl = new THREE.Vector3();
-  walls.forEach((w, i) => {
-    const sx = w.maxX - w.minX;
-    const sz = w.maxZ - w.minZ;
-    wallMesh.setMatrixAt(i, mtx.compose(pos.set((w.minX + w.maxX) / 2, 0, (w.minZ + w.maxZ) / 2), q, scl.set(sx, H, sz)));
-    capMesh.setMatrixAt(i, mtx.compose(pos.set((w.minX + w.maxX) / 2, H, (w.minZ + w.maxZ) / 2), q, scl.set(sx + 0.3, 0.25, sz + 0.3)));
-  });
-  wallMesh.castShadow = wallMesh.receiveShadow = true;
-  capMesh.castShadow = true;
-  group.add(wallMesh, capMesh);
+  // 壁の見た目（でこぼこの生け垣／岩壁）と、壁ぎわ・上の飾り（world/maze_dress.js）。当たり判定は上の addWall のまま
+  const style = def.mazeStyle || 'hedge';
+  buildMazeWalls(ctx, walls, H, style);
+  dressMazeWalls(ctx, walls, H, style);
+  buildMazePaths(ctx, m, { x0, z0, cell }, style);
 
   // ---- 正解ルート・結界・番人 ----
   const path = solve(m, entryCol, rows - 1, exitCol, 0);
@@ -126,6 +117,7 @@ export function buildMaze(ctx) {
   const spawns = []; // [type, x, z, sealId]
   const seals = [];
   const sealCells = new Set();
+  let sealTex = null;
   def.seals.forEach((sd, id) => {
     const k = Math.max(2, Math.min(path.length - 2, Math.round(sd.at * (path.length - 1))));
     const a = path[k];
@@ -144,7 +136,12 @@ export function buildMaze(ctx) {
       : { minX: mx - half, maxX: mx + half, minZ: mz - 0.4, maxZ: mz + 0.4 };
     col.seal = true; // ミニマップでは壁でなく結界として描く
     ctx.colliders.push(col);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
+    // 板の模様（六角の格子と印）は全部の結界で1枚を使い回す
+    if (!sealTex) {
+      sealTex = sealTexture();
+      ctx.extraDispose.push(() => sealTex.dispose());
+    }
+    const mat = new THREE.MeshBasicMaterial({ color: 0xff3d4d, map: sealTex, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(cell - wallT, H + 0.4), mat);
     plane.position.set(mx, (H + 0.4) / 2, mz);
     plane.rotation.y = alongX ? Math.PI / 2 : 0;
@@ -201,15 +198,19 @@ export function buildMaze(ctx) {
   // ---- 入口の門柱（飾り。カメラの邪魔にならないよう横木は付けない） ----
   const ex = cx(entryCol);
   const ez = z0 + rows * cell;
-  ctx.box(ex - 2, 0, ez, 0.8, H + 1, 0.8, 0x6d4c41);
-  ctx.box(ex + 2, 0, ez, 0.8, H + 1, 0.8, 0x6d4c41);
+  buildGatePosts(ctx, ex, ez, H, style);
 
   decorate(ctx, x0, z0, cols * cell, rows * cell);
 }
 
-/** 迷路の外側の木や岩（当たり判定なし。範囲の外なので歩けない） */
+/**
+ * 迷路の外側の木や岩（当たり判定なし。範囲の外なので歩けない）。
+ * 画質 low は前からの軽い形（円すいの木・十二面体の岩）、high は world/outskirts.js の作り込んだ景色
+ */
 function decorate(ctx, x0, z0, w, d) {
   const { def } = ctx;
+  buildMazeOutskirts(ctx, x0, z0, w, d);
+  const lo = qualityGroup(ctx, 'low');
   const rnd = seeded(def.seed);
   const items = [];
   const n = def.trees || def.rocks || 0;
@@ -230,10 +231,10 @@ function decorate(ctx, x0, z0, w, d) {
     trunk.translate(0, 0.8, 0);
     const leaf = new THREE.ConeGeometry(1.3, 2.8, 7);
     leaf.translate(0, 2.9, 0);
-    ctx.instanced(trunk, ctx.mat(0x6d4c41), items);
-    ctx.instanced(leaf, ctx.mat(0x2e7d32), items);
+    lo.add(ctx.instanced(trunk, ctx.mat(0x6d4c41, null, 'trunk'), items));
+    lo.add(ctx.instanced(leaf, ctx.mat(0x2e7d32, null, 'leaf'), items));
   } else {
     items.forEach((it) => { it.y = 0.3; it.sy = 0.7 + rnd() * 1.5; it.s *= 1.6; });
-    ctx.instanced(new THREE.DodecahedronGeometry(1, 0), ctx.mat(0x8d6e63), items, { cast: true });
+    lo.add(ctx.instanced(new THREE.DodecahedronGeometry(1, 0), ctx.mat(0x8d6e63, null, 'rock'), items, { cast: true }));
   }
 }

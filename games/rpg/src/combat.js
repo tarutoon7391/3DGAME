@@ -2,7 +2,7 @@
 // 協力プレイ：自分の攻撃の当たり判定は自分のブラウザで行い、ホストのボス・雑魚には「何ダメージ当てた」を送る
 // 敵→他の人への攻撃は、その人のブラウザへ「当たった」を送り、向こうで無敵などを見て判定する
 import { courseOf, COURSES } from './data/areas.js';
-import { angleDiff, yawTo } from './util.js';
+import { angleDiff, yawTo, grand } from './util.js';
 import { PLAYER } from './data/player.js';
 import { GAUGE, SOLO_DAMAGE } from './data/jobs.js';
 import { ENEMY_DMG_MUL } from './data/enemies.js';
@@ -16,7 +16,7 @@ const ENEMY_HIT_BASE_HP = 110;
  */
 export function calcDamage(atk, mult, def) {
   const base = atk * mult * (DEF_K / (DEF_K + def));
-  return Math.max(1, Math.round(base * (0.9 + Math.random() * 0.2)));
+  return Math.max(1, Math.round(base * (0.9 + grand() * 0.2)));
 }
 const DEF_K = 30; // 防御の効き方（大きいほど防御が効きにくい）
 
@@ -36,9 +36,9 @@ export function strike(game, pl, target, mult, opts = {}) {
   const J = pl.job;
   let critRate = PLAYER.critRate + (J.critBonus || 0);
   for (const b of Object.values(pl.buffs)) if (b.critAdd) critRate += b.critAdd;
-  const crit = forceCrit || Math.random() < critRate;
+  const crit = forceCrit || grand() < critRate;
   // 道化師：たまにダメージ2倍
-  if (J.luckyChance && Math.random() < J.luckyChance) mult *= 2;
+  if (J.luckyChance && grand() < J.luckyChance) mult *= 2;
   // 暗殺者：相手の背中側から当てると強い
   if (J.backstab && target.yaw !== undefined) {
     const toMe = Math.atan2(pl.pos.x - target.pos.x, pl.pos.z - target.pos.z);
@@ -172,7 +172,7 @@ export function hurtPlayer(game, pl, frac, fromX, fromZ) {
   }
   if (pl.invuln > 0) return false;
   // 酔拳家・幽霊：一定の確率で攻撃をすり抜ける
-  if (pl.job.evade && Math.random() < pl.job.evade) {
+  if (pl.job.evade && grand() < pl.job.evade) {
     pl.invuln = Math.max(pl.invuln, 0.35);
     game.fx.text(pl.pos.x, 2.3, pl.pos.z, 'ひらり', '#b3e5fc');
     return false;

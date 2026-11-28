@@ -7,6 +7,7 @@
 //   explode 爆発 / bolt 稲妻 / column 光の柱 / pillar 相手に光の柱 / slam 地面の衝撃 / flash 光 / streak 光の筋 / orbit まわりを回るマーク
 //   dome 膜 / burst 火花 / shake 揺れ / confetti 紙吹雪 / fire 吐き出す炎 / bind 鎖で縛る / net 網 / skulls ドクロ / drain 吸い取る風
 //   lob 投げる / clock 時計 / suck 吸い込む渦 / shieldwall 盾の壁 / rewind 時計の縁 / whiteout 画面が光る
+//   castfx 詠唱（杖の先の閃光と足元の魔法陣。r 半径・dur 長さ・sigil:false で魔法陣なし）
 const V = Math.PI / 2;
 const vm = (kind, dur, extra) => ['vm', { kind, dur, extra }];
 const vert = (o = {}) => ['slash', { roll: V, sweep: 1.1, arc: 1.4, y: 1.4, ...o }]; // 縦斬り
@@ -19,7 +20,7 @@ const xTick = (color, r) => (n) => [diag(n % 2 === 1, { color, r, dur: 0.22 }), 
 const smashTick = (color, r, big = false) => () => [vm('bigchop', 0.32), ['slam', { color, r, at: 0.1 }], ['explode', { color, r: r * 0.7, big, at: 0.1 }], shake(big ? 0.7 : 0.45)];
 
 import { SKILL_VIS_C, C_FRAMES } from './skillvis_c.js';
-import { SKILLVIS_E, SKILLVIS_C_E, C_FRAMES_E, GUN_JOBS_E } from './jobs_e.js';
+import { SKILLVIS_E, SKILLVIS_C_E, C_FRAMES_E, GUN_JOBS_E } from './skillvis_e.js';
 
 export const SKILL_VIS = {
   // ---- 剣士 ----
@@ -27,6 +28,13 @@ export const SKILL_VIS = {
   hayabusa: { cast: [vm('tsubame', 0.5, { w: 0.04, n: 2, every: 0.13, gap: 0.07 }), ['streak', { where: 'front', dist: 2, color: 0x80d8ff, at: 0.3 }]] },
   // 奥義・乱れ桜：画面が淡い桜色に光り、刀を超高速で振り続ける
   sakura: { cast: [vm('xstorm', 1.2, { every: 0.11 }), ['whiteout', { css: '#f8bbd0', max: 0.35, dur: 0.4 }], ['orbit', { glyph: '❀', color: 0xf8bbd0, n: 12, r: 1.6, h: 2, dur: 1.3, spin: 5, size: 0.45 }]] },
+  // ---- 魔法使い ----
+  // 火球：杖の先が炎で光り、足元に火の魔法陣が一瞬広がる
+  fireball: { cast: [['castfx', { color: 0xff7043, r: 1.5, dur: 0.8 }]] },
+  // 氷の槍：杖の先に冷気の光（魔法陣なし）
+  icelance: { cast: [['castfx', { color: 0x80deea, sigil: false }]] },
+  // メテオ：大きな火の魔法陣
+  meteor: { cast: [['castfx', { color: 0xff7043, r: 2.3, dur: 1.3 }]] },
   // ---- 暗黒騎士 ----
   darkblade: { cast: [vm('iai', 0.4, { glow: 0x5a1a8a }), ['orbit', { color: 0xb388ff, n: 14, r: 0.7, h: 2.2, dur: 0.45, spin: 6, size: 0.3 }], vert({ r: 5, color: 0x9c27b0, at: 0.14 }), vert({ r: 5.4, color: 0x6a1b9a, white: false, at: 0.18, dur: 0.4 }), ['flash', { where: 'front', dist: 3, color: 0xb388ff, size: 5, at: 0.16 }], ['shake', { amt: 0.4, at: 0.14 }]] },
   darkveil: { cast: [vm('raise', 0.7), ['orbit', { tex: 'smoke', color: 0x6a1b9a, n: 12, r: 1, h: 2.4, rise: 0.5, size: 1.2, opacity: 0.7 }], ['dome', { color: 0x4a148c, r: 1.6, dur: 0.8 }]] },
@@ -299,7 +307,7 @@ export const SKILL_VIS = {
 };
 
 Object.assign(SKILL_VIS, SKILL_VIS_C); // C キーの技（data/skillvis_c.js）
-// 職業 97〜114（data/jobs_e.js）の Q・E・R と C
+// 職業 97〜114（data/skillvis_e.js）の Q・E・R と C
 Object.assign(SKILL_VIS, SKILLVIS_E, Object.fromEntries(Object.entries(SKILLVIS_C_E).map(([k, cast]) => ['c_' + k, { cast }])));
 
 /** バフ中の画面の縁の色（"r,g,b"）。キーはバフの名前 */
@@ -317,7 +325,7 @@ export const LAST_VERTICAL = ['darkknight', 'cursed', 'desperado', 'oni', 'hamme
 /** 撃つと銃口が光る職業（銃口の位置は武器の形から自動で求める） */
 export const GUN_JOBS = ['gambler', 'sniper', 'twins', 'machinegunner', 'flamer', 'rocketeer', 'medic', 'fortress', 'splitter', ...GUN_JOBS_E];
 Object.assign(BUFF_FRAMES, C_FRAMES); // C キーの技のバフ
-// 職業 97〜114 のバフ（data/jobs_e.js）
+// 職業 97〜114 のバフ（data/skillvis_e.js）
 Object.assign(BUFF_FRAMES, C_FRAMES_E, {
   impregnable: '141,110,99', shell: '102,187,106', shellback: '67,160,71', fudo: '255,152,0', kongo: '255,167,38', chainoath: '120,144,156',
   panacea: '124,179,66', wingguard: '255,253,231', formation: '121,134,203', allout: '57,73,171', sharpen: '255,138,101', reforge: '255,87,34',

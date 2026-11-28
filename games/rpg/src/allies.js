@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { JOBS } from './data/jobs.js';
 import { makeEnemyModel, animateWalk } from './models.js';
 import { strike, radiusHit } from './combat.js';
-import { yawTo, lerpAngle } from './util.js';
+import { yawTo, lerpAngle, grand } from './util.js';
 
 export function createAllies(game) {
   const list = [];
@@ -163,7 +163,7 @@ export function createAllies(game) {
       r.mesh.position.set(r.x0 + (r.tx - r.x0) * k, r.y0 + (ty - r.y0) * k + Math.sin(k * Math.PI) * THROW.arc, r.z0 + (r.tz - r.z0) * k);
       r.mesh.rotation.x += dt * 9;
       r.mesh.rotation.z += dt * 6;
-      if (Math.random() < 0.5) game.fx.burst(r.mesh.position.x, r.mesh.position.y, r.mesh.position.z, 0xa1887f, 1, { speed: 0.5, up: 0, life: 0.3, grav: 0 });
+      if (grand() < 0.5) game.fx.burst(r.mesh.position.x, r.mesh.position.y, r.mesh.position.z, 0xa1887f, 1, { speed: 0.5, up: 0, life: 0.3, grav: 0 });
       if (k < 1) continue;
       // 命中：ホストだけダメージ、見た目は全員
       if (r.local && r.target.alive) strike(game, attacker(r.from), r.target, JOBS.summoner.r.mult, { melee: true, gauge: 0, color: 0xa1887f, knock: 1.2 });
@@ -212,7 +212,7 @@ export function createAllies(game) {
       const dz = tz - m.z;
       const d = Math.hypot(dx, dy, dz);
       const step = 13 * dt;
-      if (Math.random() < 0.6) game.fx.burst(m.x, m.y, m.z, 0x69f0ae, 1, { speed: 0.5, up: 0.5, life: 0.4, grav: 0 });
+      if (grand() < 0.6) game.fx.burst(m.x, m.y, m.z, 0x69f0ae, 1, { speed: 0.5, up: 0.5, life: 0.4, grav: 0 });
       if (d > step && o.t < 2.5 && o.target.alive) {
         m.x += (dx / d) * step;
         m.y += (dy / d) * step + Math.sin(o.t * 10) * 0.02;

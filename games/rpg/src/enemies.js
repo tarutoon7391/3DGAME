@@ -2,7 +2,7 @@
 import { ENEMIES, AI } from './data/enemies.js';
 import { HIT } from './data/player.js';
 import { makeEnemyModel, animateWalk } from './models.js';
-import { angleDiff, lerpAngle, yawTo, rand } from './util.js';
+import { angleDiff, lerpAngle, yawTo, rand, grand } from './util.js';
 import { hurtPlayer, nearestPlayer } from './combat.js';
 import { createBars } from './ui/bars.js';
 
@@ -216,7 +216,7 @@ export function createEnemies(game) {
         const bz = e.pos.z;
         e.pos.x += e.dirX * d.chargeSpeed * dt;
         e.pos.z += e.dirZ * d.chargeSpeed * dt;
-        if (Math.random() < 0.5) game.fx.burst(e.pos.x, 0.2, e.pos.z, 0xbcaaa4, 1, { speed: 1, up: 1, life: 0.4 });
+        if (grand() < 0.5) game.fx.burst(e.pos.x, 0.2, e.pos.z, 0xbcaaa4, 1, { speed: 1, up: 1, life: 0.4 });
         if (!e.hitDone) {
           for (const p of game.players) {
             if (Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z) < e.radius + p.radius + 0.2) {

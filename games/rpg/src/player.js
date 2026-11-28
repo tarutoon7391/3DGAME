@@ -9,7 +9,7 @@ import { makeHero, animateWalk } from './models.js';
 const SHIFT_TINT = 0xe1bee7;
 import { PLAYER, STAMINA, CLOSE } from './data/player.js';
 import { JOBS, DEFAULT_JOB, GAUGE, REVIVE } from './data/jobs.js';
-import { lerpAngle, lerpAngle as la } from './util.js';
+import { lerpAngle, lerpAngle as la, grand } from './util.js';
 import { meleeArc, strike, forEachTarget, radiusHit } from './combat.js';
 import { castQ, castE, castC, castR, basicShot, fireDeadeye } from './jobs.js';
 
@@ -473,7 +473,7 @@ export function createPlayer(game, index = 0, { job = DEFAULT_JOB, remote = fals
       if (p.dashing) {
         speedMul *= PLAYER.dashMul;
         p.useStamina(STAMINA.dashPerSec * dt);
-        if (Math.random() < 0.3) game.fx.burst(p.pos.x, 0.15, p.pos.z, 0xd7ccc8, 1, { speed: 1, up: 0.6, life: 0.3 });
+        if (grand() < 0.3) game.fx.burst(p.pos.x, 0.15, p.pos.z, 0xd7ccc8, 1, { speed: 1, up: 0.6, life: 0.3 });
       } else if (p.action !== 'dodge') {
         p.staminaWait = Math.max(0, p.staminaWait - dt);
         if (p.staminaWait <= 0) {
@@ -564,7 +564,8 @@ export function createPlayer(game, index = 0, { job = DEFAULT_JOB, remote = fals
     // 被弾後の無敵は点滅させる（回避・突進・跳ぶ技の無敵は点滅させない）。
     // ほかの人の分身は無敵の残り時間が届かない（invuln は 0.1 で固定）ので、時計で点滅させる
     const flick = p.remote ? Math.floor(performance.now() / 50) : Math.floor(p.invuln * 20);
-    const blink = p.invuln > 0 && p.action !== 'dodge' && p.action !== 'dash' && flick % 2 === 0;
+    // とても大きい無敵（撮影ツール scripts/shots の 1e9 など、デバッグ用）では点滅させない（撮る瞬間に体が消えないように）
+    const blink = p.invuln > 0 && p.invuln < 1e6 && p.action !== 'dodge' && p.action !== 'dash' && flick % 2 === 0;
     model.group.visible = !blink && !p.hideBody; // 一人称では自分の体を描かない
     if (guardMesh) {
       guardMesh.visible = !!p.buffs.guard && p.alive;

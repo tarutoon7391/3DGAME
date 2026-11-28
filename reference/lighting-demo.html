@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>リアル寄りライティングの街デモ</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; color: #eef1f5;
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; }
+  canvas { display: block; touch-action: none; }
+  #panel { position: fixed; left: 12px; top: 12px; width: 250px; max-width: calc(100vw - 24px);
+    box-sizing: border-box; padding: 12px 14px; border-radius: 10px;
+    background: rgba(12, 15, 22, .72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, .12); font-size: 13px; line-height: 1.5; }
+  #panel h1 { font-size: 14px; margin: 0 0 8px; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; }
+  #fps { font-weight: 400; font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .row label { display: flex; align-items: center; gap: 6px; cursor: pointer; flex: 1; }
+  .hint { font-size: 11px; opacity: .6; }
+  input[type=range] { width: 100%; margin: 2px 0 6px; accent-color: #ffb45e; }
+  input[type=checkbox] { accent-color: #ffb45e; width: 15px; height: 15px; margin: 0; }
+  #clock { font-variant-numeric: tabular-nums; font-weight: 600; }
+  button { font: inherit; color: inherit; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 6px; padding: 5px 8px; cursor: pointer; flex: 1; }
+  button:hover { background: rgba(255, 255, 255, .18); }
+  hr { border: 0; border-top: 1px solid rgba(255, 255, 255, .12); margin: 8px 0; }
+  #err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+  @media (max-width: 520px) { #panel { width: 210px; font-size: 12px; padding: 9px 11px; } .hint { display: none; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="panel">
+  <h1><span>ライティング デモ</span><span id="fps"></span></h1>
+  <div class="row"><span>時刻</span><span id="clock">17:12</span>
+    <label style="justify-content:flex-end"><input type="checkbox" id="flow"> 時間を流す</label></div>
+  <input type="range" id="time" min="4.5" max="21" step="0.02" value="17.2" aria-label="時刻">
+  <hr>
+  <div class="row"><label><input type="checkbox" id="shadow" checked> 影</label><span class="hint">シャドウマップ</span></div>
+  <div class="row"><label><input type="checkbox" id="env" checked> 空の映り込み</label><span class="hint">環境マップ</span></div>
+  <div class="row"><label><input type="checkbox" id="bloom" checked> 光のにじみ</label><span class="hint">ブルーム</span></div>
+  <div class="row"><label><input type="checkbox" id="tone" checked> トーンマッピング</label><span class="hint">ACES</span></div>
+  <div class="row"><label><input type="checkbox" id="fog" checked> 空気感</label><span class="hint">フォグ</span></div>
+  <div class="row" style="margin-top:8px"><button id="alloff">全部OFF</button><button id="allon">全部ON</button></div>
+  <div class="hint" style="margin-top:8px">ドラッグで回転 / ホイール・ピンチでズーム</div>
+</div>
+<div id="err"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const $ = (id) => document.getElementById(id);
+const coarse = matchMedia('(pointer: coarse)').matches;
+
+// ---------- seeded random ----------
+let seed = 20261127;
+function rnd() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+const rr = (a, b) => a + rnd() * (b - a);
+const ri = (a, b) => Math.floor(rr(a, b + 1));
+
+// ---------- renderer ----------
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (e) {
+  $('err').style.display = 'flex'; $('err').textContent = 'このブラウザではWebGLが使えないみたい。'; throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.55;
+document.body.appendChild(renderer.domElement);
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 1, 12000);
+camera.position.set(330, 26, 150);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 48, 0);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.492;
+controls.minDistance = 30; controls.maxDistance = 520;
+controls.autoRotate = true; controls.autoRotateSpeed = 0.18;
+
+// ---------- sky, sun, lights ----------
+const sky = new Sky();
+sky.scale.setScalar(5000);
+scene.add(sky);
+const skyU = sky.material.uniforms;
+skyU.turbidity.value = 2.5; skyU.mieCoefficient.value = 0.004; skyU.mieDirectionalG.value = 0.85;
+
+const sunDir = new THREE.Vector3();
+const sun = new THREE.DirectionalLight(0xffffff, 4);
+sun.castShadow = true;
+const SM = (coarse || renderer.capabilities.maxTextureSize < 8192) ? 2048 : 4096;
+sun.shadow.mapSize.set(SM, SM);
+Object.assign(sun.shadow.camera, { left: -270, right: 270, top: 270, bottom: -270, near: 10, far: 1100 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+scene.add(sun, sun.target);
+
+const hemi = new THREE.HemisphereLight(0x9cc0ff, 0x4a3f33, 0.5);
+scene.add(hemi);
+scene.fog = new THREE.FogExp2(0xc9d8e6, 0.0009);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+let envRT = null;
+
+// ---------- textures ----------
+function canvasTex(c, srgb) {
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function mk(size) { const c = document.createElement('canvas'); c.width = c.height = size; return [c, c.getContext('2d')]; }
+
+// One facade tile = 8 windows x 8 floors. Three maps: colour, roughness(G)+metalness(B), emissive.
+function facade({ wall, glass, inset, lit, wallRough = 0.85, glassRough = 0.07, sill = false }) {
+  const S = 512, N = 8, cell = S / N;
+  const [c1, g1] = mk(S), [c2, g2] = mk(S), [c3, g3] = mk(S);
+  g1.fillStyle = wall; g1.fillRect(0, 0, S, S);
+  for (let i = 0; i < 5000; i++) { g1.fillStyle = `rgba(${rnd() < .5 ? 0 : 255},${rnd() < .5 ? 0 : 255},${rnd() < .5 ? 0 : 255},.035)`; g1.fillRect(rnd() * S, rnd() * S, 3, 3); }
+  g2.fillStyle = `rgb(0,${Math.round(wallRough * 255)},0)`; g2.fillRect(0, 0, S, S);
+  g3.fillStyle = '#000'; g3.fillRect(0, 0, S, S);
+  const warm = ['#ffc070', '#ffd898', '#ffb057', '#cfe0ff'];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const px = x * cell + inset[0], py = y * cell + inset[1], w = cell - inset[0] * 2, h = cell - inset[1] - inset[2];
+    g1.fillStyle = glass; g1.fillRect(px, py, w, h);
+    g1.fillStyle = `rgba(0,0,0,${rr(0, .18)})`; g1.fillRect(px, py, w, h);
+    if (sill) { g1.fillStyle = 'rgba(0,0,0,.28)'; g1.fillRect(px - 2, py + h, w + 4, 3); }
+    g2.fillStyle = `rgb(0,${Math.round((glassRough + rr(0, .05)) * 255)},255)`; g2.fillRect(px, py, w, h);
+    if (rnd() < lit) { g3.fillStyle = warm[ri(0, 3)]; g3.globalAlpha = rr(.45, 1); g3.fillRect(px, py, w, h); g3.globalAlpha = 1; }
+  }
+  const rm = canvasTex(c2, false);
+  return new THREE.MeshStandardMaterial({
+    map: canvasTex(c1, true), roughnessMap: rm, metalnessMap: rm, roughness: 1, metalness: 1,
+    emissiveMap: canvasTex(c3, true), emissive: 0xffffff, emissiveIntensity: 0
+  });
+}
+const facades = [
+  facade({ wall: '#cfc6b6', glass: '#93a7b8', inset: [14, 12, 20], lit: .34, sill: true }),            // beige concrete
+  facade({ wall: '#8d4a3a', glass: '#9fb0bd', inset: [16, 10, 22], lit: .40, sill: true, wallRough: .92 }), // brick
+  facade({ wall: '#e9e8e4', glass: '#8ea4b6', inset: [8, 14, 18], lit: .30 }),                            // white office
+  facade({ wall: '#59616b', glass: '#a3b6c6', inset: [10, 8, 16], lit: .36, wallRough: .6 }),             // grey
+];
+const towers = [
+  facade({ wall: '#20262d', glass: '#a9c0d4', inset: [3, 3, 3], lit: .22, wallRough: .35, glassRough: .03 }), // blue glass
+  facade({ wall: '#2a2622', glass: '#d2bd9c', inset: [3, 3, 9], lit: .20, wallRough: .4, glassRough: .04 }),  // bronze glass
+  facade({ wall: '#16191d', glass: '#8fa7a4', inset: [5, 2, 2], lit: .26, wallRough: .3, glassRough: .05 }),  // green glass
+];
+const allFacades = [...facades, ...towers];
+const roofMat = new THREE.MeshStandardMaterial({ color: 0x5b5d60, roughness: 0.95 });
+const metalMat = new THREE.MeshStandardMaterial({ color: 0xb9bec4, roughness: 0.35, metalness: 1 });
+
+// ---------- ground ----------
+const CELL = 52, ROAD = 6, GRID = 3; // blocks from -3..3
+{
+  const S = 1024, k = S / CELL, [c, g] = mk(S);
+  g.fillStyle = '#2c2e31'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 26000; i++) { const v = ri(20, 75); g.fillStyle = `rgba(${v},${v},${v},.35)`; g.fillRect(rnd() * S, rnd() * S, 2, 2); }
+  // lane markings (road centre lines sit on the tile edge)
+  g.fillStyle = '#d9d2bd';
+  for (let p = ROAD * k + 30; p < S - ROAD * k - 30; p += 78) {
+    g.fillRect(0, p, 3, 40); g.fillRect(S - 3, p, 3, 40); g.fillRect(p, 0, 40, 3); g.fillRect(p, S - 3, 40, 3);
+  }
+  // zebra crossings
+  g.fillStyle = '#cfcfc8';
+  for (let i = 0; i < 6; i++) {
+    const o = ROAD * k + 16 + i * 22;
+    for (const e of [ROAD * k - 30, S - ROAD * k + 12]) { g.fillRect(o, e, 12, 18); g.fillRect(S - o - 12, e, 12, 18); g.fillRect(e, o, 18, 12); g.fillRect(e, S - o - 12, 18, 12); }
+  }
+  // kerb + pavement
+  const a = ROAD * k, b = S - ROAD * k;
+  g.fillStyle = '#b9b7b0'; g.fillRect(a - 4, a - 4, b - a + 8, b - a + 8);
+  g.fillStyle = '#8f8d87'; g.fillRect(a, a, b - a, b - a);
+  for (let i = 0; i < 9000; i++) { const v = ri(110, 170); g.fillStyle = `rgba(${v},${v},${v - 6},.3)`; g.fillRect(a + rnd() * (b - a), a + rnd() * (b - a), 2, 2); }
+  g.strokeStyle = 'rgba(0,0,0,.16)'; g.lineWidth = 1;
+  for (let p = a; p <= b; p += 2 * k) { g.beginPath(); g.moveTo(p, a); g.lineTo(p, b); g.moveTo(a, p); g.lineTo(b, p); g.stroke(); }
+  const t = canvasTex(c, true); t.repeat.set(GRID * 2 + 1, GRID * 2 + 1);
+  const size = CELL * (GRID * 2 + 1);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshStandardMaterial({ map: t, roughness: 0.88 }));
+  m.rotation.x = -Math.PI / 2; m.receiveShadow = true; scene.add(m);
+  const quay = new THREE.Mesh(new THREE.BoxGeometry(size + 10, 4, size + 10), new THREE.MeshStandardMaterial({ color: 0x9a988f, roughness: 0.8 }));
+  quay.position.y = -2.03; quay.receiveShadow = quay.castShadow = true; scene.add(quay);
+}
+
+// ---------- water (procedural ripple normal map) ----------
+let waterNormal;
+{
+  const N = 256, [c, g] = mk(N), img = g.createImageData(N, N), waves = [];
+  for (let i = 0; i < 28; i++) waves.push([ri(-26, 26), ri(3, 26), rr(0, 6.28), rr(.4, 1)]);
+  const H = (x, y) => { let v = 0; for (const [kx, ky, ph, a] of waves) v += a * Math.sin((kx * x + ky * y) / N * 6.2832 + ph) / Math.hypot(kx, ky); return v; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = (H(x + 1, y) - H(x - 1, y)) * 5, dy = (H(x, y + 1) - H(x, y - 1)) * 5, l = Math.hypot(dx, dy, 1), o = (y * N + x) * 4;
+    img.data[o] = (-dx / l * .5 + .5) * 255; img.data[o + 1] = (-dy / l * .5 + .5) * 255; img.data[o + 2] = (1 / l * .5 + .5) * 255; img.data[o + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  waterNormal = canvasTex(c, false); waterNormal.repeat.set(110, 110);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(4500, 64), new THREE.MeshStandardMaterial({
+    color: 0x1b3a47, roughness: 0.12, metalness: 0.35, normalMap: waterNormal, normalScale: new THREE.Vector2(0.3, 0.3), fog: false }));
+  water.rotation.x = -Math.PI / 2; water.position.y = -2.4; water.receiveShadow = true; scene.add(water);
+}
+
+// ---------- buildings ----------
+function box(w, h, d, x, y, z, mat) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  if (Array.isArray(mat)) {
+    const uv = geo.attributes.uv, ou = ri(0, 7) / 8, ov = ri(0, 7) / 8;
+    for (let i = 0; i < 24; i++) {
+      if (i >= 8 && i < 16) continue;
+      const fw = i < 8 ? d : w;
+      uv.setXY(i, uv.getX(i) * fw / 20 + ou, uv.getY(i) * h / 24 + ov);
+    }
+  }
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true;
+  scene.add(m); return m;
+}
+const sides = (f) => [f, f, roofMat, roofMat, f, f];
+function building(x, z, w, d, floors, f, tower) {
+  const h = floors * 3;
+  box(w, h, d, x, 0, z, sides(f));
+  box(w + 0.6, 0.7, d + 0.6, x, h, z, roofMat); // parapet
+  if (tower && floors > 14) {
+    const w2 = Math.max(7.5, w - 5), d2 = Math.max(7.5, d - 5), f2 = ri(3, 7);
+    box(w2, f2 * 3, d2, x, h + 0.7, z, sides(f));
+    if (rnd() < .7) { const a = box(0.35, rr(8, 18), 0.35, x, h + 0.7 + f2 * 3, z, metalMat); a.receiveShadow = false; }
+  } else {
+    const n = ri(1, 3);
+    for (let i = 0; i < n; i++) box(rr(2, 4), rr(1.2, 2.6), rr(2, 4), x + rr(-w / 4, w / 4), h + 0.7, z + rr(-d / 4, d / 4), i ? metalMat : roofMat);
+  }
+}
+const snap = (v) => Math.round(v / 2.5) * 2.5;
+for (let bi = -GRID; bi <= GRID; bi++) for (let bj = -GRID; bj <= GRID; bj++) {
+  if (bi === 0 && bj === 0) continue;
+  const cx = bi * CELL, cz = bj * CELL, dist = Math.hypot(bi, bj);
+  const core = Math.exp(-dist * dist / 5);
+  if (rnd() < 0.25 + core * 0.7) {
+    const w = snap(rr(17, 27)), d = snap(rr(17, 27));
+    building(cx + rr(-2, 2), cz + rr(-2, 2), w, d, Math.round(rr(9, 16) + core * rr(18, 34)), towers[ri(0, towers.length - 1)], true);
+  } else {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      if (rnd() < 0.08) continue;
+      const w = snap(rr(10, 15)), d = snap(rr(10, 15));
+      building(cx + sx * 9.8, cz + sz * 9.8, w, d, Math.round(rr(3, 9) + core * rr(4, 14)), facades[ri(0, facades.length - 1)], false);
+    }
+  }
+}
+
+// ---------- park, pond, trees, lamps ----------
+{
+  const grass = new THREE.Mesh(new THREE.CircleGeometry(19.5, 64), new THREE.MeshStandardMaterial({ color: 0x4f7a34, roughness: 1 }));
+  grass.rotation.x = -Math.PI / 2; grass.position.y = 0.04; grass.receiveShadow = true; scene.add(grass);
+  const rim = new THREE.Mesh(new THREE.RingGeometry(8.6, 9.6, 64), new THREE.MeshStandardMaterial({ color: 0xc9c5ba, roughness: .7 }));
+  rim.rotation.x = -Math.PI / 2; rim.position.y = 0.09; rim.receiveShadow = true; scene.add(rim);
+  const pond = new THREE.Mesh(new THREE.CircleGeometry(8.7, 64), new THREE.MeshStandardMaterial({ color: 0x9fb7c4, roughness: 0.04, metalness: 1 }));
+  pond.rotation.x = -Math.PI / 2; pond.position.y = 0.07; scene.add(pond);
+
+  const spots = [];
+  for (let i = 0; i < 46; i++) { const a = rnd() * Math.PI * 2, r = rr(11.5, 18); spots.push([Math.cos(a) * r, Math.sin(a) * r, rr(.8, 1.5)]); }
+  for (let bi = -GRID; bi <= GRID; bi++) for (let bj = -GRID; bj <= GRID; bj++) {
+    if (bi === 0 && bj === 0) continue;
+    for (const o of [-11, 0, 11]) for (const s of [-1, 1]) {
+      if (rnd() < .3) spots.push([bi * CELL + o + rr(-1, 1), bj * CELL + s * 19.1, rr(.65, .95)]);
+      if (rnd() < .3) spots.push([bi * CELL + s * 19.1, bj * CELL + o + rr(-1, 1), rr(.65, .95)]);
+    }
+  }
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.24, 1, 6), new THREE.MeshStandardMaterial({ color: 0x4d3a2a, roughness: 1 }), spots.length);
+  const leaves = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), spots.length);
+  const o = new THREE.Object3D(), col = new THREE.Color();
+  spots.forEach(([x, z, s], i) => {
+    const th = 2.6 * s;
+    o.position.set(x, th / 2, z); o.rotation.set(0, 0, 0); o.scale.set(s, th, s); o.updateMatrix(); trunks.setMatrixAt(i, o.matrix);
+    o.position.set(x, th + 1.1 * s, z); o.rotation.set(rnd(), rnd() * 6, rnd()); o.scale.set(1.9 * s, rr(1.8, 2.5) * s, 1.9 * s); o.updateMatrix(); leaves.setMatrixAt(i, o.matrix);
+    leaves.setColorAt(i, col.setHSL(rr(.24, .33), rr(.4, .6), rr(.2, .32)));
+  });
+  for (const m of [trunks, leaves]) { m.castShadow = m.receiveShadow = true; scene.add(m); }
+}
+const lampMat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffbf6b, emissiveIntensity: 0 });
+{
+  const pts = [];
+  for (let i = -GRID - 1; i <= GRID; i++) for (let j = -GRID - 1; j <= GRID; j++) {
+    const x = (i + .5) * CELL, z = (j + .5) * CELL;
+    pts.push([x + 7, z + 7], [x - 7, z - 7]);
+  }
+  const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.16, 7.5, 6), new THREE.MeshStandardMaterial({ color: 0x33373c, roughness: .5, metalness: .8 }), pts.length);
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 10, 8), lampMat, pts.length);
+  const o = new THREE.Object3D();
+  pts.forEach(([x, z], i) => {
+    o.position.set(x, 3.75, z); o.updateMatrix(); poles.setMatrixAt(i, o.matrix);
+    o.position.set(x, 7.7, z); o.updateMatrix(); bulbs.setMatrixAt(i, o.matrix);
+  });
+  poles.castShadow = true; scene.add(poles, bulbs);
+}
+
+scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial) m.envMapIntensity = m.normalMap ? 1 : 0.65; });
+
+// ---------- post-processing ----------
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.4, 0.7, 8);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// ---------- time of day ----------
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const cDay = new THREE.Color(0xc9d8e6), cDusk = new THREE.Color(0xe2a074), cNight = new THREE.Color(0x070a12);
+const lWarm = new THREE.Color(0xff8a3c), lWhite = new THREE.Color(0xfff4e6);
+const state = { env: true, fog: true };
+let envDirty = true, lastEnv = 0;
+
+function setTime(h) {
+  const a = (h - 6) / 12 * Math.PI;
+  sunDir.set(Math.cos(a), Math.sin(a) * 0.85, 0.42).normalize();
+  const elev = THREE.MathUtils.radToDeg(Math.asin(sunDir.y));
+  const day = smooth(-3, 8, elev), high = smooth(2, 35, elev), night = 1 - smooth(-7, 3, elev);
+
+  skyU.sunPosition.value.copy(sunDir);
+  skyU.rayleigh.value = THREE.MathUtils.lerp(2.4, 1.0, high);
+  sun.position.copy(sunDir).multiplyScalar(560);
+  sun.intensity = 5.5 * day;
+  sun.color.lerpColors(lWarm, lWhite, high);
+  hemi.intensity = 0.14 + 0.2 * day;
+  scene.fog.color.lerpColors(cDusk, cDay, high).lerp(cNight, 1 - smooth(-9, 1, elev));
+  for (const f of allFacades) f.emissiveIntensity = 1.7 * night; bloom.threshold = THREE.MathUtils.lerp(8, 1.1, night);
+  lampMat.emissiveIntensity = 7 * night;
+  envDirty = true;
+
+  const hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
+  $('clock').textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+function updateEnv() {
+  envScene.add(sky);
+  const rt = pmrem.fromScene(envScene);
+  scene.add(sky);
+  if (envRT) envRT.dispose();
+  envRT = rt;
+  scene.environment = state.env ? envRT.texture : null;
+  envDirty = false;
+}
+
+// ---------- UI ----------
+const ui = { time: $('time'), flow: $('flow'), shadow: $('shadow'), env: $('env'), bloom: $('bloom'), tone: $('tone'), fog: $('fog') };
+function apply() {
+  sun.castShadow = ui.shadow.checked;
+  state.env = ui.env.checked; scene.environment = state.env && envRT ? envRT.texture : null;
+  bloom.enabled = ui.bloom.checked;
+  renderer.toneMapping = ui.tone.checked ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  scene.fog.density = ui.fog.checked ? 0.0009 : 0;
+}
+for (const k of ['shadow', 'env', 'bloom', 'tone', 'fog']) ui[k].addEventListener('change', apply);
+ui.time.addEventListener('input', () => setTime(+ui.time.value));
+const setAll = (v) => { for (const k of ['shadow', 'env', 'bloom', 'tone', 'fog']) ui[k].checked = v; apply(); };
+$('alloff').addEventListener('click', () => setAll(false));
+$('allon').addEventListener('click', () => setAll(true));
+renderer.domElement.addEventListener('pointerdown', () => { controls.autoRotate = false; });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+});
+
+// ---------- loop ----------
+setTime(+ui.time.value); apply();
+const clock = new THREE.Clock();
+let frames = 0, acc = 0;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1), now = performance.now();
+  if (ui.flow.checked) {
+    let h = +ui.time.value + dt * 0.45; if (h > 21) h = 4.5;
+    ui.time.value = h; setTime(h);
+  }
+  if (envDirty && now - lastEnv > 120) { updateEnv(); lastEnv = now; }
+  waterNormal.offset.x += dt * 0.004; waterNormal.offset.y += dt * 0.0025;
+  controls.update();
+  composer.render();
+  frames++; acc += dt;
+  if (acc >= 0.5) { $('fps').textContent = Math.round(frames / acc) + ' fps'; frames = 0; acc = 0; }
+});
+window.__ready = true;
+</script>
+</body>
+</html>
