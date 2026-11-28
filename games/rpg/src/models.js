@@ -1,10 +1,18 @@
 // ローポリのキャラクターモデル（プリミティブの組み合わせ）。正面は +Z
 // geometry と共通 material はキャッシュして全体で使い回す（dispose しない）。
 // 個体ごとに色を変える material（被弾フラッシュ・予備動作の発光用）は ownMat で作り、消すときに dispose する。
+// 材質は SurfaceMaterial（materials/surface.js）：部品のローカル座標で布・革・金属・肌・髪などの手続きテクスチャを貼る。
+// 質感の種類は materials/char_tex.js。指定が無いときは色・金属感・発光から自然なものを選ぶ（autoSurface）
 import * as THREE from 'three';
 import { buildWeapon, WEAPONS } from './weaponmodel.js';
 import { COSTUMES } from './costumes.js';
 import { EXT_MONSTERS, makeExtMonster } from './models_ext.js';
+import { isHigh } from './quality.js';
+import { SurfaceMaterial, hasSurface } from './materials/surface.js';
+import { chamferBoxGeometry, pleatGeometry } from './materials/char_shapes.js';
+import { makeCape, dressShield } from './costume_kit.js';
+import { ENEMY_LOOK, slime, boar, golem, goblin, skeleton, mage } from './materials/enemy_looks.js';
+import './materials/char_tex.js';
 
 const WEAPON_SCALE = 1.45; // 一人称の武器の大きさ → 体に持たせる大きさ
 
@@ -20,26 +28,111 @@ export function geo(key, make) {
   return g;
 }
 
+/** 質感の種類ごとの粗さの既定（材質の roughness。extra に roughness があればそちらが勝つ） */
+const KIND_ROUGH = { cloth: 0.9, drape: 0.92, leather: 0.62, metal: 0.36, chain: 0.5, skin: 0.6, wood: 0.72, hair: 0.55, fur: 0.85, hide: 0.7, stone: 0.92, bone: 0.62, gel: 0.2 };
+/** 金属の既定の金属感（環境マップが入ると映り込みで明るくなる。今は暗く見えても下げすぎない） */
+const METALNESS = 0.7;
+const _c = new THREE.Color();
+const _hsl = { h: 0, s: 0, l: 0 };
+
+/**
+ * 指定が無いときの質感：光る部品・透ける部品・ほぼ黒い小物は質感なし、金属感があれば金属、
+ * 肌色なら肌、暗い茶色なら革（wood なら木）、それ以外は布
+ */
+export function autoSurface(color, extra = null, wood = false) {
+  if (extra) {
+    if (extra.transparent || (extra.opacity ?? 1) < 1) return null;
+    const em = extra.emissive;
+    if (em != null && em !== 0 && em !== '#000000' && (extra.emissiveIntensity ?? 1) >= 0.3) return null;
+    if ((extra.metalness ?? 0) >= 0.3) return { kind: 'metal' };
+  }
+  try { _c.set(color); } catch { return { kind: 'cloth' }; }
+  _c.getHSL(_hsl, THREE.SRGBColorSpace);
+  const { h, s, l } = _hsl;
+  if (l < 0.07) return null;
+  if (h > 0.02 && h < 0.11 && s > 0.25 && s < 0.92 && l > 0.45 && l < 0.86) return { kind: 'skin' };
+  if (h < 0.13 && s > 0.12 && s < 0.75 && l < 0.42) return { kind: wood ? 'wood' : 'leather' };
+  return { kind: 'cloth' };
+}
+
+/** 質感つきの材質の引数（surface が undefined なら自動、null・false なら質感なし） */
+function surfParams(color, extra, base, wood = false) {
+  const { surface, ...rest } = extra || {};
+  const s = surface === undefined ? autoSurface(color, rest, wood) : surface || null;
+  const k = s && hasSurface(s.kind) ? s.kind : null;
+  const p = { color, flatShading: true, ...base, roughness: k ? KIND_ROUGH[k] ?? base.roughness : base.roughness, ...rest, surface: k ? s : null };
+  if (k === 'metal' && rest.metalness === undefined) p.metalness = METALNESS;
+  return p;
+}
+
+/**
+ * 共有の材質（色＋extra ごとに1つ。dispose しない）。extra は MeshStandardMaterial の引数に surface を足したもの
+ *   surface：{ kind: 'cloth' | 'drape' | 'leather' | 'metal' | 'chain' | 'skin' | 'wood' | 'hair' | 'fur' | 'hide' | 'stone' | 'bone' | 'gel', ... }
+ *   （省くと autoSurface で決める。null で質感なし）
+ * 頂点の色（vertexColors）を使う：部品の下ほど少し暗い陰（shadeByHeight）。形は part() で付けるか、geo() で作った物を使うこと
+ * （color の無い形に new THREE.Mesh で直接使うと黒くなる）
+ */
 export function mat(color, extra = null) {
   const key = color + (extra ? JSON.stringify(extra) : '');
   let m = mats.get(key);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...(extra || {}) });
+    m = new SurfaceMaterial(surfParams(color, extra, { roughness: 0.8, vertexColors: true }));
     mats.set(key, m);
   }
   return m;
 }
 
-export function ownMat(color) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.75, flatShading: true });
+/** 個体ごとの材質（色・emissive をあとで書く。使い終わったら dispose）。extra の surface を省くと獣の皮（hide）。頂点の色を使う（mat と同じ） */
+export function ownMat(color, extra = null) {
+  const e = extra && extra.surface !== undefined ? extra : { ...(extra || {}), surface: { kind: 'hide' } };
+  return new SurfaceMaterial(surfParams(color, e, { roughness: 0.75, vertexColors: true }));
+}
+
+/** 部品の下端の明るさ（頂点の色。上端は 1）。重なった部品の下・すそ・あご・手首などの陰のかわり */
+const AO_LO = 0.74;
+
+/**
+ * 形の頂点に「下ほど暗い」色を入れる（形ごとに1回。共有の形なので、どの部品にも同じ陰が付く）。lo：下端の明るさ
+ * 下の方ほど早く明るくなる（√）ので、暗いのは接する所の近くだけ
+ */
+export function shadeByHeight(g, lo = AO_LO) {
+  const p = g.attributes.position;
+  g.computeBoundingBox();
+  const y0 = g.boundingBox.min.y;
+  const span = Math.max(1e-4, g.boundingBox.max.y - y0);
+  const col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const c = lo + (1 - lo) * Math.sqrt(Math.max(0, (p.getY(i) - y0) / span));
+    col[i * 3] = c;
+    col[i * 3 + 1] = c;
+    col[i * 3 + 2] = c;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
 }
 
 export const box = (w, h, d) => geo(`box${w}_${h}_${d}`, () => new THREE.BoxGeometry(w, h, d));
+/**
+ * 面取りした箱（画質 high のときだけ。low は今までの箱）。r：面取りの幅（省略で短い辺の 2 割、最大 4cm）
+ * top・bot：[幅の倍率, 奥行きの倍率]（上端・下端の大きさ。high のときだけ。すそ広がり・逆三角の胴など）
+ */
+export function rbox(w, h, d, r = null, top = null, bot = null) {
+  const m = Math.min(w, h, d);
+  if (!isHigh() || m < 0.045) return box(w, h, d);
+  const rr = r ?? Math.min(0.04, m * 0.2);
+  return geo(`rbox${w}_${h}_${d}_${rr}_${top}_${bot}`, () => chamferBoxGeometry(w, h, d, rr, top, bot));
+}
+/** ひだのある筒（ローブ・スカート。high のとき。low は普通の円柱） */
+export function pleat(rt, rb, h, n = 16, dt = 0.02, db = 0.08) {
+  if (!isHigh()) return cyl(rt, rb, h, 8);
+  return geo(`pleat${rt}_${rb}_${h}_${n}_${dt}_${db}`, () => pleatGeometry(rt, rb, h, n, dt, db));
+}
 export const sphere = (r, w = 8, h = 6) => geo(`sph${r}_${w}_${h}`, () => new THREE.SphereGeometry(r, w, h));
 export const cyl = (rt, rb, h, s = 8) => geo(`cyl${rt}_${rb}_${h}_${s}`, () => new THREE.CylinderGeometry(rt, rb, h, s));
 export const cone = (r, h, s = 6) => geo(`cone${r}_${h}_${s}`, () => new THREE.ConeGeometry(r, h, s));
 
 export function part(g, m, x = 0, y = 0, z = 0, parent = null) {
+  if (m && m.vertexColors && !g.attributes.color) shadeByHeight(g); // 頂点の色を使う材質には陰の色を用意する
   const o = new THREE.Mesh(g, m);
   o.position.set(x, y, z);
   o.castShadow = true;
@@ -55,33 +148,54 @@ function pivot(parent, x, y, z) {
   return p;
 }
 
-/** 人型。clothMat / skinMat を渡すと個体専用の色にできる */
-export function humanoid({ skin = 0xf1c27d, cloth = 0x3366aa, pants = 0x2d2d3a, clothMat = null, skinMat = null, robe = false, eye = 0x111111 } = {}) {
+/** 目の材質：暗い色はそのまま、明るい色（敵・ボスの目）は少し光らせる */
+function eyeMat(eye) {
+  _c.set(eye);
+  _c.getHSL(_hsl, THREE.SRGBColorSpace);
+  return _hsl.l < 0.2 ? mat(eye, { surface: null, roughness: 0.3 }) : mat(eye, { emissive: eye, emissiveIntensity: 0.6 });
+}
+
+/**
+ * 人型。clothMat / skinMat を渡すと個体専用の色にできる
+ * 画質 high は面取りした体（肩幅が広く腰がしまった胴・丸めた頭）に鼻・耳・親指の小物を足す（部品の名前と構造は同じ）
+ * face：false で鼻・耳・親指を付けない（骸骨・ゴーレムなど）、pantsMat：脚の材質（省くと pants の色の布）
+ */
+export function humanoid({ skin = 0xf1c27d, cloth = 0x3366aa, pants = 0x2d2d3a, clothMat = null, skinMat = null, robe = false, eye = 0x111111, face = true, pantsMat = null } = {}) {
+  const hi = isHigh() && face;
   const group = new THREE.Group();
   const root = pivot(group, 0, 0, 0);
-  const cm = clothMat || mat(cloth);
-  const sm = skinMat || mat(skin);
-  const torso = part(box(0.7, 0.75, 0.42), cm, 0, 1.2, 0, root);
-  const head = part(box(0.5, 0.5, 0.5), sm, 0, 1.85, 0, root);
-  const em = mat(eye);
+  const cm = clothMat || mat(cloth, { surface: { kind: 'cloth' } });
+  const sm = skinMat || mat(skin, { surface: { kind: 'skin' } });
+  const torso = part(rbox(0.7, 0.75, 0.42, 0.05, [1, 1], [0.9, 0.94]), cm, 0, 1.2, 0, root);
+  // 頭（high：丸めて、あごを少し細く）。顔が暗くならないように、下ほど暗い陰は弱く
+  const headGeo = isHigh() ? geo('head_hi', () => shadeByHeight(chamferBoxGeometry(0.5, 0.5, 0.5, 0.09, [1, 1], [0.93, 0.95]), 0.9)) : geo('head_lo', () => shadeByHeight(new THREE.BoxGeometry(0.5, 0.5, 0.5), 0.9));
+  const head = part(headGeo, sm, 0, 1.85, 0, root);
+  const em = eyeMat(eye);
   part(box(0.08, 0.1, 0.02), em, -0.12, 1.88, 0.26, root);
   part(box(0.08, 0.1, 0.02), em, 0.12, 1.88, 0.26, root);
+  if (hi) {
+    // 顔の作り：鼻と耳（耳は後ろ・横からも見える）
+    part(rbox(0.07, 0.1, 0.06, 0.015), sm, 0, 1.8, 0.27, root);
+    part(rbox(0.05, 0.12, 0.08, 0.015), sm, -0.265, 1.84, -0.01, root);
+    part(rbox(0.05, 0.12, 0.08, 0.015), sm, 0.265, 1.84, -0.01, root);
+  }
   const armL = pivot(root, -0.47, 1.52, 0);
   const armR = pivot(root, 0.47, 1.52, 0);
-  part(box(0.2, 0.62, 0.22), cm, 0, -0.3, 0, armL);
-  part(box(0.2, 0.62, 0.22), cm, 0, -0.3, 0, armR);
-  part(box(0.17, 0.15, 0.19), sm, 0, -0.68, 0, armL);
-  part(box(0.17, 0.15, 0.19), sm, 0, -0.68, 0, armR);
+  for (const a of [armL, armR]) {
+    part(rbox(0.2, 0.62, 0.22, 0.045, [1.05, 1.05], [0.9, 0.92]), cm, 0, -0.3, 0, a);
+    part(rbox(0.17, 0.15, 0.19, 0.04), sm, 0, -0.68, 0, a);
+    if (hi) part(rbox(0.06, 0.1, 0.06, 0.015), sm, 0, -0.66, 0.1, a); // 親指
+  }
   let legL = null;
   let legR = null;
   if (robe) {
-    part(cone(0.55, 0.95, 6), cm, 0, 0.47, 0, root);
+    part(isHigh() ? pleat(0.33, 0.56, 0.95, 16, 0.02, 0.1) : cone(0.55, 0.95, 6), cm, 0, 0.47, 0, root);
   } else {
-    const pm = mat(pants);
+    const pm = pantsMat || mat(pants, { surface: { kind: 'cloth' } });
     legL = pivot(root, -0.17, 0.82, 0);
     legR = pivot(root, 0.17, 0.82, 0);
-    part(box(0.24, 0.82, 0.28), pm, 0, -0.41, 0, legL);
-    part(box(0.24, 0.82, 0.28), pm, 0, -0.41, 0, legR);
+    part(rbox(0.24, 0.82, 0.28, 0.045, [1.04, 1.04], [0.92, 0.95]), pm, 0, -0.41, 0, legL);
+    part(rbox(0.24, 0.82, 0.28, 0.045, [1.04, 1.04], [0.92, 0.95]), pm, 0, -0.41, 0, legR);
   }
   return { group, root, torso, head, armL, armR, legL, legR };
 }
@@ -104,13 +218,17 @@ export function animateWalk(m, phase, amount, withRightArm = true) {
  * 職業（data/jobs.js）ごとに色と武器が変わる。swordMat・armorMat は個体ごと（dispose はしない：プレイヤーは数人だけ）
  */
 export function makeHero(look) {
-  const swordMat = new THREE.MeshStandardMaterial({ color: look.swordColor, metalness: 0.5, roughness: 0.35, flatShading: true, emissive: 0x000000 });
+  const swordMat = new SurfaceMaterial({ color: look.swordColor, metalness: METALNESS, roughness: 0.3, flatShading: true, vertexColors: true, emissive: 0x000000, surface: { kind: 'metal' } });
   // 衣装スキン（costumes.js）がある職業は、服の色・髪・マントを衣装側に任せる
   const costume = COSTUMES[look.jobId] || null;
-  const armorMat = new THREE.MeshStandardMaterial({ color: costume?.body ?? look.armorColor, roughness: 0.7, flatShading: true, emissive: 0x000000 });
+  // 服（体と腕）の材質。衣装の bodyLook で質感を変えられる（鎖かたびらの騎士など）
+  // 省くと色から（上半身が裸の職業は肌、茶色は革、それ以外は布）
+  const bodyColor = costume?.body ?? look.armorColor;
+  const { kind: bodyKind = autoSurface(bodyColor)?.kind ?? 'cloth', ...bodyRest } = costume?.bodyLook || {};
+  const armorMat = new SurfaceMaterial({ color: bodyColor, roughness: KIND_ROUGH[bodyKind] ?? 0.8, flatShading: true, vertexColors: true, emissive: 0x000000, ...bodyRest, surface: { kind: bodyKind } });
   armorMat.userData.own = true;
   const h = humanoid({ clothMat: armorMat, pants: costume?.pants ?? 0x3e2f23, skin: costume?.skin });
-  const hair = mat(0x5a3a1a);
+  const hair = mat(0x5a3a1a, { surface: { kind: 'hair' } });
   const cape = costume ? costume.cape : look.cape ?? 0xb71c1c;
   const weapon = look.weapon || 'sword';
   const extra = costume ? costume.build(h) : { ticks: [], onShot: null }; // 髪・鎧・小物は衣装側
@@ -127,8 +245,11 @@ export function makeHero(look) {
     }
   }
   if (look.mask && !costume) part(box(0.52, 0.18, 0.06), mat(0x212121), 0, 1.78, 0.25, h.root); // 忍者の覆面
-  // マント
-  if (cape != null) part(box(0.66, 0.9, 0.06), mat(cape), 0, 1.1, -0.26, h.root);
+  // マント（high：背中に沿って丸まり、すそへ向かってひだが深くなる厚みのある布＋肩の留め布）
+  if (cape != null) {
+    if (isHigh()) makeCape(h.root, cape, costume?.capeLook);
+    else part(box(0.66, 0.9, 0.06), mat(cape), 0, 1.1, -0.26, h.root);
+  }
   // 腕の左右：前を向いた体の右手は -X 側。武器を持つ armR を体の右側へ置く
   h.armR.position.x = -0.47;
   h.armL.position.x = 0.47;
@@ -141,7 +262,8 @@ export function makeHero(look) {
   if (look.jobId && WEAPONS[look.jobId]) {
     // 一人称と同じ武器の形（weaponmodel.js）を、手の先から腕の向きへ伸ばす
     const colors = { metal: look.swordColor, accent: look.accent ?? 0xffd54f, armor: look.armorColor };
-    const mk = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.2, flatShading: true });
+    // 武器の材質：extra（金属感・発光・surface）をそのまま使う。surface が無ければ金属感・色から選ぶ（茶色は木）
+    const mk = (c, extra = null) => new SurfaceMaterial(surfParams(c, extra, { roughness: 0.55, metalness: 0.2 }, true));
     const put = (arm, mirror) => {
       const w = buildWeapon(look.jobId, colors, mk);
       const g = w.group;
@@ -208,9 +330,10 @@ export function makeHero(look) {
   // 盾（重騎士は大盾。飛び道具の職業は持たない）
   // 衣装スキンで服の色が変わっても、盾は元の色のまま（持ち物は変えない）
   let shield = null;
-  const shieldMat = costume ? mat(look.armorColor) : armorMat;
-  if (look.bigShield) shield = part(box(0.1, 1.0, 0.7), shieldMat, 0.16, -0.5, 0.05, h.armL);
-  else if (weapon === 'sword' || weapon === 'mace' || weapon === 'spear') shield = part(box(0.08, 0.55, 0.46), shieldMat, 0.14, -0.42, 0.05, h.armL);
+  const shieldMat = costume ? mat(look.armorColor, { surface: { kind: 'wood' }, roughness: 0.7 }) : armorMat;
+  if (look.bigShield) shield = part(rbox(0.1, 1.0, 0.7, 0.03, [1, 1], [1, 0.62]), shieldMat, 0.16, -0.5, 0.05, h.armL);
+  else if (weapon === 'sword' || weapon === 'mace' || weapon === 'spear') shield = part(rbox(0.08, 0.55, 0.46, 0.025, [1, 1], [1, 0.6]), shieldMat, 0.14, -0.42, 0.05, h.armL);
+  if (shield && isHigh()) dressShield(shield, look.bigShield ? [0.1, 1.0, 0.7] : [0.08, 0.55, 0.46], look.accent ?? 0xffd54f);
   h.armR.rotation.x = -0.9;
   if (look.tint != null) tintModel(h.group, look.tint);
   // tick(t)：衣装の動く飾りを動かす（毎フレーム）
@@ -242,9 +365,10 @@ function tintModel(group, tint, k = 0.55) {
 }
 
 // ---------------- 敵 ----------------
-/** model 名から敵の形を作る。bodyMat は個体専用（dispose 対象） */
+// 形は materials/enemy_looks.js（slime・boar・golem・goblin・skeleton・mage。画質 low は今までの形）
+/** model 名から敵の形を作る。bodyMat は個体専用（dispose 対象）。質感は ENEMY_LOOK（スライムはつやのあるゲル、骸骨は骨など） */
 export function makeEnemyModel(model, color) {
-  const bodyMat = ownMat(color);
+  const bodyMat = ownMat(color, ENEMY_LOOK[model] || ENEMY_LOOK.slime);
   bodyMat.emissive = new THREE.Color(0x000000);
   let m;
   switch (model) {
@@ -261,128 +385,15 @@ export function makeEnemyModel(model, color) {
   return m;
 }
 
-function slime(bm) {
-  const group = new THREE.Group();
-  const root = pivot(group, 0, 0, 0);
-  const body = part(sphere(0.6, 10, 7), bm, 0, 0.45, 0, root);
-  body.scale.set(1, 0.75, 1);
-  const em = mat(0x111111);
-  part(box(0.1, 0.16, 0.05), em, -0.18, 0.6, 0.5, root);
-  part(box(0.1, 0.16, 0.05), em, 0.18, 0.6, 0.5, root);
-  return { group, root, body };
-}
-
-function boar(bm) {
-  const group = new THREE.Group();
-  const root = pivot(group, 0, 0, 0);
-  part(box(0.95, 0.75, 1.5), bm, 0, 0.85, 0, root);
-  part(box(0.7, 0.6, 0.55), bm, 0, 0.85, 0.95, root);
-  part(box(0.35, 0.28, 0.2), mat(0x5d4037), 0, 0.75, 1.3, root);
-  const tusk = mat(0xfff8e1);
-  part(box(0.08, 0.3, 0.08), tusk, -0.22, 0.75, 1.3, root).rotation.x = -0.5;
-  part(box(0.08, 0.3, 0.08), tusk, 0.22, 0.75, 1.3, root).rotation.x = -0.5;
-  part(box(0.1, 0.08, 0.04), mat(0xff1744), -0.2, 1.0, 1.23, root);
-  part(box(0.1, 0.08, 0.04), mat(0xff1744), 0.2, 1.0, 1.23, root);
-  part(box(0.5, 0.15, 0.9), mat(0x3e2723), 0, 1.28, -0.1, root); // たてがみ
-  const legs = [];
-  for (const [x, z] of [[-0.3, 0.5], [0.3, 0.5], [-0.3, -0.5], [0.3, -0.5]]) {
-    const p = pivot(root, x, 0.5, z);
-    part(box(0.2, 0.5, 0.2), mat(0x4e342e), 0, -0.25, 0, p);
-    legs.push(p);
-  }
-  return { group, root, legs };
-}
-
-function golem(bm) {
-  const h = humanoid({ clothMat: bm, skinMat: bm, pants: 0x546e7a, eye: 0xff6d00 });
-  h.group.scale.setScalar(1.55);
-  part(box(0.95, 0.35, 0.55), bm, 0, 1.62, 0, h.root); // 肩の岩
-  part(box(0.3, 0.3, 0.3), bm, 0, -0.75, 0, h.armL);
-  part(box(0.3, 0.3, 0.3), bm, 0, -0.75, 0, h.armR);
-  return h;
-}
-
-function goblin(bm) {
-  const h = humanoid({ clothMat: mat(0x6d4c41), skinMat: bm, pants: 0x4e342e, eye: 0xffeb3b });
-  h.group.scale.setScalar(0.78);
-  part(cone(0.1, 0.35, 4), bm, -0.3, 1.95, 0, h.root).rotation.z = 1.2; // 耳
-  part(cone(0.1, 0.35, 4), bm, 0.3, 1.95, 0, h.root).rotation.z = -1.2;
-  // 弓（左手）
-  const bow = part(box(0.06, 1.1, 0.08), mat(0x6d4c41), 0, -0.7, 0.12, h.armL);
-  bow.rotation.x = 0.1;
-  h.armL.rotation.x = -1.2;
-  return h;
-}
-
-function skeleton(bm) {
-  const h = humanoid({ clothMat: bm, skinMat: bm, pants: 0xd7d3c0, eye: 0xff1744 });
-  part(box(0.66, 0.14, 0.5), mat(0x424242), 0, 1.56, 0, h.root); // 肩当て
-  const sword = part(box(0.08, 1.1, 0.14), mat(0x9e9e9e), 0, -1.2, 0, h.armR);
-  sword.castShadow = true;
-  part(box(0.07, 0.6, 0.5), mat(0x5d4037), -0.15, -0.4, 0.05, h.armL); // 木の盾
-  h.armR.rotation.x = -0.6;
-  return h;
-}
-
-function mage(bm) {
-  const h = humanoid({ clothMat: bm, skin: 0xb0bec5, robe: true, eye: 0x76ff03 });
-  part(cone(0.42, 0.8, 6), bm, 0, 2.42, 0, h.root); // とんがり帽子
-  part(cyl(0.5, 0.5, 0.06, 8), bm, 0, 2.06, 0, h.root);
-  const staff = part(box(0.08, 1.6, 0.08), mat(0x4e342e), 0, -0.5, 0.1, h.armR);
-  staff.castShadow = true;
-  const orb = part(sphere(0.16, 8, 6), mat(0xe1bee7, { emissive: 0x9c27b0, emissiveIntensity: 1 }), 0, 0.35, 0.1, h.armR);
-  orb.castShadow = false;
-  return h;
-}
-
 // ---------------- ボス ----------------
 /**
  * ボスの形。look: { scale, horn, eye, weapon: club|sword|staff|scythe, metal }（省略時はガルドラ）
  * 武器は右腕の先に付く
  */
 export function makeBossModel(color, look = {}) {
-  if (EXT_MONSTERS.has(look.monster)) return makeExtMonster(color, look); // ステージ7〜9 の新しい体型
-  if (look.monster) return makeMonsterModel(color, look);
-  const { scale = 2.5, horn: hornColor = 0xf5f0e1, eye = 0xffea00, weapon = 'club', metal = 0x37474f } = look;
-  const bodyMat = ownMat(color);
-  bodyMat.emissive = new THREE.Color(0x000000);
-  const h = humanoid({ clothMat: bodyMat, skinMat: bodyMat, pants: 0x2b1b17, eye });
-  h.group.scale.setScalar(scale);
-  const horn = mat(hornColor);
-  const hl = part(cone(0.1, 0.5, 5), horn, -0.22, 2.25, 0, h.root);
-  hl.rotation.z = 0.5;
-  const hr = part(cone(0.1, 0.5, 5), horn, 0.22, 2.25, 0, h.root);
-  hr.rotation.z = -0.5;
-  part(box(0.9, 0.2, 0.55), mat(metal), 0, 1.58, 0, h.root); // 肩鎧
-  part(box(0.74, 0.18, 0.46), mat(metal), 0, 0.88, 0, h.root); // 腰帯
-  if (weapon === 'scythe') {
-    // 冥王：角を1本増やしてマント
-    const c = part(cone(0.08, 0.6, 5), horn, 0, 2.35, 0.05, h.root);
-    c.rotation.x = -0.2;
-    part(box(0.95, 1.3, 0.06), mat(0x1a0026), 0, 1.0, -0.28, h.root);
-  }
-  // 武器（右手）
-  const wpn = new THREE.Group();
-  wpn.position.set(0, -0.7, 0);
-  h.armR.add(wpn);
-  const glow = (c) => mat(c, { emissive: c, emissiveIntensity: 1.2 });
-  if (weapon === 'sword') {
-    part(box(0.3, 0.08, 0.12), mat(0x5d4037), 0, -0.05, 0, wpn);
-    part(box(0.12, 1.5, 0.06), glow(0xff7043), 0, -0.85, 0, wpn);
-  } else if (weapon === 'staff') {
-    part(cyl(0.04, 0.04, 1.6, 6), mat(0x5d4037), 0, -0.3, 0, wpn);
-    part(sphere(0.18, 8, 6), glow(0x80deea), 0, -1.15, 0, wpn);
-  } else if (weapon === 'scythe') {
-    part(cyl(0.04, 0.04, 1.8, 6), mat(0x212121), 0, -0.4, 0, wpn);
-    const blade = part(box(0.9, 0.12, 0.05), glow(0xea80fc), 0.4, -1.25, 0, wpn);
-    blade.rotation.z = -0.35;
-  } else {
-    // 金棒
-    part(cyl(0.05, 0.05, 0.4, 6), mat(0x4e342e), 0, -0.1, 0, wpn);
-    part(cyl(0.16, 0.1, 1.0, 6), mat(0x455a64), 0, -0.75, 0, wpn);
-  }
-  h.armR.rotation.x = -0.4;
-  return { ...h, bodyMat, club: wpn };
+  // 形と質感は W2（M：ボスと大型モンスター）の担当ファイルで作る：models_ext.js（入口）→ materials/boss_ogre.js（人型）・
+  // boss_beast.js（竜・獣・多頭の蛇）・models_ext.js（ステージ7〜9 の体型）。部品の名前・pivot の位置・戻り値の形は元のまま
+  return makeExtMonster(color, look);
 }
 
 // ---------------- モンスター（ステージ4：竜・獣・多頭の蛇） ----------------
@@ -392,118 +403,7 @@ export function makeBossModel(color, look = {}) {
  * look: { monster, scale, horn, eye, belly, wings }
  */
 export function makeMonsterModel(color, look = {}) {
-  const { monster, scale = 2, horn: hornColor = 0xeeeeee, eye = 0xffea00, belly = 0xd7ccc8 } = look;
-  const bodyMat = ownMat(color);
-  bodyMat.emissive = new THREE.Color(0x000000);
-  const group = new THREE.Group();
-  const root = pivot(group, 0, 0, 0);
-  const horn = mat(hornColor);
-  const em = mat(eye, { emissive: eye, emissiveIntensity: 1.2 });
-  const bel = mat(belly);
-  const legs = (x, z, h, w) => {
-    const pv = pivot(root, x, h, z);
-    part(box(w, h, w * 1.1), bodyMat, 0, -h / 2, 0, pv);
-    part(box(w * 1.3, 0.18, w * 1.6), horn, 0, -h + 0.05, 0.08, pv); // 爪
-    return pv;
-  };
-  let armL;
-  let armR;
-  let legL;
-  let legR;
-  let heads = null; // 噛みつきで動かす首（三つ首のケルベロスなど）
-  if (monster === 'hydra') {
-    // 胴（丸い山）と3本の首。左右の首を armL / armR に
-    part(box(2.4, 1.4, 2.6), bodyMat, 0, 0.9, 0, root);
-    part(box(1.8, 0.5, 2.0), bel, 0, 0.35, 0.1, root);
-    const neck = (pv, len) => {
-      part(box(0.45, len, 0.45), bodyMat, 0, len / 2, 0, pv);
-      const head = part(box(0.75, 0.55, 0.95), bodyMat, 0, len + 0.15, 0.25, pv);
-      part(box(0.12, 0.12, 0.05), em, -0.2, len + 0.3, 0.73, pv);
-      part(box(0.12, 0.12, 0.05), em, 0.2, len + 0.3, 0.73, pv);
-      part(cone(0.08, 0.35, 4), horn, 0, len + 0.55, 0.05, pv);
-      return head;
-    };
-    // heads: 2 なら真ん中の首はなし（双頭）
-    if (look.heads !== 2) {
-      const mid = pivot(root, 0, 1.5, 0.6);
-      neck(mid, 2.2);
-    }
-    armL = pivot(root, -0.8, 1.4, 0.5);
-    neck(armL, 1.7);
-    armL.rotation.z = 0.35;
-    armR = pivot(root, 0.8, 1.4, 0.5);
-    neck(armR, 1.7);
-    armR.rotation.z = -0.35;
-    legL = legs(-0.8, -0.6, 0.5, 0.45);
-    legR = legs(0.8, -0.6, 0.5, 0.45);
-    part(box(0.5, 0.4, 1.6), bodyMat, 0, 0.6, -1.9, root); // しっぽ
-  } else {
-    const dragon = monster === 'dragon';
-    // 胴・腹・首・頭・しっぽ（共通）
-    part(box(1.4, 1.1, 2.6), bodyMat, 0, 1.7, 0, root);
-    part(box(1.1, 0.4, 2.2), bel, 0, 1.15, 0.05, root);
-    const neckLen = dragon ? 1.1 : 0.5;
-    const nk = part(box(0.6, neckLen, 0.6), bodyMat, 0, 2.2 + neckLen / 2 - 0.2, 1.3, root);
-    nk.rotation.x = 0.5;
-    const hy = 2.3 + neckLen;
-    part(box(0.8, 0.7, 1.1), bodyMat, 0, hy, 1.75, root); // 頭
-    part(box(0.6, 0.3, 0.6), bodyMat, 0, hy - 0.2, 2.45, root); // 口先
-    part(box(0.12, 0.12, 0.05), em, -0.25, hy + 0.12, 2.31, root);
-    part(box(0.12, 0.12, 0.05), em, 0.25, hy + 0.12, 2.31, root);
-    const hl = part(cone(0.1, 0.6, 5), horn, -0.25, hy + 0.5, 1.5, root);
-    hl.rotation.x = -0.6;
-    const hr = part(cone(0.1, 0.6, 5), horn, 0.25, hy + 0.5, 1.5, root);
-    hr.rotation.x = -0.6;
-    const tail = part(box(0.45, 0.4, 2.2), bodyMat, 0, 1.5, -2.2, root);
-    tail.rotation.x = -0.2;
-    part(cone(0.25, 0.6, 4), horn, 0, 1.25, -3.35, root).rotation.x = -Math.PI / 2;
-    // 背中のとげ
-    for (let i = 0; i < 4; i++) part(cone(0.12, 0.4, 4), horn, 0, 2.4, 0.9 - i * 0.6, root);
-    legL = legs(-0.55, -0.8, 1.2, 0.42);
-    legR = legs(0.55, -0.8, 1.2, 0.42);
-    if (dragon || look.wings) {
-      // 翼（肩から横へ広がる板）を armL / armR に
-      const wing = (side) => {
-        const pv = pivot(root, side * 0.6, 2.2, 0.3);
-        const bone = part(box(2.8, 0.12, 0.2), bodyMat, side * 1.4, 0, 0, pv);
-        bone.rotation.z = side * 0.25;
-        const memb = part(box(2.6, 0.05, 1.6), mat(look.wingColor ?? 0x5d4037), side * 1.35, -0.1, -0.7, pv);
-        memb.rotation.z = side * 0.25;
-        return pv;
-      };
-      armL = wing(-1);
-      armR = wing(1);
-      // 竜の前脚は小さめ（動かない）
-      if (dragon) {
-        legs(-0.5, 0.8, 1.0, 0.36);
-        legs(0.5, 0.8, 1.0, 0.36);
-      } else {
-        legs(-0.55, 0.85, 1.2, 0.42);
-        legs(0.55, 0.85, 1.2, 0.42);
-      }
-    } else {
-      // 獣：前脚を armL / armR に
-      armL = legs(-0.55, 0.85, 1.2, 0.42);
-      armR = legs(0.55, 0.85, 1.2, 0.42);
-    }
-    if (look.mane) part(box(1.6, 1.2, 0.6), mat(look.mane), 0, 2.2, 1.0, root); // たてがみ
-    if (look.heads === 3) {
-      // 三つ首：左右に首と頭を足す（噛みつきで動かす）
-      heads = [-1, 1].map((sd) => {
-        const pv = pivot(root, sd * 0.55, 2.1, 1.2);
-        part(box(0.5, 0.5, 0.9), bodyMat, 0, 0.1, 0.35, pv);
-        part(box(0.7, 0.6, 0.95), bodyMat, 0, 0.3, 0.95, pv);
-        part(box(0.5, 0.25, 0.5), bodyMat, 0, 0.12, 1.55, pv);
-        part(box(0.1, 0.1, 0.05), em, -0.2, 0.42, 1.44, pv);
-        part(box(0.1, 0.1, 0.05), em, 0.2, 0.42, 1.44, pv);
-        const e = part(cone(0.09, 0.45, 5), horn, 0, 0.75, 0.75, pv);
-        e.rotation.x = -0.5;
-        pv.rotation.y = sd * 0.45;
-        pv.userData.rx = 0;
-        return pv;
-      });
-    }
-  }
-  group.scale.setScalar(scale);
-  return { group, root, armL, armR, legL, legR, bodyMat, heads };
+  // 形と質感は W2（M：ボスと大型モンスター）の担当ファイルで作る：models_ext.js → materials/boss_beast.js
+  // 回す軸（pivot）の位置・部品の名前と戻り値の形は元のまま
+  return makeExtMonster(color, look.monster ? look : { ...look, monster: 'beast' });
 }

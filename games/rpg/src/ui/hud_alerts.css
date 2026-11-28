@@ -1,0 +1,107 @@
+/* =====================================================================
+   HUD の重ね物（ui/hud_alerts.js・hud_aim.js）：エリア名・ボス名の帯／必殺技の警告／調べるの案内／視点の案内／
+   一人称の照準と照準の先の敵の札／被弾の縁と方向マーカー／足元の予兆／盾の縁／蘇生のゲージ／暗転／トースト
+   hud.css の先頭で @import している（背の低い画面・タッチの上書きは hud.css の末尾）
+   出す順位（同時に出さない）：必殺技の警告 ＞ エリア名・ボス名の帯 ＞ トースト（hud_alerts.js が決める）
+   ===================================================================== */
+/* エリア名・ボス名の帯：画面の上寄り（上端は既定で 88px。ボスの HP バー・警告の箱が出ていればその下＝JS が --bn-top を書く）。
+   遊ぶ場所・ボスの頭にかぶらないよう低く・短く：文字のまわりだけ暗くし、左右は早めに透明に。上下に金の細線。出入りの濃さは JS（ゲームの時間）で */
+.rpg-banner{display:none;position:absolute;left:50%;top:max(var(--bn-top,0px),88px);transform:translateX(-50%);transform-origin:50% 0;flex-direction:column;align-items:center;gap:1px;
+  width:min(780px,72vw);padding:7px 0 9px;white-space:nowrap;text-align:center;pointer-events:none;will-change:opacity,transform;
+  background:linear-gradient(90deg,rgba(6,6,9,0),rgba(6,6,9,.6) 28%,rgba(6,6,9,.6) 72%,rgba(6,6,9,0))}
+.rpg-banner::before,.rpg-banner::after{content:"";position:absolute;left:18%;right:18%;height:1px;background:linear-gradient(90deg,transparent,var(--ui-line) 22%,var(--ui-gold-hi) 50%,var(--ui-line) 78%,transparent)}
+.rpg-banner::before{top:0}.rpg-banner::after{bottom:0}
+@media (max-width:1500px){.rpg-banner{top:max(var(--bn-top,0px),118px)}}
+.hud-bn-over{font:600 13px/1 var(--f-title);letter-spacing:.4em;padding-left:.4em;color:var(--ui-gold);text-shadow:0 1px 2px #000}
+/* 大きな名前：金のグラデーションの字（.tx）の後ろに、同じ字の影だけの層（.sh）を重ねる（大きな filter を使わずに縁を付ける） */
+.hud-bn-main{position:relative;display:block;font:900 34px/1.2 var(--f-title);letter-spacing:.22em;padding:0 0 1px .22em;text-shadow:none}
+.hud-bn-main .sh{position:absolute;inset:0;padding:inherit;color:transparent;text-shadow:0 2px 2px rgba(0,0,0,.95),0 0 12px rgba(0,0,0,.75)}
+.hud-bn-main .tx{position:relative;color:transparent;background:linear-gradient(180deg,#fff7dc 0%,#f2d892 40%,#c89a4a 64%,#f2d999 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.rpg-banner.alert{background:linear-gradient(90deg,rgba(40,4,4,0),rgba(40,4,4,.66) 28%,rgba(40,4,4,.66) 72%,rgba(40,4,4,0))}
+.rpg-banner.alert::before,.rpg-banner.alert::after{background:linear-gradient(90deg,transparent,rgba(255,96,64,.7) 22%,#ffb39a 50%,rgba(255,96,64,.7) 78%,transparent)}
+.rpg-banner.alert .hud-bn-main{font-size:30px}
+.rpg-banner.alert .hud-bn-main .tx{background:linear-gradient(180deg,#fff4ee 0%,#ffc2ac 42%,#ee5a40 72%,#ffd6c6 100%);-webkit-background-clip:text;background-clip:text}
+
+/* 必殺技の警告（箱の top は JS がボスの HP バーの下に合わせる）。下の細い帯が残り時間。
+   ボスの構えを隠さないよう、箱は低く・真ん中を透かす。0.8 秒大きく出した後は .mini で上へ縮む（JS がゲームの時間で付ける） */
+.rpg-ultwarn{display:none;position:absolute;inset:0;pointer-events:none}
+.hud-uw-edge{position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 50%,transparent 60%,rgba(150,10,6,.3) 84%,rgba(200,18,8,.58) 100%);animation:hud-pulse .7s ease-in-out infinite}
+.rpg-ultwarn-box{position:absolute;left:50%;top:96px;transform:translateX(-50%);transform-origin:50% 0;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:min(540px,80vw);padding:8px 60px 12px;white-space:nowrap;
+  background:linear-gradient(90deg,rgba(40,4,4,0),rgba(40,4,4,.84) 18%,rgba(40,4,4,.56) 50%,rgba(40,4,4,.84) 82%,rgba(40,4,4,0));transition:transform .3s ease-out}
+.rpg-ultwarn-box.mini{transform:translateX(-50%) scale(.82)}
+.rpg-ultwarn-box::before,.rpg-ultwarn-box::after{content:"";position:absolute;left:8%;right:8%;height:1px;background:linear-gradient(90deg,transparent,rgba(255,96,64,.75) 22%,#ffc0a8 50%,rgba(255,96,64,.75) 78%,transparent)}
+.rpg-ultwarn-box::before{top:0}.rpg-ultwarn-box::after{bottom:0}
+.hud-uw-top{display:flex;align-items:center;gap:9px;font:700 15px/1 var(--f-ui);letter-spacing:.2em;color:#ffb8a4;text-shadow:0 1px 2px #000}
+.rpg-ultwarn-box big{font:900 30px/1.2 var(--f-title);letter-spacing:.16em;color:#fff4ec;text-shadow:0 0 14px rgba(255,40,20,.85),0 2px 3px #000,0 0 3px #000}
+.rpg-ultwarn-box small{display:flex;align-items:center;gap:9px;font:700 18px/1.2 var(--f-ui);letter-spacing:.08em;color:#fff;text-shadow:0 1px 2px #000,0 0 8px rgba(0,0,0,.85)}
+.rpg-ultwarn-box small::before{content:"";width:8px;height:8px;background:var(--ui-gold-hi);transform:rotate(45deg);box-shadow:0 0 0 1px #000}
+.hud-uw-time{position:absolute;left:50%;bottom:4px;width:46%;height:3px;margin-left:-23%;background:rgba(0,0,0,.55);box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+.hud-uw-time i{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform;background:linear-gradient(90deg,#ff6a4a,#fff4ec 50%,#ff6a4a)}
+
+/* 調べるの案内（style.display は block / none） */
+.rpg-prompt{display:none;position:absolute;left:50%;bottom:calc(var(--hud-m) + 168px);transform:translateX(-50%);padding:9px 34px 10px;white-space:nowrap;font:600 16px/24px var(--f-ui);letter-spacing:.08em;
+  background:linear-gradient(90deg,rgba(8,8,11,0),rgba(8,8,11,.88) 16%,rgba(8,8,11,.88) 84%,rgba(8,8,11,0))}
+.rpg-prompt::before,.rpg-prompt::after{content:"";position:absolute;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,var(--ui-line) 25%,var(--ui-gold-hi) 50%,var(--ui-line) 75%,transparent)}
+.rpg-prompt::before{top:0}.rpg-prompt::after{bottom:0}
+.rpg-prompt .ui-key{height:24px;min-width:26px;margin-right:12px;font-size:14px;vertical-align:top}
+/* 視点操作の案内 */
+.rpg-hint{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,52px);padding:8px 26px 9px;white-space:nowrap;font:500 14px/1 var(--f-ui);letter-spacing:.06em;color:var(--ui-ink2);
+  background:linear-gradient(90deg,rgba(8,8,11,0),rgba(8,8,11,.8) 16%,rgba(8,8,11,.8) 84%,rgba(8,8,11,0))}
+.hud-mouse{display:inline-block;position:relative;width:11px;height:16px;margin-right:9px;vertical-align:-3px;border:1px solid var(--ui-gold);border-radius:6px}
+.hud-mouse::before{content:"";position:absolute;left:4px;top:2px;width:1px;height:4px;background:var(--ui-gold)}
+
+/* 一人称の照準：4本の短い線（1本ずつ 1px の暗い縁。明るい敵や炎の上でも消えない）＋真ん中に金の小さなひし形。
+   敵・ボスに重なっている間（.hot）は線が赤くなり、外側に細い輪 */
+.rpg-cross{display:none;position:absolute;left:50%;top:50%;width:30px;height:30px;transform:translate(-50%,-50%)}
+.rpg-cross b{position:absolute;background:#f6eedc;box-shadow:0 0 0 1px rgba(0,0,0,.86),0 0 3px rgba(0,0,0,.45)}
+.rpg-cross .t,.rpg-cross .b{left:14px;width:2px;height:9px}
+.rpg-cross .t{top:0}.rpg-cross .b{bottom:0}
+.rpg-cross .l,.rpg-cross .r{top:14px;width:9px;height:2px}
+.rpg-cross .l{left:0}.rpg-cross .r{right:0}
+.rpg-cross i{position:absolute;left:13px;top:13px;width:4px;height:4px;background:var(--ui-gold-hi);transform:rotate(45deg);box-shadow:0 0 0 1px rgba(0,0,0,.8)}
+.rpg-cross u{position:absolute;inset:-6px;border-radius:50%;border:2px solid #ff7656;box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 0 0 1px rgba(0,0,0,.5);opacity:0;transform:scale(1.3);transition:opacity .12s,transform .12s}
+.rpg-cross.hot b{background:#ff9378}
+.rpg-cross.hot i{background:#ffe0d4}
+.rpg-cross.hot u{opacity:1;transform:none}
+/* 一人称の照準の先の敵：照準の 40px 下の決まった位置に、名前の札と HP の帯（頭上のバー ui/bars.js と同じ作り：古金の細い縁・黒い溝・赤い帯）。
+   この間は、その敵の頭上のバーは隠れる（同じ HP を2本出さない） */
+.hud-aim{display:none;position:absolute;left:50%;top:calc(50% + 40px);transform:translateX(-50%);flex-direction:column;align-items:center;gap:4px;white-space:nowrap}
+.hud-aim-nm{padding:3px 10px 4px;font:700 13px/1 var(--f-ui);letter-spacing:.08em;color:#f4e6cf;text-shadow:0 1px 2px #000;background:rgba(8,7,9,.8);box-shadow:0 0 0 1px rgba(176,140,74,.62)}
+.hud-aim-bar{position:relative;display:block;width:100px;height:12px;background:rgba(8,7,9,.88);box-shadow:inset 0 0 0 1.5px rgba(176,140,74,.95),inset 0 0 0 3px rgba(0,0,0,.92),0 0 0 1px rgba(0,0,0,.5)}
+.hud-aim-bar u{position:absolute;left:3px;right:3px;top:3px;bottom:3px;transform-origin:0 50%;text-decoration:none;background:linear-gradient(180deg,#e8846c,#d23a2c 30%,#9a1a12 75%,#5c0c08)}
+.hud-aim.low u{background:linear-gradient(180deg,#ffb9a6,#ff5a40 35%,#b3170d)}
+
+/* 被弾の赤い縁・方向マーカー */
+.rpg-vignette{display:none;position:absolute;inset:0;z-index:-1;opacity:0;will-change:opacity;background:radial-gradient(ellipse at 50% 50%,transparent 50%,rgba(150,10,6,.42) 78%,rgba(196,16,8,.82) 100%)}
+.rpg-marker{display:none;position:absolute;left:50%;top:50%;width:0;height:0}
+.rpg-marker::before{content:"";position:absolute;left:-27px;top:-219px;width:54px;height:33px;background:rgba(0,0,0,.6);clip-path:polygon(50% 0,100% 100%,50% 70%,0 100%)}
+.rpg-marker i{position:absolute;left:-23px;top:-214px;width:46px;height:26px;background:linear-gradient(180deg,#ffbaa6,#e8432d 55%,#8e1d12);clip-path:polygon(50% 0,100% 100%,50% 68%,0 100%)}
+/* 足元の予兆の警告（一人称） */
+.rpg-danger{display:none;position:absolute;inset:0}
+.hud-dg-edge{position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 52%,transparent 54%,rgba(255,128,40,.3) 84%,rgba(255,104,24,.56) 100%);animation:hud-pulse .45s ease-in-out infinite}
+.rpg-danger span{position:absolute;left:50%;top:64%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 34px 9px;white-space:nowrap;font:700 16px/1 var(--f-ui);letter-spacing:.1em;color:#ffe2c4;
+  background:linear-gradient(90deg,rgba(64,24,4,0),rgba(64,24,4,.9) 16%,rgba(64,24,4,.9) 84%,rgba(64,24,4,0))}
+.rpg-danger .hud-warn-ico::before{background:linear-gradient(180deg,#ffb15c,#d9590f)}
+/* 盾の縁（一人称で構えている間） */
+.rpg-guardview{display:none;position:absolute;left:50%;bottom:-20vh;width:72vw;height:58vh;transform:translateX(-50%);border-radius:50% 50% 0 0;
+  border:2px solid rgba(124,198,238,.72);border-bottom:0;background:radial-gradient(ellipse at 50% 100%,rgba(108,191,238,.26),rgba(108,191,238,.08) 58%,rgba(108,191,238,0) 76%);
+  box-shadow:inset 0 0 26px rgba(108,191,238,.32),0 0 16px rgba(108,191,238,.3)}
+.rpg-guardview::before{content:"";position:absolute;inset:12px 12px 0;border-radius:50% 50% 0 0;border:1px solid rgba(201,236,255,.35);border-bottom:0}
+/* 蘇生のゲージ */
+.rpg-revive{display:none;position:absolute;left:50%;top:60%;transform:translateX(-50%);width:min(400px,70vw);text-align:center}
+.rpg-revive span{display:block;margin-bottom:7px;font:700 15px/1.2 var(--f-ui);letter-spacing:.06em;color:#c8f5d6}
+.hud-rv-bar{position:relative;height:10px;background:rgba(0,0,0,.76);box-shadow:0 0 0 1px #000,0 0 0 2px rgba(210,173,98,.45)}
+.hud-rv-bar i{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(180deg,#d2f7de,#5fd68f 40%,#1d6f41)}
+/* 暗転 */
+.rpg-fade{position:fixed;inset:0;z-index:15;background:#000;opacity:0;pointer-events:none}
+
+/* ================= トースト（shared の .g3-toast を上書き）：両端が消える黒の帯＋上下に金の細線。最大 560px・2行まで =================
+   広い画面では下の段のスキル欄と地図の間（左右に 48px 以上空く）。狭い画面ではスキル欄の上へ上げる。必殺技の警告の間は隠す */
+body .g3-toasts{bottom:calc(var(--hud-m) + 16px);gap:8px}
+body .g3-toast{position:relative;box-sizing:border-box;max-width:560px;padding:9px 62px 10px;border-radius:0;text-align:center;font:600 16px/1.5 var(--f-ui);letter-spacing:.05em;color:var(--ui-ink);
+  word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;
+  text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.6);background:linear-gradient(90deg,rgba(6,6,9,0),rgba(6,6,9,.86) 18%,rgba(6,6,9,.86) 82%,rgba(6,6,9,0))}
+body .g3-toast::before,body .g3-toast::after{content:"";position:absolute;left:7%;right:7%;height:1px;background:linear-gradient(90deg,transparent,rgba(210,173,98,.55) 22%,var(--ui-gold-hi) 50%,rgba(210,173,98,.55) 78%,transparent)}
+body .g3-toast::before{top:0}body .g3-toast::after{bottom:0}
+body.hud-warn-on .g3-toasts{visibility:hidden}
+@media (max-width:1759px){body .g3-toasts{bottom:calc(var(--hud-m) + 132px)}}

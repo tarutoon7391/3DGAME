@@ -1,15 +1,74 @@
 // 衣装スキン その8（重騎士、ブーメラン使い〜献身者）。部品は costume_kit.js
-import { metal, glow } from './costume_kit.js';
+import { metal, glow, surf } from './costume_kit.js';
+import { mat, geo, part } from './models.js';
+import { arcBandGeometry } from './materials/char_shapes.js';
+import { greatHelmGeometry, plumeGeometry } from './materials/char_gear.js';
 
 const LEATHER = 0x6b4423;
 const GOLD = 0xffcc33;
 const SKIN = 0xf1c27d;
 
+/**
+ * 重騎士（画質 high）：筒形の兜（前から頭頂を越える稜線・真鍮の帯と鋲・目のすき間）に扇に広がる赤い房飾り、えり当て、
+ * 胸と背の稜線、真鍮の縁取り、3枚重ねの肩当て（首を守る立てた板つき）、腰の草摺と太ももの板、ひざ当て・鉄靴。
+ * 腕の見えるすき間は鎖かたびら（bodyLook）
+ */
+function knightHi(k) {
+  const R = k.R;
+  // 板金：暗い鋼。地色は暗く、少し暖かい灰色（金属は映り込みに地色が掛かるので、紫の城の光や青い空を映しても
+  // ラベンダー色のプラスチックに見えず灰色に寄る）。くすみの汚れ（マスクの所に茶色）を足す。光は真鍮の縁と板のふちに細く出る
+  const steel = (c, flat = true, rough = 0.44) => mat(c, { metalness: 0.78, roughness: rough, flatShading: flat, surface: { kind: 'metal', tint: 0x4a3c30, tintAmt: 0.28 } });
+  const plate = steel(0x7d7a75);
+  const dark = steel(0x52504c);
+  const plateS = steel(0x7d7a75, false); // なめらかな陰影（兜）
+  const plateR = steel(0x7d7a75, false, 0.58); // 肩当て：真上のランタンの照り返しが丸く白く出ないよう、少し粗く
+  const trim = mat(0xa8863e, { metalness: 0.85, roughness: 0.4, flatShading: false, surface: { kind: 'metal' } }); // 真鍮の縁
+  const black = 0x15161a;
+  // ---- 兜 ----
+  const H = geo('kn2_helm', () => greatHelmGeometry());
+  part(H.shell, plateS, 0, 0, 0, R);
+  part(H.trim, trim, 0, 0, 0, R);
+  part(geo('kn_slit', () => arcBandGeometry(0.3, 0.045, -1.05, 2.1, 12)), mat(black, { surface: null, roughness: 0.6 }), 0, 1.9, 0, R); // 目のすき間（稜線が左右に分ける）
+  for (const y of [1.74, 1.68]) for (const a of [-0.5, -0.3, 0.3, 0.5]) k.b(0.026, 0.026, 0.02, black, Math.sin(a) * 0.3, y, Math.cos(a) * 0.3, R, 0, a, 0); // 息の穴
+  k.cy(0.032, 0.042, 0.06, trim, 0, 2.255, -0.025); // 房飾りの台
+  // 房飾り：頭頂の後ろから扇に広がって背中へ垂れる馬の毛（細い平たい毛の束。根元は暗く毛先は明るい。つやは控えめ）
+  part(geo('kn2_plume', () => plumeGeometry()), mat(0x6c181d, { flatShading: false, roughness: 0.9, surface: { kind: 'hair' } }), 0, 0, 0, R);
+  k.bx(0.5, 0.1, 0.46, dark, 0, 1.575, 0, R, { r: 0.03 }); // えり当て
+  // ---- 胸当て・背当て（稜線と真鍮の縁） ----
+  k.bx(0.82, 0.76, 0.54, plate, 0, 1.22, 0, R, { r: 0.05, top: [1.03, 1.02], bot: [0.92, 0.94] });
+  k.b(0.06, 0.7, 0.04, dark, 0, 1.24, 0.268);
+  k.b(0.05, 0.62, 0.03, dark, 0, 1.27, -0.27); // 背の稜線
+  k.b(0.8, 0.03, 0.5, trim, 0, 0.865, 0); // 胸当てのすその縁
+  for (const x of [-0.26, 0.26]) for (const y of [1.48, 1.3]) k.b(0.035, 0.035, 0.02, trim, x, y, -0.275); // 背中の鋲
+  // ---- 草摺（3段）と太ももの板 ----
+  for (let i = 0; i < 3; i++) k.bx(0.78, 0.1, 0.5 + i * 0.02, i % 2 ? plate : dark, 0, 0.82 - i * 0.09, 0, R, { r: 0.02, top: [1, 1], bot: [1.03, 1.03] });
+  for (const x of [-0.17, 0.17]) {
+    k.bx(0.26, 0.22, 0.05, plate, x, 0.6, 0.27, R, { r: 0.02, top: [1, 1], bot: [1.08, 1], rx: 0.12 });
+    k.bx(0.26, 0.22, 0.05, plate, x, 0.6, -0.27, R, { r: 0.02, top: [1, 1], bot: [1.08, 1], rx: -0.12 });
+    k.b(0.27, 0.025, 0.05, trim, x, 0.5, 0.282, R, 0.12);
+    k.b(0.27, 0.025, 0.05, trim, x, 0.5, -0.282, R, -0.12);
+  }
+  // ---- 肩当て（丸い肩の板の下に3枚の板を重ね、真鍮の縁と鋲。内側に首を守る立てた板）・ひじ当て・籠手 ----
+  k.pauldrons(plateR, trim, 1.1, 3, true, 0.01, 0.26);
+  for (const a of k.arms) {
+    k.bx(0.27, 0.2, 0.29, plate, 0, -0.32, 0, a, { r: 0.05 }); // ひじ当て
+    k.bx(0.16, 0.12, 0.06, dark, 0, -0.32, -0.16, a, { r: 0.02 }); // ひじの扇
+  }
+  k.gloves(plate, 0.34);
+  // ---- すね当て・ひざ当て・鉄靴 ----
+  k.shins(plate, -0.1, -0.7);
+  for (const l of k.legs) for (const y of [-0.7, -0.12]) k.b(0.3, 0.03, 0.33, trim, 0, y, 0.01, l); // すね当ての上下の真鍮の縁
+  k.boots(dark, 0.16);
+}
+
 export const COSTUMES_H = {
   // 重騎士：西洋甲冑を基調とした重装備の鎧（盾はそのまま持つ）
   knight: {
-    body: 0x999999, cape: 0x4a4a4a, pants: 0x5a5a5a,
+    body: 0x999999, cape: 0x6a1c22, pants: 0x5a5a5a,
+    bodyLook: { kind: 'chain', metalness: 0.55, roughness: 0.55 }, // 腕のすき間に見える鎖かたびら
+    capeLook: { clasp: 0xb8994a, hem: 0x3a0c10, z: -0.325, wide: 0.06 },
     make(k) {
+      if (k.hi) return knightHi(k);
       const plate = metal(0xa8a8a8);
       const dark = metal(0x6e6e6e);
       // 兜（グレートヘルム：目のすき間と通気穴、頭頂の飾り）
