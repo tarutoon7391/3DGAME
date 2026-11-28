@@ -2,6 +2,7 @@
 // 最後に描く（深度を消してから描く）ので、壁に近づいても欠けたりめり込んだりしない
 //
 // 腕は「右手」「左手（両手の拳の職業だけ）」「影分身の薄い左手」の3本。どれも 位置のずれ（off）→ 肩（pivot）→ 手 → 持ち方（holder）→ ひねり（twist）→ 武器
+// 腕当て・袖と籠手の手の形は materials/vm_arm.js（職業ごとに着せ替え、手は武器の握りに指を巻きつける）
 // 振り方は武器の style（src/weaponmodel.js）で変わる。技ごとの特別な動きは p.vmAnim = { kind, t, dur }（jobs.js から）
 import * as THREE from 'three';
 import { PLAYER } from './data/player.js';
@@ -11,14 +12,18 @@ import { buildWeapon, HOLD_ROT, HOLD_POS } from './weaponmodel.js';
 import { animateSpecial, vertical } from './vmanim.js';
 import { createBladeAura } from './vmaura.js';
 import { starTexture } from './fxtex.js';
+import { GearMaterial } from './materials/gear_mat.js';
+import { faceted } from './materials/gear_geo.js';
+import { armKit, dressArm, undressArm, dragonArm, fitArm } from './materials/vm_arm.js';
 
 const ORDER = 10000; // 透明物よりも後に描く
 const LEFT_X = -0.72; // 左手の肩（右手の肩から見た位置）
 const GHOST_DELAY = 0.12; // 分身の追い打ち（combat.js）と同じ遅れ
 
 function vmMat(color, extra = {}) {
-  // transparent にして描画順を最後へ回す（不透明度は 1 のまま、深度は書く）
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true, transparent: true, opacity: 1, depthWrite: true, ...extra });
+  // transparent にして描画順を最後へ回す（不透明度は 1 のまま、深度は書く）。extra.surface があれば手続きテクスチャの質感。
+  // 手元の照り返し（materials/gear_mat.js）つき：エリアの空の一色に染まらず、金属が金属に見える
+  return new GearMaterial({ color, roughness: 0.6, transparent: true, opacity: 1, depthWrite: true, ...extra });
 }
 const ghostMat = (color) => new THREE.MeshBasicMaterial({
   color: new THREE.Color(color).lerp(new THREE.Color(0xb388ff), 0.65), transparent: true, opacity: 0.38,
@@ -49,42 +54,42 @@ export function createViewModel(renderer, camera) {
     return m;
   };
   const look = PLAYER.look;
-  const armorMat = vmMat(look.armorColor);
-  const skinMat = vmMat(0xf1c27d);
+  let curLook = look; // 腕を着せた職業の見た目
+  const dragonSkin = vmMat(0xc62828, { roughness: 0.5 }); // 竜化中の手
   const ghostArmMat = ghostMat(0x7e57c2);
-  mats.push(armorMat, skinMat, ghostArmMat);
+  mats.push(dragonSkin, ghostArmMat);
 
-  /** 腕を1本作る（肩から前へ 0.42m、その先に手） */
-  function makeArm(armMat, handMat, baseX, baseY, baseZ) {
+  /** 腕を1本作る（肩 → 手 → 持ち方 → ひねり）。腕当て・袖・籠手の手は dressArm で着せる。mirror：左手 */
+  function makeArm(baseX, baseY, baseZ, mirror) {
     const off = new THREE.Group();
     off.position.set(baseX, baseY, baseZ);
     root.add(off);
     const pivot = new THREE.Group();
     off.add(pivot);
-    add(new THREE.BoxGeometry(0.11, 0.11, 0.42), armMat, 0, 0, -0.19, pivot);
     const hand = new THREE.Group();
     hand.position.set(0, 0, -0.42);
     pivot.add(hand);
-    const handMesh = add(new THREE.BoxGeometry(0.1, 0.1, 0.1), handMat, 0, 0, 0, hand);
+    const handMesh = add(new THREE.BoxGeometry(0.1, 0.1, 0.1), dragonSkin, 0, 0, 0, hand); // 竜化中だけ見せる手
+    handMesh.visible = false;
     const holder = new THREE.Group();
     hand.add(holder);
     const twist = new THREE.Group();
     holder.add(twist);
-    return { off, pivot, hand, handMesh, holder, twist, base: [baseX, baseY, baseZ], weapon: null };
+    return { off, pivot, hand, handMesh, holder, twist, base: [baseX, baseY, baseZ], weapon: null, mirror, dress: null };
   }
-  const R = makeArm(armorMat, skinMat, 0, 0, 0);
-  const L = makeArm(armorMat, skinMat, LEFT_X, 0, 0);
-  const Gh = makeArm(ghostArmMat, ghostArmMat, -0.3, 0.03, 0.05); // 影分身の薄い左手
+  const R = makeArm(0, 0, 0, false);
+  const L = makeArm(LEFT_X, 0, 0, true);
+  const Gh = makeArm(-0.3, 0.03, 0.05, true); // 影分身の薄い左手
   L.off.visible = false;
   Gh.off.visible = false;
   const aura = createBladeAura(R, ORDER); // 魔力付与の紫のオーラ
   // 竜化中の手：赤いうろこの腕と白い爪（武器は持たない）
-  const clawMat = vmMat(0xfff3e0);
+  const clawMat = vmMat(0xfff3e0, { roughness: 0.45 });
   mats.push(clawMat);
   const claws = [R, L].map((A) => {
     const g = new THREE.Group();
     for (let i = 0; i < 3; i++) {
-      const c = add(new THREE.ConeGeometry(0.045, 0.32, 5), clawMat, (i - 1) * 0.045, 0.05, -0.16, g);
+      const c = add(faceted(new THREE.ConeGeometry(0.045, 0.32, 5)), clawMat, (i - 1) * 0.045, 0.05, -0.16, g);
       c.rotation.x = -Math.PI / 2 - 0.4;
     }
     g.visible = false;
@@ -124,11 +129,11 @@ export function createViewModel(renderer, camera) {
     for (const g of claws) g.visible = on;
     if (R.weapon) R.weapon.group.visible = !on;
     if (L.weapon) L.weapon.group.visible = !on;
-    armorMat.color.setHex(on ? 0x8e1b1b : armorBase);
-    skinMat.color.setHex(on ? 0xc62828 : 0xf1c27d);
-    R.handMesh.visible = on || R.weapon?.hold !== 'fist';
+    for (const A of [R, L]) {
+      A.handMesh.visible = on;
+      dragonArm(A, on);
+    }
   }
-  let armorBase = look.armorColor;
   // 手品の帽子（左手の前に、口を上にして持つ）
   const hat = new THREE.Group();
   hat.position.set(-0.24, -0.17, -0.5);
@@ -154,6 +159,12 @@ export function createViewModel(renderer, camera) {
     for (const m of flashMats) m.emissive.setHex(hex);
   };
 
+  /** 腕と手を着せる（職業の見た目で腕当て・袖が変わる）。jobId が null なら素手（握りこぶし） */
+  function dress(A, makeMat, jobId, w) {
+    dressArm(A, { kit: armKit(curLook), look: curLook, makeMat, order: ORDER + 1, weapon: w, jobId });
+    if (dragonOn && A !== Gh) dragonArm(A, true);
+  }
+  const EMPTY = { hold: 'up', group: { scale: new THREE.Vector3(1, 1, 1) } }; // 何も持たない手
   /** 腕に武器を持たせる。mirror：左手（左右反転の持ち方） */
   function arm(A, jobId, colors, makeMat, mirror) {
     if (A.weapon) {
@@ -173,13 +184,29 @@ export function createViewModel(renderer, camera) {
     A.holder.rotation.set(r[0], mirror ? -r[1] : r[1], mirror ? -r[2] : r[2]);
     A.baseRot = A.holder.rotation.clone();
     A.holder.position.set(mirror ? -hp[0] : hp[0], hp[1], hp[2]);
-    A.handMesh.visible = A.weapon.hold !== 'fist'; // 籠手・爪は手にかぶせる
+    if (dragonOn && A !== Gh) A.weapon.group.visible = false;
+    dress(A, makeMat, jobId, A.weapon);
     return A.weapon;
   }
+  /** 左手の武器を外して素手にする（拳を握った手） */
+  function unarmLeft() {
+    if (L.weapon) {
+      L.twist.remove(L.weapon.group);
+      L.weapon.mats.forEach((m) => m.dispose());
+      L.weapon = null;
+    }
+    const r = HOLD_ROT.up;
+    L.holder.rotation.set(r[0], -r[1], -r[2]);
+    L.baseRot = L.holder.rotation.clone();
+    L.holder.position.set(0, 0, 0);
+    dress(L, vmMat, null, EMPTY);
+  }
   function equip(jobId, lk, accent) {
+    curLook = lk;
     const colors = { metal: lk.swordColor, accent, armor: lk.armorColor };
     weapon = arm(R, jobId, colors, vmMat, false);
     if (weapon.dual) arm(L, jobId, colors, vmMat, true);
+    else unarmLeft();
     L.off.visible = weapon.dual;
     arm(Gh, jobId, colors, (c) => ghostMat(c), true);
     flashMats = weapon.flashMats;
@@ -194,11 +221,7 @@ export function createViewModel(renderer, camera) {
     if (on === akimbo || weapon?.dual) return;
     akimbo = on;
     if (on) arm(L, weaponId, curColors, vmMat, true);
-    else if (L.weapon) {
-      L.twist.remove(L.weapon.group);
-      L.weapon.mats.forEach((m) => m.dispose());
-      L.weapon = null;
-    }
+    else unarmLeft();
   }
   equip(DEFAULT_JOB, look, 0xffd54f);
 
@@ -401,6 +424,7 @@ export function createViewModel(renderer, camera) {
       } else muzzle.visible = false;
       if (Rp.aim) R.holder.rotation.set(AIM_ROT[0], AIM_ROT[1], AIM_ROT[2]);
       else if (R.baseRot) R.holder.rotation.copy(R.baseRot);
+      fitArm(R); // 持ち方が変わったら、手を握りへ・腕を手首へ置き直す
       // 左手（両手の拳の職業だけ。大盤振る舞いの両手の振り上げでも出す）。左右反転して置く
       setDragon(!!p.dragon); // 竜化中は赤い腕と爪
       hat.visible = hatK > 0;
@@ -423,6 +447,7 @@ export function createViewModel(renderer, camera) {
         L.off.position.set(LEFT_X - Lp.x, Lp.y, Lp.z);
         L.pivot.rotation.set(Lp.rx, -Lp.ry, -Lp.rz, 'YXZ');
         L.twist.rotation.y = -Lp.twist;
+        fitArm(L);
       }
       // 影分身：左の薄い手が少し遅れて、右手と左右反転の同じ動きをする
       clock += dt;
@@ -438,19 +463,22 @@ export function createViewModel(renderer, camera) {
         const o = 0.3 + 0.12 * Math.sin(clock * 6);
         ghostArmMat.opacity = o;
         Gh.weapon?.mats.forEach((m) => (m.opacity = o));
+        Gh.dress?.mats.forEach((m) => (m.opacity = o));
       }
     },
-    /** 職業の見た目に替える（防具の色と、手に持つ武器） */
+    /** 職業の見た目に替える（腕当て・袖の色と、手に持つ武器） */
     setLook(lk, jobId = DEFAULT_JOB, color = '#ffd54f') {
-      armorBase = lk.armorColor;
-      if (!dragonOn) armorMat.color.setHex(lk.armorColor);
-      if (jobId !== weaponId) equip(jobId, lk, parseInt(String(color).replace('#', ''), 16));
+      // 職業が同じでも見た目（武器の色・腕の色）が違えば着せ替える（起動時の仮の見た目から職業の見た目へ）
+      if (jobId !== weaponId || lk !== curLook) equip(jobId, lk, parseInt(String(color).replace('#', ''), 16));
     },
     dispose() {
       camera.remove(root);
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
-      for (const A of [R, L, Gh]) A.weapon?.mats.forEach((m) => m.dispose());
+      for (const A of [R, L, Gh]) {
+        A.weapon?.mats.forEach((m) => m.dispose());
+        undressArm(A);
+      }
       aura.dispose();
     },
   };
