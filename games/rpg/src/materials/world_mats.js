@@ -11,6 +11,7 @@
 // エリアに合わせて決める値（高台の高さ・地面の色）は関数で受け取る：(色, opts, ctx{ wallH, ground }) => 部品
 import * as THREE from 'three';
 import { SurfaceMaterial, hasSurface } from './surface.js';
+import { isHigh } from '../quality.js';
 import './world_tex.js';
 import './world_tex_b.js';
 import './world_tex_c.js';
@@ -314,8 +315,10 @@ export function createWorldMats(area) {
       if (!m) {
         const look = lookFor(areaId, role, color, opts, actx);
         const { mat: over = null, color: col = null, smooth = false, ...surface } = look || {};
+        // 画質 low は模様を貼らない（surface.js）。模様の割れ目だけを光らせる質感（emis）は、模様が無いと面全体が光るので発光を消す
+        const lowOver = !isHigh() && look && look.emis ? { emissiveIntensity: 0 } : null;
         m = new SurfaceMaterial({
-          color: col ?? color, roughness: 0.9, flatShading: !smooth, ...(opts || {}), ...(over || {}),
+          color: col ?? color, roughness: 0.9, flatShading: !smooth, ...(opts || {}), ...(over || {}), ...(lowOver || {}),
           surface: look ? (smooth ? { vnormal: true, ...surface } : surface) : null,
         });
         cache.set(key, m);

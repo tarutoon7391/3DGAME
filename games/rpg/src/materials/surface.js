@@ -220,6 +220,11 @@ export class SurfaceMaterial extends THREE.MeshStandardMaterial {
 
   /** 質感の指定を変える（null で外す）。種類が変わるとシェーダの作り直しになるので、作るときに1回が基本 */
   setSurface(surface) {
+    // 画質 low は模様を貼らない（普通の MeshStandardMaterial と同じ重さ。docs/visual-plan.md §5「low は今の重さを超えない」。
+    // 模様を読むシェーダは low でも画面の大部分にかかり、fps が予算（before の 92%）を下回ったため）。
+    // 材質を作った時の画質で決まる（途中で画質を変えたときは、次のエリア読み込み・次に作るキャラから反映）。
+    // 模様が無いと色の意味が変わる材質（ボスの頂点色の詰め方など）は、クラスに static keepLow = true を付けて low でも貼る
+    if (!isHigh() && !this.constructor.keepLow) surface = null;
     if (!surface || !surface.kind || !KINDS.has(surface.kind)) {
       this.surface = null;
       this.surfUniforms = null;

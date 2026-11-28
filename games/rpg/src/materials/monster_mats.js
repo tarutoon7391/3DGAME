@@ -148,6 +148,9 @@ const EMIS = /* glsl */ `
  *   vpack：頂点色を R＝明るさ・G＝差し色・B＝光る所 として読む
  */
 export class BossMaterial extends SurfaceMaterial {
+  // 画質 low でも模様を貼る（頂点色に「明るさ・差し色・光る所」を詰めているので、普通の材質に戻すと色が狂う。surface.js）
+  static keepLow = true;
+
   setSurface(surface) {
     super.setSurface(surface);
     const s = this.surface;
