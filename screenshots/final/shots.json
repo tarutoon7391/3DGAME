@@ -1,0 +1,188 @@
+{
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "gpu": "default",
+  "quality": "default",
+  "commit": "897ea5d",
+  "renderer": "ANGLE (AMD, AMD Radeon(TM) 860M Graphics (0x00001114) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "scenes": [
+    {
+      "id": "01_forest",
+      "title": "1-1 迷いの森（屋外・昼・生け垣の迷路）三人称・迷路の標準の見下ろし角",
+      "file": "01_forest.png",
+      "state": {
+        "area": "forest",
+        "step": 0,
+        "me": {
+          "x": -3,
+          "z": 27,
+          "yaw": 3.142
+        },
+        "bosses": [],
+        "room": null,
+        "spawn": {
+          "x": -3,
+          "z": 27
+        },
+        "cam": {
+          "yaw": 3.141592653589793,
+          "pitch": 0.75,
+          "dist": 8,
+          "fps": false
+        }
+      },
+      "errors": [],
+      "guard": []
+    },
+    {
+      "id": "02_castle",
+      "title": "ステージ2 冥王の城（屋内・暗い）ボス部屋の手前 三人称",
+      "file": "02_castle.png",
+      "state": {
+        "area": "castle",
+        "step": 0,
+        "me": {
+          "x": 0,
+          "z": 30,
+          "yaw": 3.142
+        },
+        "bosses": [
+          {
+            "key": "ignis",
+            "x": 0,
+            "z": 12,
+            "active": false
+          }
+        ],
+        "room": {
+          "triggerZ": 25
+        },
+        "spawn": {
+          "x": 0,
+          "z": 44
+        },
+        "cam": {
+          "yaw": 3.141592653589793,
+          "pitch": 0.26,
+          "dist": 7,
+          "fps": false
+        }
+      },
+      "errors": [],
+      "guard": []
+    },
+    {
+      "id": "03_wilds",
+      "title": "ステージ4 竜の高原（屋外・昼）ボスを正面に 三人称",
+      "file": "03_wilds.png",
+      "state": {
+        "area": "wilds",
+        "step": 0,
+        "me": {
+          "x": 0,
+          "z": 30,
+          "yaw": 3.142
+        },
+        "bosses": [
+          {
+            "key": "wyvern",
+            "x": 0,
+            "z": 12,
+            "active": false
+          }
+        ],
+        "room": {
+          "triggerZ": 25
+        },
+        "spawn": {
+          "x": 0,
+          "z": 44
+        },
+        "cam": {
+          "yaw": 3.141592653589793,
+          "pitch": 0.22,
+          "dist": 8,
+          "fps": false
+        }
+      },
+      "errors": [],
+      "guard": []
+    },
+    {
+      "id": "04_dusk",
+      "title": "ステージ5 黄昏の古戦場（屋外・夕方）ボス戦・技エフェクト 三人称",
+      "file": "04_dusk.png",
+      "state": {
+        "area": "dusk",
+        "step": 0,
+        "me": {
+          "x": 0,
+          "z": 22,
+          "yaw": 3.142
+        },
+        "bosses": [
+          {
+            "key": "cerberus",
+            "x": 0,
+            "z": 12.86,
+            "active": true
+          }
+        ],
+        "room": {
+          "triggerZ": 25
+        },
+        "spawn": {
+          "x": 0,
+          "z": 44
+        },
+        "cam": {
+          "yaw": 3.141592653589793,
+          "pitch": 0.55,
+          "dist": 10,
+          "fps": false
+        }
+      },
+      "errors": [],
+      "guard": []
+    },
+    {
+      "id": "05_lava",
+      "title": "ステージ8 灼熱の火山（溶岩）ボス部屋の手前 一人称",
+      "file": "05_lava.png",
+      "state": {
+        "area": "lava",
+        "step": 0,
+        "me": {
+          "x": 0,
+          "z": 28,
+          "yaw": 3.142
+        },
+        "bosses": [
+          {
+            "key": "salamander",
+            "x": 0,
+            "z": 12,
+            "active": false
+          }
+        ],
+        "room": {
+          "triggerZ": 25
+        },
+        "spawn": {
+          "x": 0,
+          "z": 44
+        },
+        "cam": {
+          "yaw": 3.141592653589793,
+          "pitch": 0.75,
+          "dist": 8,
+          "fps": true
+        }
+      },
+      "errors": [],
+      "guard": []
+    }
+  ]
+}
