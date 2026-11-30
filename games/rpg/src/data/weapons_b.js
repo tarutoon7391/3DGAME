@@ -1,5 +1,6 @@
 // 手持ち武器の形（25〜48：竜人〜双子）。座標・色の約束は src/weaponmodel.js の先頭を参照
 import { PI, B, C, S, K, T, O, G, sc, rep, blade, tip, haft, sword, staff } from './weaponkit.js';
+import { SNIPER } from './weapon_sniper.js';
 
 export const WEAPONS_B = {
   // 竜人：背にとげのある竜の大刀
@@ -188,15 +189,7 @@ export const WEAPONS_B = {
   },
 
   // 狙撃手：スコープ付きの長銃
-  sniper: {
-    hold: 'aim',
-    parts: [
-      B(0.04, 0.12, 0.05, 'W', 0, -0.04, 0.03, 0.3), B(0.05, 0.08, 0.22, 'W', 0, 0.0, 0.18), B(0.045, 0.06, 0.26, 'd', 0, 0.05, -0.08),
-      C(0.014, 0.016, 0.62, 'd', 0, 0.06, -0.5, PI / 2), C(0.02, 0.02, 0.05, 'd', 0, 0.06, -0.82, PI / 2),
-      C(0.024, 0.024, 0.2, 'k', 0, 0.12, -0.06, PI / 2), C(0.02, 0.02, 0.004, G(0x4fc3f7), 0, 0.12, -0.162, PI / 2),
-      B(0.01, 0.04, 0.01, 'k', 0, 0.09, -0.06),
-    ],
-  },
+  sniper: SNIPER, // 狙撃銃（形は data/weapon_sniper.js）
 
   // 予言者：爪で抱えた水晶玉
   prophet: {
